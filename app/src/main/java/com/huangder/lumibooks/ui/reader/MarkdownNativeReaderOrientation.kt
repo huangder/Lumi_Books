@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.huangder.lumibooks.domain.model.Note
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.util.markdown.native.MarkdownBlockSource
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -26,6 +27,7 @@ internal fun MarkdownNativeReader(
     onManualScrollSettled: () -> Unit = {},
     onVisibleCharacters: (List<ReaderVisibleCharacters>) -> Unit = {},
     ttsFollowEnabled: Boolean = false,
+    ttsHighlightStyle: TtsHighlightStyle = TtsHighlightStyle.TEXT,
     onSelection: (EpubSelectionInfo) -> Unit,
     onLink: (String) -> Unit,
     onNoteMarker: (noteText: String, anchorWindowX: Float, anchorWindowY: Float) -> Unit = { _, _, _ -> },
@@ -50,6 +52,7 @@ internal fun MarkdownNativeReader(
         navigation = navigation,
         notes = notes,
         ttsSentence = ttsSentence,
+        ttsHighlightStyle = ttsHighlightStyle,
         selectionClearToken = selectionClearToken,
         onPage = onPage,
         onPageIndex = onPageIndex,
@@ -87,6 +90,7 @@ private class MarkdownNativeReaderOrientationArguments(
     val navigation: EpubNavigationRequest?,
     val notes: List<Note>,
     val ttsSentence: TtsSentencePosition?,
+    val ttsHighlightStyle: TtsHighlightStyle,
     val selectionClearToken: Int,
     val onPage: (Int, Int, String) -> Unit,
     val onPageIndex: (List<Int>) -> Unit,
@@ -129,6 +133,7 @@ private class MarkdownNativeReaderOrientationArguments(
             navigation = if (active && navigation != null) navigation else if ((!active || events.preparationPending) && !events.preparationFailed) hiddenNavigation else null,
             notes = notes,
             ttsSentence = ttsSentence,
+            ttsHighlightStyle = ttsHighlightStyle,
             selectionClearToken = selectionClearToken,
             onPage = { page, count, locator -> events.dispatch("onPage", true) { updateAnchor(locator); onPage(page, count, locator) } },
             onPageIndex = { p0 -> events.dispatch("onPageIndex", true) { onPageIndex(p0) } },

@@ -275,6 +275,7 @@ internal class EpubSpreadTurnHost(
     private var touchX = 0f
     private var touchY = 0f
     private var lastTouchX = 0f
+    private var lastTouchY = 0f
     private var gestureClaimed = false
     private var waitingGesture: MotionEvent? = null
     private var gestureStartedAt = 0L
@@ -1001,6 +1002,7 @@ internal class EpubSpreadTurnHost(
         when (type) {
             "tap" -> {
                 if (selectionMenuVisible) { onCenterTap(); return }
+                if (ReaderTapZoneHook.dispatch(lastTouchX, lastTouchY, width, height)) return
                 when {
                     lastTouchX < width * .3f -> tapEdge(edgeTapMode.leftAction)
                     lastTouchX > width * .7f -> tapEdge(edgeTapMode.rightAction)
@@ -1264,6 +1266,7 @@ internal class EpubSpreadTurnHost(
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (released) return true
         lastTouchX = event.x
+        lastTouchY = event.y
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             outsideFootnoteOwner = visibleWebViews().firstOrNull { it.footnotePopoverVisible }?.takeUnless { view ->
                 val bounds = Rect()
@@ -1371,7 +1374,7 @@ internal class EpubSpreadTurnHost(
             else if (!systemBackSuppressed && event.eventTime - gestureStartedAt < 300L &&
                 abs(event.x - touchX) <= 12f && abs(event.y - touchY) <= 12f
             ) {
-                when {
+                if (!ReaderTapZoneHook.dispatch(event.x, event.y, width, height)) when {
                     event.x < width * .3f -> tapEdge(edgeTapMode.leftAction)
                     event.x > width * .7f -> tapEdge(edgeTapMode.rightAction)
                     else -> onCenterTap()

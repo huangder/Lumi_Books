@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.text.Layout
 import android.text.Spanned
 import android.text.style.LeadingMarginSpan
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 
 /** 一行逐字左边界，以及该行内容结束位置（绘制文字用的同一套坐标）。 */
 internal class ReaderLineOffsets(
@@ -120,6 +121,28 @@ internal class ReaderHighlightPainter(
     private val blockBounds = RectF()
     private val selectionPath = Path()
     private val pathBounds = RectF()
+
+    fun drawTts(
+        canvas: Canvas,
+        layout: Layout,
+        text: Spanned,
+        geometry: ReaderLineGeometry,
+        start: Int,
+        end: Int,
+        appearance: TtsHighlightAppearance,
+        bandLeft: Float,
+        bandRight: Float
+    ) {
+        if (appearance.style == TtsHighlightStyle.TEXT) {
+            drawRange(canvas, layout, text, geometry, start, end, appearance.color, singleBlock = true)
+            return
+        }
+        val clip = canvas.clipBounds
+        readableGuideLines(text, layout, bandLeft, bandRight, 0f,
+            clip.top.toFloat(), clip.bottom.toFloat(), density, start until end).forEach { line ->
+            drawReaderGuideBand(canvas, line.bounds, density, appearance.color)
+        }
+    }
 
     fun drawRange(
         canvas: Canvas,

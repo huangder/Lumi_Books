@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tts_highlight_style">高亮樣式</string>
+    <string name="tts_highlight_text">文字高亮</string>
+    <string name="tts_highlight_line_band">行帶高亮</string>
+</resources>

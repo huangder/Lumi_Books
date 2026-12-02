@@ -66,12 +66,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.huangder.lumibooks.domain.model.Note
 import com.huangder.lumibooks.domain.model.HighlightRule
+import com.huangder.lumibooks.domain.model.ReaderControl
 import com.huangder.lumibooks.domain.model.ReaderEdgeTapAction
 import com.huangder.lumibooks.domain.model.ReaderEdgeTapMode
 import com.huangder.lumibooks.domain.model.ReaderTextAlignment
 import com.huangder.lumibooks.domain.model.ReaderThemeSettings
 import com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle
-import com.huangder.lumibooks.ui.reader.engine.TtsSentenceHighlightSpan
+import com.huangder.lumibooks.ui.reader.engine.TtsHighlightAppearance
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.highlight.RuleStyleJson
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
@@ -637,7 +639,7 @@ internal fun EpubWebViewReaderContent(
     onTtsVisibility: (Long, TtsSentencePosition, Boolean) -> Unit = { _, _, _ -> },
     onManualScrollStarted: () -> Unit = {},
     onManualScrollSettled: (Int, Int?) -> Unit = { _, _ -> },
-    ttsHighlightColor: Int = TtsSentenceHighlightSpan.computeHighlightColor(Color.WHITE),
+    ttsHighlight: TtsHighlightAppearance = TtsHighlightAppearance.onPaper(Color.WHITE),
     searchRequest: EpubSearchRequest? = null,
     locatorRequest: EpubLocatorRequest? = null,
     pageRequest: EpubPageRequest? = null,
@@ -733,7 +735,7 @@ internal fun EpubWebViewReaderContent(
             ruleHighlights = ruleHighlights,
             annotationStyle = annotationStyle,
             ttsCurrentSentence = ttsCurrentSentence,
-            ttsHighlightColor = ttsHighlightColor,
+            ttsHighlight = ttsHighlight,
             ttsFollowEnabled = ttsFollowEnabled,
             searchRequest = searchRequest,
             locatorRequest = locatorRequest,
@@ -853,7 +855,7 @@ internal fun EpubWebViewReaderContent(
                 pageTransition, pageTransitionDurationMs, edgeTapMode, restoreLocatorJson, restoreProgression, restoreProgressionInclusive, initialFragment,
                 navigationRequest, searchRequest, locatorRequest, pageRequest,
                 epubNotesWithRules(notes, ruleHighlights, chapterIndex), ttsCurrentSentence, ttsFollowEnabled,
-                ttsHighlightColor, selectionClearToken, bookmarkPullEnabled, paginationContentIdentity,
+                ttsHighlight, selectionClearToken, bookmarkPullEnabled, paginationContentIdentity,
                 NativeEpubCallbacks({ chapter, page, count, locator ->
                     if (nativeHandoff?.first == chapter) nativeHandoff = null
                     onPageChanged(chapter, page, count, locator)
@@ -967,7 +969,7 @@ internal fun EpubWebViewReaderContent(
     val latestTtsManualResumeSentence = rememberUpdatedState(ttsManualResumeSentence)
     val latestTtsVisibility = rememberUpdatedState(onTtsVisibility)
     val latestTtsViewportGeneration = rememberUpdatedState(ttsViewportGeneration)
-    val latestTtsHighlightColor = rememberUpdatedState(ttsHighlightColor)
+    val latestTtsHighlight = rememberUpdatedState(ttsHighlight)
     val latestLayoutPreviewActive = rememberUpdatedState(layoutPreviewActive)
     val latestSearchRequest = rememberUpdatedState(searchRequest)
     val latestLocatorRequest = rememberUpdatedState(locatorRequest)
@@ -1167,7 +1169,7 @@ internal fun EpubWebViewReaderContent(
                         view = view,
                         viewChapter = viewChapter,
                         sentence = latestTtsCurrentSentence.value,
-                        color = latestTtsHighlightColor.value,
+                        appearance = latestTtsHighlight.value,
                         follow = latestTtsFollowEnabled.value && latestContinuousScroll.value &&
                             latestTtsCurrentSentence.value != latestTtsManualResumeSentence.value &&
                             pageTurnHost.activeWebView === view
@@ -2764,6 +2766,15 @@ internal fun EpubWebViewReaderContent(
                             } else {
                                 latestCenterTap.value()
                             }
+                            "custom" -> if (latestSelectionMenuVisible.value) {
+                                latestSelectionMenuDismiss.value()
+                            } else if (!ReaderTapZoneHook.dispatchRatio(
+                                    payload.optDouble("x", 0.5).toFloat(),
+                                    payload.optDouble("y", 0.5).toFloat()
+                                )
+                            ) {
+                                latestCenterTap.value()
+                            }
                         }
                         "bookEnd" -> {
                             if (messageChapterIndex == session.chapterCount - 1) latestBookEnd.value()
@@ -3391,17 +3402,32 @@ internal fun EpubWebViewReaderContent(
                 }
                 allWebViews().forEach(::attachWebView)
 
-                pageTurnHost.onCapturedTapDirection = { x ->
+                var capturedTapX = 0f
+                var capturedTapY = 0f
+                pageTurnHost.onCapturedTapDirection = { x, y ->
+                    capturedTapX = x
+                    capturedTapY = y
                     val relativeX = if (pageTurnHost.width > 0) {
                         x / pageTurnHost.width.toFloat()
                     } else {
                         0.5f
                     }
+                    val zoneControl = ReaderTapZoneHook.controlAt(x, y, pageTurnHost.width, pageTurnHost.height)
                     if (latestSelectionMenuVisible.value &&
                         (relativeX < 0.3f || relativeX > 0.7f)
                     ) {
                         latestSelectionMenuDismiss.value()
                         0
+                    } else if (zoneControl != null) {
+                        // Page turns stay native so taps during an animation queue like before;
+                        // every other zone runs from the captured center tap below.
+                        val direction = when (zoneControl) {
+                            ReaderControl.NEXT_PAGE -> ReaderEdgeTapAction.NEXT_PAGE.toEpubTurnDirection()
+                            ReaderControl.PREVIOUS_PAGE -> ReaderEdgeTapAction.PREVIOUS_PAGE.toEpubTurnDirection()
+                            else -> 0
+                        }
+                        if (direction != 0) latestManualScrollStarted.value()
+                        direction
                     } else {
                         val direction = when {
                             relativeX < 0.3f ->
@@ -3418,7 +3444,7 @@ internal fun EpubWebViewReaderContent(
                 pageTurnHost.onCapturedCenterTap = {
                     if (latestSelectionMenuVisible.value) {
                         latestSelectionMenuDismiss.value()
-                    } else {
+                    } else if (!ReaderTapZoneHook.dispatch(capturedTapX, capturedTapY, pageTurnHost.width, pageTurnHost.height)) {
                         latestCenterTap.value()
                     }
                 }
@@ -3818,7 +3844,7 @@ internal fun EpubWebViewReaderContent(
                         if (ruleHighlights == null || ruleHighlights.notes(viewChapter) != null) {
                             applyHighlights(view, notesForChapter(viewChapter), fontsForHighlights(), annotationStyle)
                         }
-                        applyTtsHighlight(view, viewChapter, ttsCurrentSentence, ttsHighlightColor,
+                        applyTtsHighlight(view, viewChapter, ttsCurrentSentence, ttsHighlight,
                             follow = ttsFollowEnabled && continuousScroll && ttsCurrentSentence != ttsManualResumeSentence &&
                                 pageTurnHost.activeWebView === view)
                         view.postInvalidateOnAnimation()
@@ -3913,7 +3939,7 @@ internal fun EpubWebViewReaderContent(
         ttsCurrentSentence,
         ttsFollowEnabled,
         ttsManualResumeSentence,
-        ttsHighlightColor,
+        ttsHighlight,
         loadedChapter.value,
         readyChapter.value,
         pageTurnHostState.value
@@ -3923,7 +3949,7 @@ internal fun EpubWebViewReaderContent(
             val viewChapter = session.chapterIndexForUrl(
                 view.url.orEmpty().substringBefore('#')
             ) ?: return@forEach
-            applyTtsHighlight(view, viewChapter, ttsCurrentSentence, ttsHighlightColor,
+            applyTtsHighlight(view, viewChapter, ttsCurrentSentence, ttsHighlight,
                 follow = ttsFollowEnabled && continuousScroll && ttsCurrentSentence != ttsManualResumeSentence &&
                     host.activeWebView === view)
             view.postInvalidateOnAnimation()
@@ -4339,6 +4365,7 @@ internal fun configureReader(
         .put("visualDurationScale", VisualMotion.durationScale)
         .put("edgeTapLeft", edgeTapMode.leftAction.toEpubTurnDirection())
         .put("edgeTapRight", edgeTapMode.rightAction.toEpubTurnDirection())
+        .put("customTapZones", ReaderTapZoneHook.active)
         .put("longPressSelectionRange", longPressSelectionRange.storageKey)
         .put("canTurnPrevious", chapterIndex > 0)
         .put("canTurnNext", chapterIndex + 1 < session.chapterCount)
@@ -4543,13 +4570,13 @@ internal fun applyTtsHighlight(
     view: WebView,
     viewChapter: Int,
     sentence: TtsSentencePosition?,
-    color: Int,
+    appearance: TtsHighlightAppearance,
     follow: Boolean = false
 ) {
     val command = if (sentence != null && sentence.chapterIndex == viewChapter) {
         "window.LumiReader&&window.LumiReader.setTtsHighlight(" +
             "${sentence.startOffset},${sentence.endOffset}," +
-            JSONObject.quote(color.toCssColor()) + ",${follow});"
+            JSONObject.quote(appearance.color.toCssColor()) + ",$follow,${appearance.style == TtsHighlightStyle.LINE_BAND});"
     } else {
         "window.LumiReader&&window.LumiReader.setTtsHighlight(null,null,null);"
     }

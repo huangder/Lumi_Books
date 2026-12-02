@@ -28,6 +28,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.tts.TtsPauseDuration
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.tts.TtsPlaybackState
 import com.huangder.lumibooks.tts.TtsProsodyMode
 import com.huangder.lumibooks.ui.theme.*
@@ -62,6 +63,7 @@ class TtsPlayerPanelTest {
     private var stops = 0
     private var fullscreens = 0
     private val pauseDuration = mutableStateOf(TtsPauseDuration.STANDARD)
+    private val highlightStyle = mutableStateOf(TtsHighlightStyle.TEXT)
     private var selectedRate: Float? = null
     private var selectedTimer: Int? = null
     private lateinit var menus: com.huangder.lumibooks.ui.components.LiquidGlassMenuHostState
@@ -104,6 +106,8 @@ class TtsPlayerPanelTest {
                                 sleepTimerRemainingMs = null,
                                 pauseDuration = pauseDuration.value,
                                 onPauseDurationChange = { pauseDuration.value = it },
+                                highlightStyle = highlightStyle.value,
+                                onHighlightStyleChange = { highlightStyle.value = it },
                                 autoPageTurn = autoPageTurn.value,
                                 onAutoPageTurnChange = { autoPageTurn.value = it },
                                 allowConcurrentPlayback = allowConcurrentPlayback.value,
@@ -146,6 +150,21 @@ class TtsPlayerPanelTest {
         more(R.string.tts_expand_controls)
         compose.onNodeWithText(label(R.string.tts_pause_duration)).performClick()
         compose.onNode(hasText(label(R.string.tts_pause_long)) and submenu).assertIsSelected()
+    }
+
+    @Test fun moreMenuLetsTheReaderChangeHighlightStyle() {
+        show()
+        more(R.string.tts_expand_controls)
+        compose.onNodeWithText(label(R.string.tts_highlight_style)).performScrollTo().assertIsDisplayed().performClick()
+        val submenu = hasAnyAncestor(hasTestTag("menu-submenu"))
+        compose.onNode(hasText(label(R.string.tts_highlight_text)) and submenu).assertIsSelected()
+        compose.onNodeWithText(label(R.string.tts_highlight_line_band)).performClick()
+        compose.runOnIdle {
+            assertEquals(TtsHighlightStyle.LINE_BAND, highlightStyle.value)
+        }
+        more(R.string.tts_expand_controls)
+        compose.onNodeWithText(label(R.string.tts_highlight_style)).performScrollTo().assertIsDisplayed().performClick()
+        compose.onNode(hasText(label(R.string.tts_highlight_line_band)) and submenu).assertIsSelected()
     }
 
     @Test fun autoPageTurnCheckUsesLiveStateAndSurvivesReaderPageChanges() {

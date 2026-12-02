@@ -7,6 +7,14 @@ import org.junit.Test
 
 class ReaderProgressNavigationTest {
     @Test
+    fun `zero still opens the cover and nonzero progress skips its chapter weight`() {
+        assertEquals(GlobalProgressTarget(0, 0f), mapGlobalProgress(0f, 2, excludeLeadingCover = true))
+        assertEquals(GlobalProgressTarget(1, 0.5f), mapGlobalProgress(50f, 2, excludeLeadingCover = true))
+        assertEquals(GlobalProgressTarget(1, 1f), mapGlobalProgress(100f, 2, excludeLeadingCover = true))
+        assertEquals(GlobalProgressTarget(0, 0.5f), mapGlobalProgress(50f, 1, excludeLeadingCover = true))
+    }
+
+    @Test
     fun `maps global progress at start boundary middle and end`() {
         assertEquals(GlobalProgressTarget(0, 0f), mapGlobalProgress(0f, 4))
         assertEquals(GlobalProgressTarget(1, 0f), mapGlobalProgress(25f, 4))

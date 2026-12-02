@@ -651,7 +651,7 @@ internal class EpubPageTurnHost(
     var onBookmarkPullStart: (() -> Unit)? = null
     var onBookmarkPullProgress: ((distancePx: Float, armed: Boolean) -> Unit)? = null
     var onBookmarkPullFinished: ((commit: Boolean) -> Unit)? = null
-    var onCapturedTapDirection: ((x: Float) -> Int)? = null
+    var onCapturedTapDirection: ((x: Float, y: Float) -> Int)? = null
     var onCapturedCenterTap: (() -> Unit)? = null
     var onHasPotentialTurn: ((direction: Int, current: EpubPageTarget, pageCount: Int) -> Boolean)? = null
     var onSlideLookaheadRequested: ((PreloadSlot, EpubPageTarget) -> Unit)? = null
@@ -1784,7 +1784,7 @@ internal class EpubPageTurnHost(
                     return true
                 }
                 if (event.actionMasked == MotionEvent.ACTION_UP) {
-                    val direction = capturedTapDirection(event.x)
+                    val direction = capturedTapDirection(event.x, event.y)
                     if (shouldCaptureNativeMediaCenterTap(
                             mediaOnlyNativePaging = mediaOnlyNativePaging,
                             direction = direction,
@@ -2587,8 +2587,8 @@ internal class EpubPageTurnHost(
             abs(event.x - pendingSlideDownX) <= BUSY_TAP_MOVE_LIMIT_PX &&
             abs(event.y - pendingSlideDownY) < 50f
 
-    private fun capturedTapDirection(x: Float): PageAnimationController.Direction =
-        when (onCapturedTapDirection?.invoke(x) ?: 0) {
+    private fun capturedTapDirection(x: Float, y: Float): PageAnimationController.Direction =
+        when (onCapturedTapDirection?.invoke(x, y) ?: 0) {
             1 -> PageAnimationController.Direction.NEXT
             -1 -> PageAnimationController.Direction.PREV
             else -> PageAnimationController.Direction.NONE
@@ -3326,7 +3326,7 @@ internal class EpubPageTurnHost(
                 } else if (elapsed < 300L &&
                     abs(deltaX) <= BUSY_TAP_MOVE_LIMIT_PX && abs(deltaY) < 50f
                 ) {
-                    capturedTapDirection(event.x)
+                    capturedTapDirection(event.x, event.y)
                 } else {
                     PageAnimationController.Direction.NONE
                 }
@@ -3529,7 +3529,7 @@ internal class EpubPageTurnHost(
             MotionEvent.ACTION_UP -> {
                 val isTap = isCapturedSlideTap(event)
                 val direction = if (isTap) {
-                    capturedTapDirection(event.x)
+                    capturedTapDirection(event.x, event.y)
                 } else {
                     val deltaX = horizontalGestureDelta(pendingSlideDownX, event.x)
                     val deltaY = event.y - pendingSlideDownY

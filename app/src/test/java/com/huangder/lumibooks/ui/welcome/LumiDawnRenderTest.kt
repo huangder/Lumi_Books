@@ -97,44 +97,34 @@ class LumiDawnRenderTest {
         save("02-intro-${if (newInstall) "new" else "update"}-${if (dark) "dark" else "light"}$suffix")
     }
 
-    private fun story(
-        index: Int,
+    private fun appearance(
         dark: Boolean = false,
-        ink: Boolean = false,
         theme: String = "lumi",
         accent: String? = null,
-        journal: Boolean = true,
         pickedTheme: String? = null,
         suffix: String = ""
     ) {
-        show(dark, ink, theme, accent) {
+        show(dark, ink = false, theme = theme, accent = accent) {
             com.huangder.lumibooks.ui.brand.LumiDawnStage {
                 WelcomeFeatureStoriesPage(
-                    hasReadingJournal = journal,
-                    onContinue = {},
-                    initialStory = index,
                     themeOptions = listOf("liquid_glass", "lumi", "material3"),
-                    selectedTheme = pickedTheme
+                    selectedTheme = pickedTheme,
+                    onSelectTheme = {},
+                    onContinue = {}
                 )
             }
         }
-        val title = when (WelcomeStory.entries[index]) {
-            WelcomeStory.JOURNAL -> if (journal) R.string.welcome_story_journal_title else R.string.welcome_story_insights_title
-            WelcomeStory.LISTENING -> R.string.welcome_story_listening_title
-            WelcomeStory.STATS -> R.string.welcome_story_stats_title
-            // A picked theme's name is also on its chip; its one-line pitch is unique.
-            WelcomeStory.APPEARANCE -> when (pickedTheme) {
-                null -> R.string.welcome_story_appearance_title_pick
-                "liquid_glass" -> R.string.welcome_theme_desc_liquid_glass
-                "material3" -> R.string.welcome_theme_desc_material3
-                else -> R.string.welcome_theme_desc_flat
-            }
+        // A picked theme's name is also on its chip; its one-line pitch is unique.
+        val title = when (pickedTheme) {
+            null -> R.string.welcome_story_appearance_title_pick
+            "liquid_glass" -> R.string.welcome_theme_desc_liquid_glass
+            "material3" -> R.string.welcome_theme_desc_material3
+            else -> R.string.welcome_theme_desc_flat
         }
         compose.onNodeWithText(context.getString(title)).assertIsDisplayed()
         val next = compose.onNodeWithTag("welcome-story-next").assertIsDisplayed()
         assertTrue(next.fetchSemanticsNode().boundsInRoot.bottom <= view.height)
-        val mode = when { ink -> "ink"; dark -> "dark"; else -> "light" }
-        save("03-story-${index + 1}-${WelcomeStory.entries[index].name.lowercase()}-$mode$suffix")
+        save("03-appearance-${if (dark) "dark" else "light"}$suffix")
     }
 
     @Test fun splashLight() = splash(dark = false)
@@ -142,22 +132,14 @@ class LumiDawnRenderTest {
     @Test fun introUpdateLight() = intro(newInstall = false)
     @Test fun introNewDark() = intro(newInstall = true, dark = true)
     @Test fun introGlass() = intro(newInstall = true, theme = "liquid_glass", suffix = "-glass")
-    @Test fun storyJournalLight() = story(0)
-    @Test fun storyListeningLight() = story(1)
-    @Test fun storyStatsLight() = story(2)
-    @Test fun storyAppearanceUnpicked() = story(3)
-    @Test fun storyAppearancePickedFlat() = story(3, pickedTheme = "lumi", suffix = "-flat")
-    @Test fun storyAppearanceMaterialDark() = story(3, dark = true, pickedTheme = "material3", suffix = "-m3")
-    @Test fun storyJournalDark() = story(0, dark = true)
-    @Test fun storyStatsDark() = story(2, dark = true)
-    @Test fun storyInsightsWithoutJournal() = story(0, journal = false, suffix = "-oss")
-    @Test fun storyListeningInk() = story(1, ink = true)
-    @Test fun storyStatsGreenAccent() = story(2, accent = "#34C759", suffix = "-green")
-    @Test fun storyJournalBlueAccentDark() = story(0, dark = true, accent = "#007AFF", suffix = "-blue")
+    @Test fun appearanceUnpicked() = appearance()
+    @Test fun appearancePickedFlat() = appearance(pickedTheme = "lumi", suffix = "-flat")
+    @Test fun appearanceMaterialDark() = appearance(dark = true, pickedTheme = "material3", suffix = "-m3")
+    @Test fun appearanceBlueAccentDark() = appearance(dark = true, accent = "#007AFF", suffix = "-blue")
 
     @Test @Config(qualifiers = "en-rUS-w393dp-h852dp-xxhdpi")
-    fun storyStatsEnglish() = story(2, suffix = "-en")
+    fun appearanceEnglish() = appearance(suffix = "-en")
 
     @Test @Config(qualifiers = "zh-rCN-w320dp-h568dp-xhdpi")
-    fun storyJournalSmallScreen() = story(0, suffix = "-small")
+    fun appearanceSmallScreen() = appearance(suffix = "-small")
 }

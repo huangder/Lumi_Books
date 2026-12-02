@@ -49,6 +49,7 @@ import com.huangder.lumibooks.ui.components.ConfigurableBackHandler
 import com.huangder.lumibooks.ui.components.BookProgressStatus
 import com.huangder.lumibooks.ui.components.ProvideLiquidGlassBackdrop
 import com.huangder.lumibooks.ui.icons.AppIcons
+import com.huangder.lumibooks.ui.navigation.LocalMainTabBackground
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
@@ -114,7 +115,8 @@ internal fun CoverFlowBookshelf(
     val state = rememberSaveable(saver = CoverFlowState.Saver) { CoverFlowState() }
     val motionEnabled = LocalMotionEnabled.current && !LocalEInkMode.current
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
-    val controlsBackdrop = rememberLayerBackdrop()
+    val tabBackdrop = LocalMainTabBackground.current?.backdrop
+    val controlsBackdrop = tabBackdrop ?: rememberLayerBackdrop()
     val sceneLayout = remember { CoverFlowSceneLayout() }
     val bookIds = remember(books) { books.map { it.id } }
     // The stage leads with a card per sub-folder, then this level's books. The edit list below
@@ -244,7 +246,7 @@ internal fun CoverFlowBookshelf(
     ProvideLiquidGlassBackdrop(controlsBackdrop.takeIf { isLiquidGlass }) {
     Box(modifier.fillMaxSize().testTag("cover_flow_bookshelf")
         .onGloballyPositioned { rootCoordinates[0] = it }) {
-        if (isLiquidGlass) {
+        if (isLiquidGlass && tabBackdrop == null) {
             Box(Modifier.matchParentSize()
                 .layerBackdrop(controlsBackdrop)
                 .background(AppColors.PageBg)) {

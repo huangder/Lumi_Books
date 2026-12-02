@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.navigation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -57,8 +59,20 @@ import com.huangder.lumibooks.ui.animation.MainTabMotion
 import com.huangder.lumibooks.ui.animation.MAIN_TAB_SETTLE_LIMIT_MS
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
 import com.huangder.lumibooks.ui.theme.LocalPageVisible
+import com.huangder.lumibooks.ui.theme.AppColors
+import com.huangder.lumibooks.ui.theme.LocalLumiBackgroundPresent
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 internal val mainTabRoutes = listOf(Screen.Home.route, Screen.Bookshelf.route, Screen.Statistics.route)
+
+internal class MainTabBackground(
+    val backdrop: LayerBackdrop,
+    val isTransitioning: () -> Boolean,
+)
+
+internal val LocalMainTabBackground = staticCompositionLocalOf<MainTabBackground?> { null }
 
 @Composable
 internal fun MainTabsPager(
@@ -67,6 +81,7 @@ internal fun MainTabsPager(
     modifier: Modifier = Modifier,
     selection: MainTabSelection? = null,
     precomposeInactivePages: Boolean = true,
+    background: (@Composable () -> Unit)? = null,
     content: @Composable (Int) -> Unit
 ) {
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -75,6 +90,14 @@ internal fun MainTabsPager(
     val dragInteractions = remember { MutableInteractionSource() }
     val dragging = dragInteractions.collectIsDraggedAsState()
     val motion = remember { MainTabMotion() }
+    val sharedBackground = if (background != null && !LocalLumiBackgroundPresent.current) {
+        val backdrop = rememberLayerBackdrop()
+        remember(backdrop, state, selection) {
+            MainTabBackground(backdrop) {
+                state.currentPageOffsetFraction != 0f || selection?.running == true
+            }
+        }
+    } else null
     val motionEnabled = LocalMotionEnabled.current
     LaunchedEffect(state, motionEnabled, selection) {
         if (!motionEnabled) {
@@ -156,6 +179,15 @@ internal fun MainTabsPager(
                 }
             }
     ) {
+        // The stationary layer also supplies the backdrop sampled by glass controls.
+        if (sharedBackground != null && background != null) {
+            Box(
+                Modifier.matchParentSize()
+                    .layerBackdrop(sharedBackground.backdrop)
+                    .background(AppColors.PageBg)
+            ) { background() }
+        }
+
         // Foundation measures empty slots and owns snapping/restoration. Real pages stay
         // laid out at the origin: drawing their layers avoids global-position callbacks
         // invalidating every glass sampler, cover anchor and list on every drag frame.
@@ -165,14 +197,16 @@ internal fun MainTabsPager(
             userScrollEnabled = false,
             key = { mainTabRoutes[it] }
         ) { Box(Modifier.fillMaxSize()) }
-        mainTabRoutes.indices.forEach { page ->
-            key(mainTabRoutes[page]) {
-                MainTabPage(
-                    state, page, isLtr,
-                    // Selection resets the motion above. Keep the item modifier layers
-                    // attached through the fade so retained pages keep their display lists.
-                    motion.takeIf { motionEnabled }, selection, precomposeInactivePages, content
-                )
+        CompositionLocalProvider(LocalMainTabBackground provides sharedBackground) {
+            mainTabRoutes.indices.forEach { page ->
+                key(mainTabRoutes[page]) {
+                    MainTabPage(
+                        state, page, isLtr,
+                        // Selection resets the motion above. Keep the item modifier layers
+                        // attached through the fade so retained pages keep their display lists.
+                        motion.takeIf { motionEnabled }, selection, precomposeInactivePages, content
+                    )
+                }
             }
         }
     }

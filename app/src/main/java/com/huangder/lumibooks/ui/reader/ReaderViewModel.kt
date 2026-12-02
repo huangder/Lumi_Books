@@ -142,6 +142,7 @@ import com.huangder.lumibooks.tts.TtsPageTurnRequest
 import com.huangder.lumibooks.tts.TtsPageLocation
 import com.huangder.lumibooks.tts.TtsPlaybackState
 import com.huangder.lumibooks.tts.TtsPauseDuration
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.tts.TtsProsodyMode
 import com.huangder.lumibooks.tts.ExternalTtsException
 import com.huangder.lumibooks.tts.SystemTtsException
@@ -296,6 +297,7 @@ data class ReaderUiState(
     val markdownSourceMessage: String? = null,
     val currentTocAnchor: String? = null,
     val chapterCount: Int = 0,
+    val excludeLeadingCoverFromProgress: Boolean = false,
     val chapterTitles: List<String> = emptyList(),
     val tocEntries: List<com.huangder.lumibooks.util.parser.TocEntry> = emptyList(),
     /** CBZ 漫画的"话"分组（按子目录划分）；其他格式为空。 */
@@ -452,6 +454,8 @@ data class ReaderUiState(
     val contentRevision: Long = 0L,
     val replacementRevision: Long = 0L,
     val selectionMenuItems: SelectionMenuSettings = SelectionMenuSettings(),
+    val readerControlSettings: com.huangder.lumibooks.domain.model.ReaderControlSettings =
+        com.huangder.lumibooks.domain.model.ReaderControlSettings(),
     val longPressSelectionRange: LongPressSelectionRange = LongPressSelectionRange.DEFAULT
 ) {
     val pageTransition: String
@@ -702,6 +706,7 @@ class ReaderViewModel @Inject constructor(
     private val _ttsState = MutableStateFlow(ReaderTtsState())
     val ttsState: StateFlow<ReaderTtsState> = _ttsState.asStateFlow()
     val ttsAllowConcurrentPlayback = dataStoreManager.ttsAllowConcurrentPlayback
+    internal val ttsReaderHighlightStyle = dataStoreManager.ttsReaderHighlightStyle
 
     val documentState: StateFlow<ReaderDocumentState> = _uiState
         .map(ReaderUiState::toDocumentState)
@@ -944,6 +949,10 @@ class ReaderViewModel @Inject constructor(
 
     fun saveTtsAllowConcurrentPlayback(allow: Boolean) {
         viewModelScope.launch { dataStoreManager.saveTtsAllowConcurrentPlayback(allow) }
+    }
+
+    internal fun saveTtsReaderHighlightStyle(style: TtsHighlightStyle) {
+        viewModelScope.launch { dataStoreManager.saveTtsReaderHighlightStyle(style) }
     }
 
     private val _bookmarks = MutableStateFlow<List<Bookmark>>(emptyList())
@@ -1514,6 +1523,7 @@ class ReaderViewModel @Inject constructor(
             firstLineIndent = preferences.firstLineIndent,
             chineseMode = preferences.chineseMode,
             selectionMenuItems = preferences.selectionMenuItems,
+            readerControlSettings = preferences.readerControlSettings,
             longPressSelectionRange = preferences.longPressSelectionRange
         )
         if (effectiveSuite != null) {
@@ -2839,6 +2849,11 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch { dataStoreManager.saveBrightness(value) }
     }
 
+    /** Applies a brightness while a slider is dragged; [saveBrightness] persists it. */
+    fun previewBrightness(value: Float) {
+        _uiState.value = _uiState.value.copy(brightness = value)
+    }
+
     fun adjustBrightnessBy(delta: Float) {
         if (delta == 0f) return
         val current = _uiState.value.brightness.takeIf { it >= 0f } ?: 0.8f
@@ -3994,6 +4009,11 @@ class ReaderViewModel @Inject constructor(
         viewModelScope.launch { dataStoreManager.saveLineGuideDimLevel(bookId, value) }
     }
 
+    /** Applies an auto-reading speed while a slider is dragged; [saveAutoReadingSpeed] persists it. */
+    fun previewAutoReadingSpeed(speed: Float) {
+        _uiState.value = _uiState.value.copy(autoReadingSpeed = speed.coerceIn(0.25f, 12f))
+    }
+
     fun saveAutoReadingSpeed(speed: Float) {
         val value = speed.coerceIn(0.25f, 12f)
         _uiState.value = _uiState.value.copy(autoReadingSpeed = value)
@@ -4108,11 +4128,6 @@ class ReaderViewModel @Inject constructor(
         if (seconds !in DataStoreManager.SCREEN_SLEEP_TIMEOUT_SECONDS_OPTIONS) return
         _uiState.value = _uiState.value.copy(screenSleepTimeoutSeconds = seconds)
         viewModelScope.launch { dataStoreManager.saveScreenSleepTimeoutSeconds(seconds) }
-    }
-
-    fun saveReaderEdgeTapMode(mode: ReaderEdgeTapMode) {
-        _uiState.value = _uiState.value.copy(readerEdgeTapMode = mode)
-        viewModelScope.launch { dataStoreManager.saveReaderEdgeTapMode(mode) }
     }
 
     fun saveReaderCornerContent(corner: ReaderPageCorner, content: ReaderCornerContent) {
@@ -4610,6 +4625,9 @@ class ReaderViewModel @Inject constructor(
 
                     val chapterCount = content.chapters.size
                     require(chapterCount > 0) { context.getString(R.string.error_book_no_content) }
+                    val excludeLeadingCoverFromProgress = isEpub && chapterCount > 1 && withContext(Dispatchers.IO) {
+                        (getRenderSession() as? EpubRenderSession)?.hasLeadingProgressCover() == true
+                    }
                     ReaderOpenPerformance.beginStage(bookId, ReaderOpenStage.PAGINATION)
                     val chapterTitles = content.chapters.map { it.title }
                     val tocEntries = if (book.format == BookFormat.MARKDOWN) content.tocEntries else content.tocEntries.ifEmpty {
@@ -4648,7 +4666,8 @@ class ReaderViewModel @Inject constructor(
                     }?.takeIf { it.chapterIndex in 0 until chapterCount }
                     val fallbackRestorePoint = bookLayoutRestorePoint(
                         readingProgress = book.readingProgress,
-                        chapterCount = chapterCount
+                        chapterCount = chapterCount,
+                        locatorJson = book.locatorJson.takeIf { isEpub }
                     )
                     val isContinuousReader = readerWritingMode.usesContinuousScroll(
                         pageTransition,
@@ -4692,6 +4711,7 @@ class ReaderViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(
                         book = displayBook,
                         chapterCount = chapterCount,
+                        excludeLeadingCoverFromProgress = excludeLeadingCoverFromProgress,
                         chapterTitles = chapterTitles,
                         tocEntries = tocEntries,
                         comicChapterEntries = comicChapterEntries,
@@ -7438,7 +7458,7 @@ class ReaderViewModel @Inject constructor(
                 state.pageTransition,
                 state.eInkModeEnabled
             )
-        val progress = calculateSavedReadingProgress(
+        fun readingProgress(excludeLeadingCover: Boolean) = calculateSavedReadingProgress(
             currentChapterIndex = state.currentChapterIndex,
             chapterCount = state.chapterCount,
             currentPageIndex = state.currentPageIndex,
@@ -7446,8 +7466,10 @@ class ReaderViewModel @Inject constructor(
             isContinuousScroll = isContinuousScroll,
             rightChapterIndex = state.rightChapterIndex,
             rightPageIndex = state.rightPageIndex,
-            rightChapterTotalPages = state.rightChapterTotalPages
+            rightChapterTotalPages = state.rightChapterTotalPages,
+            excludeLeadingCover = excludeLeadingCover
         )
+        val chapterBasedProgress = readingProgress(excludeLeadingCover = false)
         val characterOffset = if (isContinuousScroll) {
             continuousViewportCharacter
                 ?.takeIf { it.first == state.currentChapterIndex }
@@ -7512,8 +7534,12 @@ class ReaderViewModel @Inject constructor(
             } else null
         }
         return ReaderCacheRecoveryPosition(
-            readingProgress = progress,
-            locatorJson = readerPosition
+            readingProgress = if (state.excludeLeadingCoverFromProgress) {
+                readingProgress(excludeLeadingCover = true)
+            } else chapterBasedProgress,
+            locatorJson = if (state.excludeLeadingCoverFromProgress) {
+                locatorWithChapterBasedProgress(readerPosition, chapterBasedProgress, isContinuousScroll)
+            } else readerPosition
         )
     }
 

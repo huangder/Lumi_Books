@@ -7,7 +7,9 @@ import android.graphics.Canvas
 import java.io.File
 import java.io.FileOutputStream
 import android.text.StaticLayout
+import android.text.SpannableString
 import android.text.TextPaint
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -105,6 +107,28 @@ class ReaderLineGuideTest {
         val edgeReds = (20..30).map { Color.red(bitmap.getPixel(100, it)) }
         org.junit.Assert.assertTrue("inner edge reds=$edgeReds", edgeReds.any { it in 220..254 })
         assertEquals(Color.WHITE, bitmap.getPixel(100, 18))
+    }
+
+    @Test
+    fun listeningBandFollowsWrappedLinesWithoutShadingTheRestOfThePage() {
+        val text = SpannableString("First line\nSecond line\nThird line")
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, TextPaint().apply {
+            textSize = 20f
+        }, 200).setLineSpacing(10f, 1f).build()
+        val bitmap = Bitmap.createBitmap(200, 150, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        val painter = ReaderHighlightPainter(android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), 1f)
+        painter.drawTts(Canvas(bitmap), layout, text, ReaderLineGeometry(layout, text), 2, 15,
+            TtsHighlightAppearance.onPaper(Color.WHITE, TtsHighlightStyle.LINE_BAND), 8f, 192f)
+
+        for ((index, line) in readableGuideLines(text, layout, 8f, 192f, 0f).withIndex()) {
+            val band = line.bounds
+            val rows = band.top.toInt().coerceAtLeast(0)..band.bottom.toInt().coerceAtMost(bitmap.height - 1)
+            val shadedEdge = rows.any { bitmap.getPixel(175, it) != Color.WHITE }
+            assertEquals("line $index", index < 2, shadedEdge)
+            assertEquals(Color.WHITE, bitmap.getPixel(100, band.centerY().toInt()))
+        }
+        assertEquals(Color.WHITE, bitmap.getPixel(2, 20))
     }
 
     @Test

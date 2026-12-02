@@ -5,7 +5,7 @@ import org.junit.Test
 
 class WelcomePagesTest {
     @Test
-    fun `new installation goes from introduction through the updates to the final page`() {
+    fun `new installation chooses an appearance before the final page`() {
         assertEquals(
             listOf(WelcomePage.LANGUAGE_SETUP, WelcomePage.INTRODUCTION, WelcomePage.FEATURES, WelcomePage.SUPPORT),
             welcomePages(shouldShowLanguageSetup = true, isNewInstallation = true, isEInkMode = false)
@@ -13,13 +13,21 @@ class WelcomePagesTest {
     }
 
     @Test
-    fun `updates and ink users see the same flow without a theme step`() {
-        for (fresh in listOf(true, false)) for (ink in listOf(true, false)) {
+    fun `updates and ink users go straight from the introduction to the final page`() {
+        for ((fresh, ink) in listOf(false to false, false to true, true to true)) {
             assertEquals(
-                listOf(WelcomePage.INTRODUCTION, WelcomePage.FEATURES, WelcomePage.SUPPORT),
+                listOf(WelcomePage.INTRODUCTION, WelcomePage.SUPPORT),
                 welcomePages(shouldShowLanguageSetup = false, isNewInstallation = fresh, isEInkMode = ink)
             )
         }
+    }
+
+    @Test
+    fun `no theme options skips the appearance step`() {
+        assertEquals(
+            listOf(WelcomePage.INTRODUCTION, WelcomePage.SUPPORT),
+            welcomePages(shouldShowLanguageSetup = false, isNewInstallation = true, isEInkMode = false, hasThemeOptions = false)
+        )
     }
 
     @Test

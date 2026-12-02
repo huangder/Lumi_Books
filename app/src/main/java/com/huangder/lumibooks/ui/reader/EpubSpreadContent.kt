@@ -14,6 +14,7 @@ import androidx.webkit.WebViewCompat
 import com.huangder.lumibooks.domain.model.*
 import com.huangder.lumibooks.ui.animation.VisualMotion.tween
 import com.huangder.lumibooks.ui.components.GlassSnapshotProvider
+import com.huangder.lumibooks.ui.reader.engine.TtsHighlightAppearance
 import com.huangder.lumibooks.util.epub.*
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -104,7 +105,7 @@ internal fun EpubSpreadContent(
     ruleHighlights: EpubRuleHighlightCache?,
     annotationStyle: com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle,
     ttsCurrentSentence: TtsSentencePosition?,
-    ttsHighlightColor: Int,
+    ttsHighlight: TtsHighlightAppearance,
     ttsFollowEnabled: Boolean,
     searchRequest: EpubSearchRequest?,
     locatorRequest: EpubLocatorRequest?,
@@ -128,7 +129,7 @@ internal fun EpubSpreadContent(
     val latestRuleHighlights = rememberUpdatedState(ruleHighlights)
     val latestAnnotationStyle = rememberUpdatedState(annotationStyle)
     val latestTts = rememberUpdatedState(ttsCurrentSentence)
-    val latestTtsColor = rememberUpdatedState(ttsHighlightColor)
+    val latestTtsHighlight = rememberUpdatedState(ttsHighlight)
     val latestRestoreInclusive = rememberUpdatedState(restoreProgressionInclusive)
     val latestSelectionMenu = rememberUpdatedState(selectionMenuVisible)
     val latestLayoutPreview = rememberUpdatedState(layoutPreviewActive)
@@ -175,7 +176,7 @@ internal fun EpubSpreadContent(
         if (rules == null || rules.notes(chapter) != null) {
             applyHighlights(view, notesForChapter(chapter), fontsForHighlights(), latestAnnotationStyle.value)
         }
-        applyTtsHighlight(view, chapter, latestTts.value, latestTtsColor.value, false)
+        applyTtsHighlight(view, chapter, latestTts.value, latestTtsHighlight.value, false)
         view.evaluateVisualUpdate("images", epubImageAdjustmentScript(latestAppearance.value.images))
     }
 
@@ -347,7 +348,7 @@ internal fun EpubSpreadContent(
         if (!layoutPreviewActive && viewport.first > 0 && viewport.second > 0) latest.value.signature(signature)
     }
     val preparedRuleNotes = ruleHighlights?.preparedNotes()
-    LaunchedEffect(notes, preparedRuleNotes, annotationStyle, ruleFonts, ttsCurrentSentence, ttsHighlightColor, ttsFollowEnabled,
+    LaunchedEffect(notes, preparedRuleNotes, annotationStyle, ruleFonts, ttsCurrentSentence, ttsHighlight, ttsFollowEnabled,
         appearance.images, host) {
         host?.allWebViews()?.forEach { view ->
             session.chapterIndexForUrl(view.url.orEmpty())?.let { decorate(view, it) }

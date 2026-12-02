@@ -465,12 +465,6 @@
     <string name="bionic_reading_hint">単語の前半を太字にして、視線の移動と集中を助けます</string>
     <string name="reader_page_bottom_aligned">ページ下端をそろえる</string>
     <string name="reader_page_bottom_aligned_hint">行間をわずかに広げ、各ページの本文を同じ下端でそろえます</string>
-    <string name="reader_edge_tap_page_turn">画面両端のタップでページ送り</string>
-    <string name="reader_edge_tap_page_turn_hint">左右の端をタップしたときの動作を選択</string>
-    <string name="reader_edge_tap_left_previous_right_next">前へ / 次へ</string>
-    <string name="reader_edge_tap_left_next_right_previous">次へ / 前へ</string>
-    <string name="reader_edge_tap_both_previous">前へ / 前へ</string>
-    <string name="reader_edge_tap_both_next">次へ / 次へ</string>
     <string name="reader_page_layout">読書ページ情報</string>
     <string name="reader_page_layout_hint">四隅に表示する内容を選択</string>
     <string name="reader_corner_top_left">左上</string>

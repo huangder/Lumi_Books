@@ -26,7 +26,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.collectLatest
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import com.huangder.lumibooks.domain.model.ReaderControlSettings
 import com.huangder.lumibooks.domain.model.SelectionMenuSettings
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -96,6 +99,18 @@ class SettingsViewModel @Inject constructor(
     fun saveSelectionMenuItems(settings: SelectionMenuSettings) {
         _uiState.update { state -> state.copy(selectionMenuItems = settings) }
         viewModelScope.launch { dataStoreManager.saveSelectionMenuItems(settings) }
+    }
+
+    /**
+     * Reader menu and tap-zone customization, edited from the customization pages. Null until the
+     * stored value is read, so an editor never starts from defaults and overwrites it.
+     */
+    val readerControlSettings: StateFlow<ReaderControlSettings?> =
+        dataStoreManager.readerControlSettings
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun saveReaderControlSettings(settings: ReaderControlSettings) {
+        viewModelScope.launch { dataStoreManager.saveReaderControlSettings(settings) }
     }
 
     fun saveLongPressSelectionRange(range: LongPressSelectionRange) {

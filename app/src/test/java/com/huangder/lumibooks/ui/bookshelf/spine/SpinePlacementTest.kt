@@ -82,4 +82,14 @@ class SpinePlacementTest {
         assertNull(SpinePose.fromStorageKey("sideways"))
         assertNull(SpinePose.fromStorageKey(null))
     }
+
+    @Test fun `books set to lean can lean on each other in a row`() {
+        val ids = listOf("a", "b", "c")
+        val laid = items(SpineArrangement(ids, emptyMap(), poses = ids.associateWith { SpinePose.Leaning }))
+        ids.forEach { assertEquals(SpinePose.Leaning, laid.getValue(it).pose) }
+        assertEquals(laid.getValue("a").angle, laid.getValue("b").angle, 0.01f)
+        assertEquals(laid.getValue("a").angle, laid.getValue("c").angle, 0.01f)
+        assertTrue(laid.getValue("b").x > laid.getValue("a").x)
+        assertTrue(laid.getValue("c").x > laid.getValue("b").x)
+    }
 }

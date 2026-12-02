@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import com.huangder.lumibooks.domain.model.ReaderEdgeTapMode
+import com.huangder.lumibooks.ui.reader.engine.TtsHighlightAppearance
 import com.huangder.lumibooks.util.epub.EpubRenderSession
 import com.huangder.lumibooks.util.epub.epub3Entries
 import com.huangder.lumibooks.util.epub.writeEpub
@@ -172,7 +173,8 @@ class NativeEpubSurfaceTest {
                     assertEquals(forward, pages)
                     val (chapter, page) = forward.last()
                     gesture(30f)
-                    surface.setDecorations(emptyList(), null, false, Color.YELLOW, 1)
+                    surface.setDecorations(emptyList(), null, false,
+                        TtsHighlightAppearance.onPaper(Color.WHITE), 1)
                     gesture(60f, 270f)
                     gesture(290f)
                     gesture(60f, 270f)

@@ -3,6 +3,7 @@ import com.huangder.lumibooks.util.readerLetterSpacingEm
 import com.huangder.lumibooks.domain.model.ReaderImageAdjustments
 import com.huangder.lumibooks.domain.model.LongPressSelectionRange
 import com.huangder.lumibooks.domain.model.selectionRangeAt
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.ui.reader.adjustedReaderImages
 import com.huangder.lumibooks.ui.reader.AdjustedReaderDrawable
 import kotlinx.coroutines.*
@@ -513,7 +514,6 @@ class PageContentView(context: Context) : FrameLayout(context) {
         }
 
         // 应用高亮（将全局偏移转换为页内偏移，基于 actualStart 而非 startChar）
-        var ttsHighlightInfo: Triple<Int, Int, Int>? = null
         for ((hStart, hEnd, hColor) in highlights) {
             if (hColor == NOTE_MARKER_SENTINEL) {
                 // 图标挂在笔记最后一个可见字上，且只在该字所在的页显示；
@@ -539,13 +539,11 @@ class PageContentView(context: Context) : FrameLayout(context) {
                         Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                     )
                 } else if ((hColor and 0x00FFFFFF) == TTS_HIGHLIGHT_RGB) {
-                    val ttsColor = TtsSentenceHighlightSpan.computeHighlightColor(currentBgColor)
                     spannable.setSpan(
-                        TtsSentenceHighlightSpan(ttsColor),
+                        TtsSentenceHighlightSpan(TtsHighlightAppearance.onPaper(currentBgColor, ttsHighlightStyle)),
                         localStart, localEnd,
                         Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                     )
-                    ttsHighlightInfo = Triple(localStart, localEnd, ttsColor)
                 } else if (hColor ushr 24 in DASHED_UNDERLINE_FLAG..UNDERLINE_FLAG) {
                     // 涓嬪垝绾匡細浣跨敤鏂囧瓧棰滆壊 + 涓嬪垝绾匡紝涓嶇敾鑳屾櫙
                     val underlineColor = 0xFF000000.toInt() or (hColor and 0x00FFFFFF)
@@ -627,18 +625,12 @@ class PageContentView(context: Context) : FrameLayout(context) {
         // drawn by the visible renderers, and the selection uses the same hardware-safe painter.
         // A software layer only cost a full-page CPU bitmap per slot and a re-upload per change.
         ensureHardwareSelectionLayer()
-        val tts = ttsHighlightInfo
-        if (tts != null) {
-            justifiedView.setTtsHighlight(tts.first, tts.second, tts.third)
-            verticalTextView.setTtsHighlight(tts.first, tts.second, tts.third)
-        } else {
-            justifiedView.clearTtsHighlight()
-            verticalTextView.clearTtsHighlight()
-        }
         verticalTextView.setPage(actualSpannable, verticalGeometry, actualStart)
         onTextSet?.invoke(actualSpannable)
         invalidateRenderers()
     }
+
+    internal var ttsHighlightStyle = TtsHighlightStyle.TEXT
 
     /** Update the sentence overlay without rebuilding text, images, or pagination. */
     fun updateTtsHighlight(chapterStart: Int?, chapterEnd: Int?) {
@@ -656,20 +648,15 @@ class PageContentView(context: Context) : FrameLayout(context) {
         val localStart = chapterStart?.minus(chapterStartOffset)?.coerceIn(0, actualSpannable?.length ?: 0)
         val localEnd = chapterEnd?.minus(chapterStartOffset)?.coerceIn(0, actualSpannable?.length ?: 0)
         if (localStart != null && localEnd != null && localStart < localEnd) {
-            val color = TtsSentenceHighlightSpan.computeHighlightColor(currentBgColor)
+            val appearance = TtsHighlightAppearance.onPaper(currentBgColor, ttsHighlightStyle)
             targets.forEach { text ->
                 text.setSpan(
-                    TtsSentenceHighlightSpan(color),
+                    TtsSentenceHighlightSpan(appearance),
                     localStart.coerceAtMost(text.length),
                     localEnd.coerceAtMost(text.length),
                     Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
             }
-            justifiedView.setTtsHighlight(localStart, localEnd, color)
-            verticalTextView.setTtsHighlight(localStart, localEnd, color)
-        } else {
-            justifiedView.clearTtsHighlight()
-            verticalTextView.clearTtsHighlight()
         }
         textView.invalidate()
         justifiedView.invalidate()

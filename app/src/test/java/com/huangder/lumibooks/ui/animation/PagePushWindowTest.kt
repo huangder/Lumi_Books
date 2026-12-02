@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.ContextThemeWrapper
 import android.view.animation.AnimationUtils
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Size
@@ -19,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -26,9 +28,30 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 35], application = Application::class)
 class PagePushWindowTest {
+    @Test fun navigationPagesInheritTheSystemWindowAnimations() {
+        val application = RuntimeEnvironment.getApplication()
+        val attributes = intArrayOf(android.R.attr.windowAnimationStyle, android.R.attr.windowIsTranslucent)
+        val base = ContextThemeWrapper(application, R.style.Theme_EBookReader).obtainStyledAttributes(attributes)
+        try {
+            val animations = base.getResourceId(0, 0)
+            assertNotEquals(0, animations)
+            for (theme in listOf(R.style.Theme_EBookReader_Page, R.style.Theme_EBookReader_Page_NoPreview)) {
+                val page = ContextThemeWrapper(application, theme).obtainStyledAttributes(attributes)
+                try {
+                    assertEquals(animations, page.getResourceId(0, 0))
+                    assertFalse(page.getBoolean(1, false))
+                } finally {
+                    page.recycle()
+                }
+            }
+        } finally {
+            base.recycle()
+        }
+    }
+
     private fun activity(page: Boolean = false, restored: Boolean = false): ComponentActivity {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java, Intent()).create().get()
-        activity.setTheme(if (page) R.style.Theme_EBookReader_Page else R.style.Theme_EBookReader)
+        activity.setTheme(if (page) R.style.Theme_EBookReader_Page_Push else R.style.Theme_EBookReader)
         shadowOf(activity).setIsTaskRoot(!page)
         PagePushTransitions.onActivityCreated(activity, if (restored) Bundle() else null)
         PagePushTransitions.onActivityStarted(activity)

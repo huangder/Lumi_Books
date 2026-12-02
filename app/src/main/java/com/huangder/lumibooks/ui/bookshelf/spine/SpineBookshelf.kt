@@ -280,6 +280,7 @@ private fun slice(p: Float, from: Float, to: Float): Float =
 private fun SpineScene(params: SpineShelfParams, modifier: Modifier) {
     val density = LocalDensity.current
     val view = LocalView.current
+    val pageVisible by rememberUpdatedState(com.huangder.lumibooks.ui.theme.LocalPageVisible.current)
     val eInk = LocalEInkMode.current
     val motion = LocalMotionEnabled.current && !eInk
     val scope = rememberCoroutineScope()
@@ -392,7 +393,8 @@ private fun SpineScene(params: SpineShelfParams, modifier: Modifier) {
                         landed = true
                     }
                     val now = System.currentTimeMillis()
-                    if (landed && now - lastTick >= TICK_GAP_MS) {
+                    // Never tick for a shelf that is composed but not on screen.
+                    if (landed && pageVisible && now - lastTick >= TICK_GAP_MS) {
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         lastTick = now
                     }

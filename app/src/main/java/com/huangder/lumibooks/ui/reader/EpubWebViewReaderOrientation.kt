@@ -65,7 +65,7 @@ import com.huangder.lumibooks.domain.model.ReaderEdgeTapMode
 import com.huangder.lumibooks.domain.model.ReaderTextAlignment
 import com.huangder.lumibooks.domain.model.ReaderThemeSettings
 import com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle
-import com.huangder.lumibooks.ui.reader.engine.TtsSentenceHighlightSpan
+import com.huangder.lumibooks.ui.reader.engine.TtsHighlightAppearance
 import com.huangder.lumibooks.highlight.RuleStyleJson
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -149,7 +149,7 @@ internal fun EpubWebViewReader(
     onTtsVisibility: (Long, TtsSentencePosition, Boolean) -> Unit = { _, _, _ -> },
     onManualScrollStarted: () -> Unit = {},
     onManualScrollSettled: (Int, Int?) -> Unit = { _, _ -> },
-    ttsHighlightColor: Int = TtsSentenceHighlightSpan.computeHighlightColor(Color.WHITE),
+    ttsHighlight: TtsHighlightAppearance = TtsHighlightAppearance.onPaper(Color.WHITE),
     searchRequest: EpubSearchRequest? = null,
     locatorRequest: EpubLocatorRequest? = null,
     pageRequest: EpubPageRequest? = null,
@@ -251,7 +251,7 @@ internal fun EpubWebViewReader(
         onTtsVisibility = onTtsVisibility,
         onManualScrollStarted = onManualScrollStarted,
         onManualScrollSettled = onManualScrollSettled,
-        ttsHighlightColor = ttsHighlightColor,
+        ttsHighlight = ttsHighlight,
         searchRequest = searchRequest,
         locatorRequest = locatorRequest,
         pageRequest = pageRequest,
@@ -357,7 +357,7 @@ private class EpubWebViewReaderOrientationArguments(
     val onTtsVisibility: (Long, TtsSentencePosition, Boolean) -> Unit,
     val onManualScrollStarted: () -> Unit,
     val onManualScrollSettled: (Int, Int?) -> Unit,
-    val ttsHighlightColor: Int,
+    val ttsHighlight: TtsHighlightAppearance,
     val searchRequest: EpubSearchRequest?,
     val locatorRequest: EpubLocatorRequest?,
     val pageRequest: EpubPageRequest?,
@@ -482,7 +482,7 @@ private class EpubWebViewReaderOrientationArguments(
             onTtsVisibility = { p0, p1, p2 -> events.dispatch("onTtsVisibility", false) { onTtsVisibility(p0, p1, p2) } },
             onManualScrollStarted = { events.dispatch("onManualScrollStarted", false) { onManualScrollStarted() } },
             onManualScrollSettled = { p0, p1 -> events.dispatch("onManualScrollSettled", false) { onManualScrollSettled(p0, p1) } },
-            ttsHighlightColor = ttsHighlightColor,
+            ttsHighlight = ttsHighlight,
             searchRequest = if (active) searchRequest else null,
             locatorRequest = if (active) locatorRequest else null,
             pageRequest = if (active) pageRequest else null,

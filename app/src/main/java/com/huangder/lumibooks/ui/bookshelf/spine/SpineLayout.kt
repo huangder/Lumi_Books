@@ -210,6 +210,23 @@ internal object SpineLayout {
             }
             stackSize = 0
 
+            // A book set to lean by hand may rest on a leaning neighbour: it takes the same angle
+            // and lies along that book's right face, its foot where that face meets the board.
+            val leaningBefore = row.lastOrNull()?.takeIf { it.pose == SpinePose.Leaning && it.lift == 0f }
+            if (pose == SpinePose.Leaning && chosen == SpinePose.Leaning && leaningBefore != null) {
+                val degrees = -leaningBefore.angle
+                val radians = Math.toRadians(degrees.toDouble())
+                val tallest = ((maxBookHeight - width * sin(radians)) / cos(radians)).toFloat()
+                val leanHeight = min(height, tallest)
+                val x = leaningBefore.x + (leaningBefore.width / cos(radians)).toFloat()
+                val right = x + (width * cos(radians)).toFloat()
+                if (right <= shelfWidth) {
+                    row += PlacedSpine(entry.id, entry.isFolder, x, width, leanHeight, 0f,
+                        SpinePose.Leaning, -degrees, order++, traits)
+                    cursor = right + GAP
+                    continue
+                }
+            }
             if (pose == SpinePose.Leaning) {
                 val radians = Math.toRadians(traits.leanDegrees.toDouble())
                 // Tilted, the top-right corner rises by width·sin; keep it under the shelf above.

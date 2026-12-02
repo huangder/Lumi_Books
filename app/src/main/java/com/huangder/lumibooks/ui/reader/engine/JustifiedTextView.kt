@@ -217,21 +217,6 @@ class JustifiedTextView @JvmOverloads constructor(
         return matchingSource ?: local
     }
 
-    /** TTS 褰撳墠鍙ラ珮浜壒ange锛?start, end, color锛夛紝鍦?onDraw 缁樺埗鏁翠綋鍦嗚搴?*/
-    private var ttsHighlight: Triple<Int, Int, Int>? = null
-
-    fun setTtsHighlight(start: Int, end: Int, color: Int) {
-        if (ttsHighlight?.first == start && ttsHighlight?.second == end && ttsHighlight?.third == color) return
-        ttsHighlight = Triple(start, end, color)
-        invalidate()
-    }
-
-    fun clearTtsHighlight() {
-        if (ttsHighlight == null) return
-        ttsHighlight = null
-        invalidate()
-    }
-
     var justifyLastLine: Boolean = false
         set(value) {
             if (field == value) return
@@ -414,10 +399,10 @@ class JustifiedTextView @JvmOverloads constructor(
             justificationMode = readerJustificationMode,
             forceLastLineJustification = justifyLastLine
         )
-        // 高亮按行画圆角矩形（与选中态、已保存高亮同一套样式），
-        // 逐字方块会在字与字之间留下缝隙、相邻行又贴在一起。
-        ttsHighlight?.let { (start, end, color) ->
-            readerHighlightPainter.drawRange(canvas, sl, s, geometry, start, end, color, singleBlock = true)
+        val inset = 8f * resources.displayMetrics.density
+        s.getSpans(0, s.length, TtsSentenceHighlightSpan::class.java).forEach { span ->
+            readerHighlightPainter.drawTts(canvas, sl, s, geometry, s.getSpanStart(span), s.getSpanEnd(span),
+                span.appearance, inset - paddingLeft, width - inset - paddingLeft)
         }
         drawHighlightBackgrounds(canvas, sl, s, geometry)
 

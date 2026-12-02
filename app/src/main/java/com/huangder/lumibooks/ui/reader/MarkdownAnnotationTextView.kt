@@ -104,7 +104,7 @@ internal open class MarkdownAnnotationTextView(context: Context) : TextView(cont
                 }
                 speech.forEach { span ->
                     highlightPainter.drawRange(canvas, layout, text, lineGeometry,
-                        text.getSpanStart(span), text.getSpanEnd(span), span.color, singleBlock = true)
+                        text.getSpanStart(span), text.getSpanEnd(span), span.appearance.color, singleBlock = true)
                 }
                 return
             }

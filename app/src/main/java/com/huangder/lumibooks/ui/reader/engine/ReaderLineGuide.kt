@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.text.Layout
 import androidx.core.graphics.ColorUtils
 import kotlin.math.min
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 
 data class ReaderGuideLine(val startOffset: Int, val bounds: RectF)
 
@@ -46,6 +47,18 @@ internal fun drawReaderGuideOverlay(
         canvas.drawPath(mask, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shadeColor })
     }
 
+    drawReaderGuideBand(canvas, band, density, 0x05000000, highlight)
+}
+
+internal fun drawReaderGuideBand(canvas: Canvas, band: RectF, density: Float, color: Int) {
+    if (band.isEmpty) return
+    val radius = min(band.width(), band.height()) / 2f
+    val highlight = Path().apply { addRoundRect(band, radius, radius, Path.Direction.CW) }
+    drawReaderGuideBand(canvas, band, density, color, highlight)
+}
+
+private fun drawReaderGuideBand(canvas: Canvas, band: RectF, density: Float, color: Int, highlight: Path) {
+    val radius = min(band.width(), band.height()) / 2f
     val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
     for ((depthDp, alpha) in listOf(9f to 2, 5f to 3, 2f to 5)) {
         val depth = depthDp * density
@@ -57,7 +70,7 @@ internal fun drawReaderGuideOverlay(
             addRoundRect(inner, (radius - depth).coerceAtLeast(0f),
                 (radius - depth).coerceAtLeast(0f), Path.Direction.CW)
         }
-        shadow.color = Color.argb(alpha, 0, 0, 0)
+        shadow.color = ColorUtils.setAlphaComponent(color, Color.alpha(color) * alpha / 5)
         canvas.drawPath(ring, shadow)
     }
 }
@@ -105,17 +118,21 @@ internal fun readableGuideLines(
     topOffset: Float,
     visibleTop: Float = Float.NEGATIVE_INFINITY,
     visibleBottom: Float = Float.POSITIVE_INFINITY,
-    density: Float = 1f
+    density: Float = 1f,
+    textRange: IntRange = text.indices
 ): List<ReaderGuideLine> = buildList {
     if (layout.lineCount == 0 || visibleBottom <= topOffset ||
         visibleTop >= topOffset + layout.height) return@buildList
+    val range = maxOf(textRange.first, 0)..minOf(textRange.last, text.lastIndex)
+    if (range.isEmpty()) return@buildList
     val first = if (visibleTop.isFinite()) {
         layout.getLineForVertical((visibleTop - topOffset).toInt().coerceAtLeast(0))
     } else 0
     val last = if (visibleBottom.isFinite()) {
         layout.getLineForVertical((visibleBottom - topOffset).toInt().coerceAtLeast(0))
     } else layout.lineCount - 1
-    for (line in first..last) {
+    for (line in maxOf(first, layout.getLineForOffset(range.first))..
+        minOf(last, layout.getLineForOffset(range.last))) {
         val lineTop = layout.getLineTop(line)
         val naturalHeight = layout.getLineBottom(line) - lineTop
         val previousHeight = if (line == layout.lineCount - 1 && line > 0) {
@@ -132,9 +149,24 @@ internal fun readableGuideLines(
         if (bottom <= visibleTop || top >= visibleBottom) continue
         val start = layout.getLineStart(line).coerceIn(0, text.length)
         val end = layout.getLineEnd(line).coerceIn(start, text.length)
-        if ((start until end).none { text[it] != '\uFFFC' && !text[it].isWhitespace() }) continue
+        if ((maxOf(start, range.first)..minOf(end - 1, range.last))
+                .none { text[it] != '\uFFFC' && !text[it].isWhitespace() }) continue
         add(ReaderGuideLine(start, RectF(
             left, top, right, bottom
         )))
+    }
+}
+
+internal data class TtsHighlightAppearance(val style: TtsHighlightStyle, val color: Int) {
+    companion object {
+        fun onPaper(paper: Int, style: TtsHighlightStyle = TtsHighlightStyle.TEXT): TtsHighlightAppearance {
+            val color = when (style) {
+                TtsHighlightStyle.TEXT -> TtsSentenceHighlightSpan.computeHighlightColor(paper)
+                TtsHighlightStyle.LINE_BAND -> if (ColorUtils.calculateLuminance(paper) < 0.42) {
+                    0x14FFFFFF
+                } else 0x14000000
+            }
+            return TtsHighlightAppearance(style, color)
+        }
     }
 }

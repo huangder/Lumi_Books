@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,7 +92,8 @@ internal fun AmbientGlow(
     val c1 by animateColorAsState(colors.getOrElse(1) { c0 }, tween(700), label = "glow1")
     val c2 by animateColorAsState(colors.getOrElse(2) { c1 }, tween(700), label = "glow2")
     val baseAlpha = (if (dark) .26f else .34f) * intensity
-    Canvas(modifier.fillMaxWidth().height(height)) {
+    // Glass backdrop captures reference this layer so palette and scroll updates stay live.
+    Canvas(modifier.fillMaxWidth().height(height).graphicsLayer()) {
         val scroll = scrollOffset().coerceAtLeast(0f)
         val fade = (1f - scroll / 300.dp.toPx()).coerceIn(0f, 1f)
         if (fade <= 0f) return@Canvas

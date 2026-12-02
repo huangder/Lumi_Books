@@ -823,7 +823,7 @@ class EpubLiveTurnRenderingTest {
 
     @Test fun rapidTapsDuringDirectHandoffLeaveOnlyOnePendingTurn() {
         finishFontRepagination()
-        host.onCapturedTapDirection = { 1 }
+        host.onCapturedTapDirection = { _, _ -> 1 }
         assertTrue(host.requestTurn(1))
         repeat(4) { index ->
             event(MotionEvent.ACTION_DOWN, 350f, index * 40L)

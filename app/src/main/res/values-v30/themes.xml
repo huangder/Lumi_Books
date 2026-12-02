@@ -3,7 +3,7 @@
     <!-- Keep navigation windows translucent: changing opacity at runtime starts another
          system window transition on recent Android versions. The Compose page itself
          is opaque; its host owns motion, clipping and the stationary toolbar plane. -->
-    <style name="Theme.EBookReader.Page" parent="Theme.EBookReader">
+    <style name="Theme.EBookReader.Page.Push" parent="Theme.EBookReader.Page">
         <item name="lumiPagePush">true</item>
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

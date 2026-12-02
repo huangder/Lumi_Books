@@ -28,6 +28,7 @@ import com.huangder.lumibooks.ui.animation.VisualMotion
 import com.huangder.lumibooks.ui.bookshelf.AnnotationFeedActivity
 import com.huangder.lumibooks.ui.components.*
 import com.huangder.lumibooks.ui.icons.AppIcons
+import com.huangder.lumibooks.ui.navigation.LocalMainTabBackground
 import com.huangder.lumibooks.ui.statistics.report.*
 import com.huangder.lumibooks.ui.theme.*
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -84,21 +85,21 @@ internal fun StatisticsScreen(
         VisualMotion.tween(180), label = "statisticsStale")
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val controlsBackdrop = rememberLayerBackdrop()
+    val tabBackdrop = LocalMainTabBackground.current?.backdrop
+    val controlsBackdrop = tabBackdrop ?: rememberLayerBackdrop()
     val startupPlacement = if (onStartupContentPlaced != null && (data != null || state.error != null)) {
         Modifier.onGloballyPositioned { onStartupContentPlaced() }
     } else Modifier
-    ProvideInsightsMotion { Box(startupPlacement.fillMaxSize().background(AppColors.PageBg)) {
-        // Navigation captures the whole page. Controls must sample this sibling
-        // background instead, otherwise their RenderNodes reference themselves.
-        // The atmosphere glow is part of this background sibling: glass tabs may refract it, and it is
-        // never inside a control's own source layer.
-        Box(Modifier.fillMaxSize()
-            .then(if (isLiquidGlass) Modifier.layerBackdrop(controlsBackdrop) else Modifier)
-            .background(AppColors.PageBg)) {
-            val accent = AppColors.Accent
-            AmbientGlow(remember(accent) { listOf(accent, InsightsHue.Indigo, InsightsHue.Teal) }, intensity = .8f,
-                scrollOffset = { if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat() })
+    ProvideInsightsMotion { Box(startupPlacement.fillMaxSize()) {
+        if (tabBackdrop == null) {
+            // Sample a sibling background to keep the glass controls out of their own capture.
+            Box(Modifier.fillMaxSize()
+                .then(if (isLiquidGlass) Modifier.layerBackdrop(controlsBackdrop) else Modifier)
+                .background(AppColors.PageBg)) {
+                val accent = AppColors.Accent
+                AmbientGlow(remember(accent) { listOf(accent, InsightsHue.Indigo, InsightsHue.Teal) }, intensity = .8f,
+                    scrollOffset = { if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat() })
+            }
         }
         ProvideLiquidGlassBackdrop(controlsBackdrop.takeIf { isLiquidGlass }) {
             OverscrollBounce(Modifier.fillMaxSize()) {

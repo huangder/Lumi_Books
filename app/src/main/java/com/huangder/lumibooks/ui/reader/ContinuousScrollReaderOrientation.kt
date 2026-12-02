@@ -8,6 +8,7 @@ import com.huangder.lumibooks.domain.model.ReaderTextAlignment
 import com.huangder.lumibooks.ui.reader.engine.ResolvedReaderTypeface
 import com.huangder.lumibooks.ui.reader.engine.ReaderImageHit
 import com.huangder.lumibooks.tts.TtsPageChangeOrigin
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -76,6 +77,7 @@ internal fun ContinuousScrollReader(
         com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle.DEFAULT,
     chineseMode: String = "original",
     ttsCurrentSentence: TtsSentencePosition? = null,
+    ttsHighlightStyle: TtsHighlightStyle = TtsHighlightStyle.TEXT,
     comicModeEnabled: Boolean = false,
     imageAdjustments: ReaderImageAdjustments = ReaderImageAdjustments(),
     onSelectionCleared: () -> Unit = {},
@@ -146,6 +148,7 @@ internal fun ContinuousScrollReader(
         annotationStyle = annotationStyle,
         chineseMode = chineseMode,
         ttsCurrentSentence = ttsCurrentSentence,
+        ttsHighlightStyle = ttsHighlightStyle,
         comicModeEnabled = comicModeEnabled,
         imageAdjustments = imageAdjustments,
         onSelectionCleared = onSelectionCleared,
@@ -224,6 +227,7 @@ private class ContinuousScrollReaderOrientationArguments(
     val annotationStyle: com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle,
     val chineseMode: String,
     val ttsCurrentSentence: TtsSentencePosition?,
+    val ttsHighlightStyle: TtsHighlightStyle,
     val comicModeEnabled: Boolean,
     val imageAdjustments: ReaderImageAdjustments,
     val onSelectionCleared: () -> Unit,
@@ -320,6 +324,7 @@ private class ContinuousScrollReaderOrientationArguments(
             annotationStyle = annotationStyle,
             chineseMode = chineseMode,
             ttsCurrentSentence = ttsCurrentSentence,
+            ttsHighlightStyle = ttsHighlightStyle,
             comicModeEnabled = comicModeEnabled,
             imageAdjustments = imageAdjustments,
             onSelectionCleared = { events.dispatch("onSelectionCleared", false) { onSelectionCleared() } },
