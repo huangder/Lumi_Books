@@ -357,6 +357,10 @@ internal fun EpubSpreadContent(
     LaunchedEffect(selectionClearToken) {
         if (selectionClearToken > 0) host?.allWebViews()?.forEach(EpubContentWebView::clearTextSelection)
     }
+    val glossScript by ReaderGlossBridge.script.collectAsState()
+    LaunchedEffect(glossScript, host) {
+        host?.allWebViews()?.forEach { it.evaluateJavascript(glossScript, null) }
+    }
     LaunchedEffect(dictionarySelection, host, state) {
         host?.visibleWebViews()?.forEach { view ->
             val selection = dictionarySelection?.takeIf {

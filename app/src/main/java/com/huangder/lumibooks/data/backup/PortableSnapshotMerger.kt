@@ -142,7 +142,11 @@ object PortableSnapshotMerger {
                 .distinctBy { "${it.bookId}:${it.ruleId}:${it.matchKey}" },
             journalEvents = mergeLatest(
                 local.journalEvents, remote.journalEvents, { it.id }, { it.updatedAt }, { it.toString() }
-            ).filter { it.bookId in validBookIds }
+            ).filter { it.bookId in validBookIds },
+            // Vocabulary is global (not tied to a surviving book) and keyed by the word itself.
+            vocabulary = mergeLatest(
+                local.vocabulary, remote.vocabulary, { it.normalized }, { it.updatedAt }, { it.id }
+            )
         )
     }
 

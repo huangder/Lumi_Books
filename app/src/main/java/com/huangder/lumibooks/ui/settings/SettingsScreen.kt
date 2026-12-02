@@ -214,6 +214,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(AppSpace.lg))
 
                 com.huangder.lumibooks.edition.EditionTagManagementSettingsEntry()
+                com.huangder.lumibooks.edition.EditionVocabularySettingsEntry()
 
         },
         preferences = {

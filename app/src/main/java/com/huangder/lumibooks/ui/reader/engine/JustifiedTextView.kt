@@ -378,6 +378,12 @@ class JustifiedTextView @JvmOverloads constructor(
         return geometry.horizontalRange(line, segmentStart, segmentEnd)?.let { it.left to it.right }
     }
     private val readerTextPainter = ReaderTextPainter()
+    private val glossPainter = ReaderGlossPainter()
+
+    /** Foreign-language mode glosses; display only, the band is already in the line spacing. */
+    fun setGloss(style: ReaderGlossStyle, index: com.huangder.lumibooks.vocabulary.GlossIndex) {
+        if (glossPainter.update(style, index)) invalidate()
+    }
 
     override fun onDraw(canvas: Canvas) {
         drawWaveUnderlines(canvas)
@@ -407,6 +413,12 @@ class JustifiedTextView @JvmOverloads constructor(
         drawHighlightBackgrounds(canvas, sl, s, geometry)
 
         readerTextPainter.draw(canvas, sl, s, geometry)
+        if (glossPainter.isActive) {
+            // Drawn outside the text painter's clip: a gloss may run into the right margin
+            // and the page's last line keeps its gloss below the layout's height.
+            glossPainter.draw(canvas, sl, s, geometry, textPaint.fontMetrics.descent,
+                sl.width + paddingRight * 0.6f)
+        }
 
         noteMarkers = ReaderNoteMarkers.collect(sl, s, geometry)
         noteMarkers.forEach { ReaderNoteMarkers.draw(canvas, it.rect, textPaint.color) }

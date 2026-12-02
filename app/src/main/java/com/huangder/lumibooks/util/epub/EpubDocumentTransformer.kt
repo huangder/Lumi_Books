@@ -782,6 +782,31 @@ html.lumi-footnote-open { touch-action: none !important; }
 #lumi-highlight-layer {
   z-index: -1;
 }
+#lumi-gloss-layer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2147483001;
+}
+#lumi-gloss-layer lumi-gloss {
+  position: absolute !important;
+  display: block !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.15 !important;
+  text-indent: 0 !important;
+  letter-spacing: 0 !important;
+  font-family: sans-serif !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  -webkit-text-stroke-width: 0 !important;
+  writing-mode: horizontal-tb !important;
+}
 #lumi-underline-layer {
   z-index: 2147483000;
 }
@@ -3013,6 +3038,9 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     var hasLetterSpacing = Number.isFinite(letterSpacingDp);
     var lineHeight = Number(config.lineHeight);
     var hasLineHeight = config.lineHeight != null && Number.isFinite(lineHeight);
+    // Foreign-language mode: every line gets a fixed band below it for glosses.
+    var glossBandPx = Number(config.glossBandPx);
+    var hasGlossBand = Number.isFinite(glossBandPx) && glossBandPx > 0;
     var paragraphSpacingDp = Number(config.paragraphSpacingDp);
     var hasParagraphSpacing = config.paragraphSpacingDp != null && Number.isFinite(paragraphSpacingDp);
     var firstLineIndent = Number(config.firstLineIndent);
@@ -3022,7 +3050,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     var publisherVariable = !family && bodyFontWeight !== 400 ? publisherWeightFamilies() : new Set();
     var hasOutline = bodyFontWeight > 400 && !variableOverride;
     if (!family && !textAlignment && !hasOutline && !publisherVariable.size && !hasLetterSpacing &&
-        !hasLineHeight && !hasParagraphSpacing && !hasFirstLineIndent) {
+        !hasLineHeight && !hasGlossBand && !hasParagraphSpacing && !hasFirstLineIndent) {
       if (existing) existing.remove();
       updatePublisherWeightTargets(publisherVariable);
       return;
@@ -3051,7 +3079,11 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
       if (letterSpacingDp < 0) tracking = 'max(' + tracking + ', ${MIN_READER_LETTER_SPACING_EM}em)';
       rules += textSelector + '{letter-spacing:' + tracking + ' !important;}';
     }
-    if (hasLineHeight) {
+    if (hasGlossBand) {
+      var glossLineHeight = hasLineHeight ? Math.max(0.5, Math.min(2.5, lineHeight)) : 1.5;
+      rules += textSelector + '{line-height:calc(' + glossLineHeight.toFixed(3) + 'em + ' +
+        Math.min(80, glossBandPx).toFixed(2) + 'px) !important;}';
+    } else if (hasLineHeight) {
       lineHeight = Math.max(0.5, Math.min(2.5, lineHeight));
       rules += textSelector + '{line-height:' + lineHeight.toFixed(3) + ' !important;}';
     }
@@ -3350,7 +3382,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
   var lastNonTypographyConfig = null;
   function nonTypographyConfigKey(config) {
     var values = Object.assign({}, config);
-    ['letterSpacingDp', 'lineHeight', 'paragraphSpacingDp', 'textZoom', 'typographyPreview',
+    ['letterSpacingDp', 'lineHeight', 'glossBandPx', 'paragraphSpacingDp', 'textZoom', 'typographyPreview',
       'typographyLocator', 'configurationGeneration', 'progressionValue',
       'restoreProgressionInclusive'].forEach(function (key) { delete values[key]; });
     return JSON.stringify(values);
@@ -4415,6 +4447,250 @@ private const val READER_SCRIPT_PART_3 = """
         layer, dictionaryRange, 'rgba(255,193,7,.42)', 'lumi-dictionary-selection-block'
       );
     }
+    try { renderGlossLayer(); } catch (_) { post('highlightDiagnostic', { stage: 'gloss', failed: true }); }
+    return true;
+  }
+
+  // Foreign-language mode: interlinear glosses. Mirrors vocabulary/WordMatcher.kt and
+  // ReaderGlossPainter.kt so both renderers gloss the same words the same way.
+  var UNSPACED_SCRIPT = /[぀-ヿ㐀-䶿一-鿿฀-๿]/;
+  var GLOSS_TOKEN = /[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*/gu;
+  var GLOSS_PART_BOUNDARY = / (?=[a-z]{1,5}\.)/;
+  var glossKeyCache = null;
+
+  function glossInflections(word) {
+    var out = [];
+    var w = word.replace(/’/g, "'");
+    function add(base) { if (base.length >= 2 && base !== word && out.indexOf(base) < 0) out.push(base); }
+    function undouble(stem) {
+      var last = stem.charAt(stem.length - 1);
+      return stem.length >= 3 && last === stem.charAt(stem.length - 2) && 'aeiouls'.indexOf(last) < 0
+        ? stem.slice(0, -1) : null;
+    }
+    function ends(suffix) { return w.length > suffix.length && w.slice(-suffix.length) === suffix; }
+    function stemmed(cut) {
+      var stem = w.slice(0, -cut);
+      add(stem); add(stem + 'e');
+      var u = undouble(stem);
+      if (u) add(u);
+    }
+    if (ends("'s")) add(w.slice(0, -2));
+    if (ends("s'")) add(w.slice(0, -1));
+    if (w.length < 4) return out;
+    if (ends('ies')) add(w.slice(0, -3) + 'y');
+    if (ends('ves')) { add(w.slice(0, -3) + 'f'); add(w.slice(0, -3) + 'fe'); }
+    if (ends('es')) add(w.slice(0, -2));
+    if (ends('s') && !ends('ss')) add(w.slice(0, -1));
+    if (ends('ied')) add(w.slice(0, -3) + 'y');
+    if (ends('ed')) stemmed(2);
+    if (ends('ying')) add(w.slice(0, -4) + 'ie');
+    if (ends('ing')) stemmed(3);
+    if (ends('ier')) add(w.slice(0, -3) + 'y');
+    if (ends('iest')) add(w.slice(0, -4) + 'y');
+    if (ends('er')) stemmed(2);
+    if (ends('est')) stemmed(3);
+    if (ends('ily')) add(w.slice(0, -3) + 'y');
+    if (ends('ly')) add(w.slice(0, -2));
+    return out;
+  }
+
+  function glossKey(value) {
+    var text = String(value);
+    try { text = text.normalize('NFKC'); } catch (_) {}
+    return text.toLowerCase();
+  }
+
+  function escapeGlossPattern(part) {
+    return part.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&');
+  }
+
+  function findGlossMatches(text, forms) {
+    var result = [];
+    var phraseHeads = {};
+    var unspaced = [];
+    Object.keys(forms).forEach(function (form) {
+      if (UNSPACED_SCRIPT.test(form)) unspaced.push(form);
+      else if (form.indexOf(' ') > 0) {
+        var head = form.slice(0, form.indexOf(' '));
+        (phraseHeads[head] = phraseHeads[head] || []).push(form);
+      }
+    });
+    Object.keys(phraseHeads).forEach(function (head) {
+      phraseHeads[head].sort(function (a, b) { return b.length - a.length; });
+    });
+    GLOSS_TOKEN.lastIndex = 0;
+    var match;
+    while ((match = GLOSS_TOKEN.exec(text))) {
+      var token = match[0];
+      if (UNSPACED_SCRIPT.test(token)) continue;
+      var start = match.index;
+      var key = glossKey(token);
+      var phrases = phraseHeads[key];
+      var matchedPhrase = false;
+      if (phrases) {
+        for (var p = 0; p < phrases.length && !matchedPhrase; p++) {
+          var pattern = new RegExp(phrases[p].split(' ').map(escapeGlossPattern).join('\\s+') +
+            '(?![\\p{L}\\p{N}])', 'iuy');
+          pattern.lastIndex = start;
+          var phraseMatch = pattern.exec(text);
+          if (phraseMatch) {
+            result.push({ start: start, end: start + phraseMatch[0].length, text: forms[phrases[p]] });
+            GLOSS_TOKEN.lastIndex = start + phraseMatch[0].length;
+            matchedPhrase = true;
+          }
+        }
+      }
+      if (matchedPhrase) continue;
+      var gloss = forms[key];
+      if (gloss == null) {
+        var candidates = glossInflections(key);
+        for (var c = 0; c < candidates.length && gloss == null; c++) gloss = forms[candidates[c]];
+      }
+      if (gloss != null) result.push({ start: start, end: start + token.length, text: gloss });
+    }
+    if (unspaced.length) {
+      unspaced.sort(function (a, b) { return b.length - a.length; });
+      var taken = result.map(function (r) { return [r.start, r.end]; });
+      var lower = text.toLowerCase();
+      unspaced.forEach(function (form) {
+        var from = 0;
+        while (true) {
+          var at = lower.indexOf(form, from);
+          if (at < 0) break;
+          var end = at + form.length;
+          var overlaps = taken.some(function (t) { return at < t[1] && end > t[0]; });
+          if (!overlaps) { result.push({ start: at, end: end, text: forms[form] }); taken.push([at, end]); }
+          from = end;
+        }
+      });
+    }
+    result.sort(function (a, b) { return a.start - b.start; });
+    return result;
+  }
+
+  function glossRangeLocator(index) {
+    var nodes = index.nodes;
+    return function (start, end) {
+      var low = 0, high = nodes.length - 1, found = -1;
+      while (low <= high) {
+        var mid = (low + high) >> 1;
+        if (nodes[mid].end <= start) low = mid + 1;
+        else if (nodes[mid].start > start) high = mid - 1;
+        else { found = mid; break; }
+      }
+      if (found < 0) return null;
+      var startInfo = nodes[found];
+      var endInfo = startInfo;
+      for (var i = found; i < nodes.length && nodes[i].start < end; i++) endInfo = nodes[i];
+      if (end > endInfo.end) return null;
+      var range = document.createRange();
+      range.setStart(startInfo.node, start - startInfo.start);
+      range.setEnd(endInfo.node, end - endInfo.start);
+      return range;
+    };
+  }
+
+  function fitGlossText(text, available, measure) {
+    if (available <= 0 || !text) return '';
+    if (measure(text) <= available) return text;
+    var parts = text.split(GLOSS_PART_BOUNDARY);
+    for (var count = parts.length - 1; count >= 1; count--) {
+      var candidate = parts.slice(0, count).join(' ');
+      if (measure(candidate) <= available) return candidate;
+    }
+    var first = parts[0];
+    var low = 0, high = first.length;
+    while (low < high) {
+      var mid = (low + high + 1) >> 1;
+      if (measure(first.slice(0, mid) + '…') <= available) low = mid; else high = mid - 1;
+    }
+    return low > 0 ? first.slice(0, low).replace(/\s+$/, '') + '…' : '';
+  }
+
+  function renderGlossLayer() {
+    var old = document.getElementById('lumi-gloss-layer');
+    var style = state.glossStyle;
+    var forms = state.glossForms;
+    var vertical = state.writingMode.indexOf('vertical') === 0 || state.writingMode.indexOf('sideways') === 0;
+    if (!style || !(style.bandPx > 0) || !forms || vertical || state.fixed || !document.body) {
+      if (old) old.remove();
+      return;
+    }
+    var index = textIndex();
+    var matches = findGlossMatches(index.text, forms);
+    if (!matches.length) { if (old) old.remove(); return; }
+    var layer = annotationLayer('lumi-gloss-layer');
+    var layerRect = layer.getBoundingClientRect();
+    var scaleX = layer.offsetWidth > 0 ? layerRect.width / layer.offsetWidth : 1;
+    var scaleY = layer.offsetHeight > 0 ? layerRect.height / layer.offsetHeight : scaleX;
+    if (!isFinite(scaleX) || scaleX <= 0) scaleX = 1;
+    if (!isFinite(scaleY) || scaleY <= 0) scaleY = scaleX;
+    // Text zoom also scales overlay text: calibrate canvas measurement against the DOM once.
+    var fontPx = Number(style.fontPx) || 10;
+    var probe = document.createElement('lumi-gloss');
+    probe.style.fontSize = fontPx + 'px';
+    probe.style.visibility = 'hidden';
+    probe.textContent = 'Mmmmmmmmmm释义';
+    layer.appendChild(probe);
+    var canvas = document.createElement('canvas').getContext('2d');
+    canvas.font = fontPx + 'px sans-serif';
+    var probeWidth = canvas.measureText(probe.textContent).width;
+    var zoom = probeWidth > 0 ? (probe.getBoundingClientRect().width / scaleX) / probeWidth : 1;
+    probe.remove();
+    if (!isFinite(zoom) || zoom <= 0) zoom = 1;
+    var measure = function (value) { return canvas.measureText(value).width * zoom; };
+    var locate = glossRangeLocator(index);
+    var gap = Number(style.gapPx) || 2;
+    var items = [];
+    matches.forEach(function (m) {
+      var range = locate(m.start, m.end);
+      if (!range) return;
+      var rects = textRectsForRange(range);
+      if (!rects.length) return;
+      var rect = rects[0];
+      var block = range.startContainer.parentElement;
+      while (block && block !== document.body && getComputedStyle(block).display.indexOf('inline') === 0) {
+        block = block.parentElement;
+      }
+      var blockRect = block ? block.getBoundingClientRect() : rect;
+      items.push({
+        left: (rect.left - layerRect.left) / scaleX,
+        right: (rect.right - layerRect.left) / scaleX,
+        bottom: (rect.bottom - layerRect.top) / scaleY,
+        limit: (Math.min(blockRect.right, rect.left + state.viewportWidth) - layerRect.left) / scaleX + 12,
+        text: m.text
+      });
+    });
+    items.sort(function (a, b) { return (a.bottom - b.bottom) || (a.left - b.left); });
+    var fragment = document.createDocumentFragment();
+    items.forEach(function (item, i) {
+      var next = items[i + 1];
+      var sameLine = next && Math.abs(next.bottom - item.bottom) < 2 && next.left > item.left && next.left < item.limit;
+      var limit = sameLine ? next.left - gap * 2 : item.limit;
+      limit = Math.min(Math.max(limit, item.right), item.limit);
+      var text = fitGlossText(item.text, limit - item.left, measure);
+      if (!text) return;
+      var element = document.createElement('lumi-gloss');
+      element.textContent = text;
+      element.style.left = item.left + 'px';
+      element.style.top = (item.bottom + gap) + 'px';
+      element.style.fontSize = fontPx + 'px';
+      element.style.color = String(style.color || 'rgba(0,0,0,.6)');
+      fragment.appendChild(element);
+    });
+    layer.appendChild(fragment);
+  }
+
+  function setGlosses(forms, style) {
+    var nextForms = forms && typeof forms === 'object' ? forms : null;
+    var nextStyle = style && typeof style === 'object' && style.bandPx > 0 ? style : null;
+    var key = JSON.stringify([nextStyle, nextForms]);
+    if (key === glossKeyCache) return true;
+    glossKeyCache = key;
+    state.glossForms = nextForms;
+    state.glossStyle = nextStyle;
+    if (!document.body || !state.ready) return true;
+    try { renderGlossLayer(); } catch (_) { post('highlightDiagnostic', { stage: 'gloss', failed: true }); }
     return true;
   }
 
@@ -5885,6 +6161,7 @@ private const val READER_SCRIPT_PART_3B = """
     restore: restore,
     currentLocator: currentLocator,
     setHighlights: setHighlights,
+    setGlosses: setGlosses,
     setDictionarySelection: setDictionarySelection,
     setTtsHighlight: setTtsHighlight,
     isTtsRangeVisible: isTtsRangeVisible,

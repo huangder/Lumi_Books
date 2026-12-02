@@ -505,6 +505,17 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
     }
 
     private val readerTextPainter = ReaderTextPainter()
+
+    private val glossPainter = ReaderGlossPainter()
+
+
+    /** Foreign-language glosses (continuous scroll); display only. */
+
+    fun setGloss(style: ReaderGlossStyle, index: com.huangder.lumibooks.vocabulary.GlossIndex) {
+
+        if (glossPainter.update(style, index)) invalidate()
+
+    }
     protected open val readerImageBleed: Boolean get() = false
 
     protected open fun readerDrawingGeometry(textLayout: Layout, spanned: Spanned): ReaderLineGeometry =
@@ -558,6 +569,10 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
                 frameworkImagePlacement = true,
                 imageBleedLeft = if (readerImageBleed) totalPaddingLeft else 0,
                 imageBleedRight = if (readerImageBleed) totalPaddingRight else 0)
+            if (glossPainter.isActive) {
+                glossPainter.draw(canvas, textLayout, spanned, geometry, paint.fontMetrics.descent,
+                    textLayout.width + totalPaddingRight * 0.6f, readerVisibleLines(canvas, textLayout))
+            }
             readerNoteMarkers = ReaderNoteMarkers.collect(textLayout, spanned, geometry,
                 readerVisibleLines(canvas, textLayout))
             readerNoteMarkers.forEach { ReaderNoteMarkers.draw(canvas, it.rect, currentTextColor) }

@@ -473,6 +473,8 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
     private var currentFirstLineIndent: Float = 2f
     private var currentBodyFontWeight: Float = 400f
     private var currentBionicReadingEnabled: Boolean = false
+    /** Foreign-language mode: extra height under every line where glosses are drawn. */
+    private var currentGlossBandPx: Float = 0f
     /** 整页正文对齐到同一条下边线（用户开关，默认关闭）。 */
     private var currentPageBottomAligned: Boolean = false
     private var currentUseDisplayDensityForSpans: Boolean = false
@@ -844,6 +846,9 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         }
     }
 
+    /** Extra spacing below each line: the base 2.5dp plus the foreign-language gloss band. */
+    private fun readerLineSpacingExtraPx(): Float = 2.5f * resources.displayMetrics.density + currentGlossBandPx
+
     /** 配置所有 PageContentView 的 TextView 样式（防止翻页错版） */
     private fun configureCurrentPageView(viewportHeightPx: Int = height) {
         val (themeBgColor, themeTextColor, accentColor) = getThemeColors(currentTheme)
@@ -859,7 +864,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         }
         val baseMarginTop = (currentMarginTopDp + currentTopOverlayInsetDp) * density
         val baseMarginBottom = (currentMarginBottomDp + currentBottomOverlayInsetDp) * density
-        val lineSpacingExtra = 2.5f * density
+        val lineSpacingExtra = readerLineSpacingExtraPx()
 
         // 选择高亮色jian
         // = accent + 25% alpha
@@ -936,6 +941,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
             )
         }
         applyAnnotationStyleToPages()
+        applyGlossToPages()
         applyReaderBackgroundToPages(bgColor)
         setBackgroundColor(bgColor)
         val gutterColor = if (currentTwoPageSpread && spreadBackground.hasImage) android.graphics.Color.TRANSPARENT else bgColor
@@ -1077,7 +1083,8 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         twoPageSpread: Boolean = false,
         width: Int = this.width,
         height: Int = this.height,
-        previewTypography: Boolean = false
+        previewTypography: Boolean = false,
+        glossBandPx: Float = currentGlossBandPx
     ) {
         val finishTypographyPreview = typographyRelayoutPending && !previewTypography
         typographyPreviewActive = previewTypography
@@ -1112,6 +1119,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
             currentWritingMode = writingMode
             currentTwoPageSpreadEnabled = twoPageSpread
             currentTwoPageSpread = twoPageSpread && isLandscapeOrNearSquare(width, height)
+            currentGlossBandPx = glossBandPx
             return
         }
 
@@ -1138,6 +1146,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         val paginationLayoutChanged =
             currentUseDisplayDensityForSpans != useDisplayDensityForSpans
         val writingModeChanged = currentWritingMode != writingMode
+        val glossBandChanged = Math.abs(currentGlossBandPx - glossBandPx) > 0.5f
         val resolvedSpread = twoPageSpread && width >= 600f * resources.displayMetrics.density && isLandscapeOrNearSquare(width, height)
         val spreadModeChanged = currentTwoPageSpread != resolvedSpread
         val writingModeAnchor = if (writingModeChanged) {
@@ -1151,7 +1160,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
                 letterSpacingChanged || textAlignmentChanged || fontTypeChanged || customFontPathChanged || marginChanged ||
                 overlayInsetChanged || paragraphSpacingChanged || bionicReadingChanged || pageBottomAlignedChanged ||
                 firstLineIndentChanged || bodyFontWeightChanged || paginationLayoutChanged ||
-                writingModeChanged || spreadModeChanged || sizeChanged || finishTypographyPreview
+                writingModeChanged || spreadModeChanged || sizeChanged || finishTypographyPreview || glossBandChanged
         // 旋转/进出双页/窗口 resize（含 ColorOS 小窗）时，重新分页必须基于“当前真实槽位”的章与页，
         // 而不是 onLayout 传进来的过期 pendingStartChapter/pendingStartPage，
         // 否则整本书会跳回第 1 页（锚点只修正章内页码，不修正章节）。
@@ -1159,7 +1168,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         // 必须继续作为锚点；否则连续 resize 期间会回退到 startChapter/pendingStartChapter
         // （初始化早期可能为 0），把阅读进度清零。
         val chapterFormattingChanged = fontSizeChanged || paragraphSpacingChanged || firstLineIndentChanged
-        val typographyChanged = chapterFormattingChanged || lineHeightChanged || letterSpacingChanged
+        val typographyChanged = chapterFormattingChanged || lineHeightChanged || letterSpacingChanged || glossBandChanged
         val relayoutToCurrent = sizeChanged || spreadModeChanged || marginChanged || pageBottomAlignedChanged ||
             typographyChanged || finishTypographyPreview
         val curSlotForRelayout = slotManager.getCurSlot()
@@ -1194,7 +1203,10 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         }
 
         val needsTypographyWindow = typographyChanged || finishTypographyPreview && typographyPreviewJob?.isActive == true
-        val useTypographyPreview = (previewTypography || finishTypographyPreview) && needsTypographyWindow && isConfigured && !sizeChanged &&
+        // Toggling foreign-language mode behaves like a one-shot typography preview: the
+        // current page is laid out immediately, the whole book is repaginated afterwards.
+        val useTypographyPreview = (previewTypography || finishTypographyPreview || glossBandChanged) &&
+            needsTypographyWindow && isConfigured && !sizeChanged &&
             !spreadModeChanged && !writingModeChanged && !chapterCountChanged && !positionRequestChanged
         if (useTypographyPreview && typographyAnchor == null && curSlotForRelayout.isLoaded) {
             val chapter = curSlotForRelayout.chapterIndex
@@ -1229,6 +1241,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         currentWritingMode = writingMode
         currentTwoPageSpreadEnabled = twoPageSpread
         currentTwoPageSpread = resolvedSpread
+        currentGlossBandPx = glossBandPx
         if (localTypography == null) updatePaginationLayoutIdentity()
         // 双页对开/竖排不在自持跨页选择的支持范围内：切换过去时直接结束自持选区，
         // 否则手柄与翻页语义都会对不上。
@@ -1257,7 +1270,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         }
         val baseMarginTop = (marginTopDp + topOverlayInsetDp) * density
         val baseMarginBottom = (marginBottomDp + bottomOverlayInsetDp) * density
-        val lineSpacing = 2.5f * density
+        val lineSpacing = readerLineSpacingExtraPx()
         val lsPx = letterSpacingDp * density
 
         val resolvedTypeface = resolveReaderTypeface(
@@ -1307,7 +1320,8 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
             textAlignment = textAlignment,
             writingMode = writingMode,
             fontIdentity = com.huangder.lumibooks.ui.reader.readerPaginationFontKey(
-                context, fontType, customFontPath, currentBodyFontWeight)
+                context, fontType, customFontPath, currentBodyFontWeight),
+            glossBandPx = glossBandPx
         )
 
         typographyPreviewJob?.cancel()
@@ -1417,7 +1431,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
                 marginChanged || overlayInsetChanged || paragraphSpacingChanged ||
                 firstLineIndentChanged || bodyFontWeightChanged ||
                 bionicReadingChanged || paginationLayoutChanged || writingModeChanged ||
-                sizeChanged || spreadModeChanged
+                sizeChanged || spreadModeChanged || glossBandChanged
             ) {
                 val curSlot = slotManager.getCurSlot()
                 val visibleAnchor = if (curSlot.isLoaded) {
@@ -1700,7 +1714,8 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
                     useDisplayDensityForSpans = useDisplayDensityForSpans,
                     writingMode = writingMode,
                     twoPageSpread = twoPageSpread,
-                    previewTypography = this.typographyPreviewActive
+                    previewTypography = this.typographyPreviewActive,
+                    glossBandPx = glossBandPx
                 )
             }
         }
@@ -1712,6 +1727,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
             retryReaderBackgroundOnPages()
         }
         if (previous?.chineseMode != config.chineseMode) setChineseMode(config.chineseMode)
+        if (previous?.glossStyle != config.glossStyle) setGlossStyle(config.glossStyle)
         if (previous?.annotationStyle != config.annotationStyle) setAnnotationStyle(config.annotationStyle)
         if (previous != null && previous.layout == config.layout &&
             previous.paginationContentIdentity != config.paginationContentIdentity) forceRelayout()
@@ -1722,6 +1738,37 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         }
         if (previous?.pageTransition != config.pageTransition) setPageTransition(config.pageTransition)
         if (previous?.edgeTapMode != config.edgeTapMode) setEdgeTapMode(config.edgeTapMode)
+    }
+
+    private var currentGlossStyle: ReaderGlossStyle = ReaderGlossStyle.NONE
+    private var currentGlossIndex: com.huangder.lumibooks.vocabulary.GlossIndex =
+        com.huangder.lumibooks.vocabulary.GlossIndex.EMPTY
+
+    /** Gloss appearance (foreign-language mode). Display only. */
+    fun setGlossStyle(style: ReaderGlossStyle) {
+        if (currentGlossStyle == style) return
+        currentGlossStyle = style
+        applyGlossToPages()
+    }
+
+    /** Words to gloss. A new lookup only redraws the pages; pagination is untouched. */
+    fun setGlossIndex(index: com.huangder.lumibooks.vocabulary.GlossIndex) {
+        if (currentGlossIndex === index) return
+        currentGlossIndex = index
+        applyGlossToPages()
+    }
+
+    private fun applyGlossToPages() {
+        // Glosses appear only once the pages are laid out with the matching band;
+        // otherwise they would overlap the next line during the switch.
+        val style = currentGlossStyle.takeIf {
+            it.bandPx > 0f && !currentWritingMode.isVertical && Math.abs(it.bandPx - currentGlossBandPx) < 0.5f
+        } ?: ReaderGlossStyle.NONE
+        listOf(
+            prevPageView, prevPageRightView,
+            curPageView, curPageRightView,
+            nextPageView, nextPageRightView
+        ).forEach { it.setGloss(style, currentGlossIndex) }
     }
 
     /** 笔记高亮/划线的用户几何参数；只重绘全部页槽，不触发重新分页。 */
@@ -2766,7 +2813,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         else resolveReaderVerticalMargins(target.height,
             (currentMarginTopDp + currentTopOverlayInsetDp) * density,
             (currentMarginBottomDp + currentBottomOverlayInsetDp) * density,
-            currentFontSizePx, currentLineHeightMult, 2.5f * density,
+            currentFontSizePx, currentLineHeightMult, readerLineSpacingExtraPx(),
             curPageView.textView.typeface, currentBottomOverlayInsetDp * density,
             bottomAligned = currentPageBottomAligned)
         val prepared = layoutEngine.forViewport(pageWidth, target.height, right,

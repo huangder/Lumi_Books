@@ -633,6 +633,11 @@ class PageContentView(context: Context) : FrameLayout(context) {
     internal var ttsHighlightStyle = TtsHighlightStyle.TEXT
 
     /** Update the sentence overlay without rebuilding text, images, or pagination. */
+    /** Foreign-language glosses: redraw only, the page text and layout are untouched. */
+    fun setGloss(style: ReaderGlossStyle, index: com.huangder.lumibooks.vocabulary.GlossIndex) {
+        justifiedView.setGloss(style, index)
+    }
+
     fun updateTtsHighlight(chapterStart: Int?, chapterEnd: Int?) {
         val actualSpannable = textView.text as? Spannable
         val sourceSpannable = originalSpannable

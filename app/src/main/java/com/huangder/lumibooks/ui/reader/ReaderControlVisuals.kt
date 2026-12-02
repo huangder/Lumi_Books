@@ -30,6 +30,8 @@ internal fun ReaderControl.labelRes(): Int = when (this) {
     ReaderControl.COMIC_MODE -> R.string.reader_control_comic_mode
     ReaderControl.SWITCH_COMIC_READER -> R.string.reader_control_switch_comic_reader
     ReaderControl.BIONIC_READING -> R.string.reader_control_bionic_reading
+    ReaderControl.FOREIGN_LANGUAGE_MODE -> R.string.reader_control_foreign_language_mode
+    ReaderControl.VOCABULARY -> R.string.reader_control_vocabulary
     ReaderControl.TXT_EDIT -> R.string.reader_control_txt_edit
     ReaderControl.TXT_ENCODING -> R.string.reader_control_txt_encoding
     ReaderControl.TXT_TOC_RULE -> R.string.reader_control_txt_toc_rule
@@ -78,6 +80,8 @@ internal fun ReaderControl.icon(active: Boolean = false): ImageVector = when (th
     ReaderControl.COMIC_MODE -> AppIcons.Image
     ReaderControl.SWITCH_COMIC_READER -> AppIcons.ImageSquare
     ReaderControl.BIONIC_READING -> AppIcons.TextB
+    ReaderControl.FOREIGN_LANGUAGE_MODE -> AppIcons.Translate
+    ReaderControl.VOCABULARY -> AppIcons.BookOpenText
     ReaderControl.TXT_EDIT -> AppIcons.PencilSimple
     ReaderControl.TXT_ENCODING -> AppIcons.TextAa
     ReaderControl.TXT_TOC_RULE -> AppIcons.ListBullets

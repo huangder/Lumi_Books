@@ -1547,6 +1547,29 @@ private fun ReaderScreenContent(
     val isContinuousScrollMode = isMarkdownNative ||
         (!isBookLayout && uiState.useNewEngine &&
             uiState.readerWritingMode.usesContinuousScroll(basePageTransition, eInkMode))
+    // ── 外文模式：行间释义（Premium）。行距只随开关变化；查新词只重绘，不重新分页。 ──
+    val vocabularyViewModel: com.huangder.lumibooks.vocabulary.VocabularyReaderViewModel = hiltViewModel()
+    val glossIndex by vocabularyViewModel.glossIndex.collectAsState()
+    val vocabularyUnlocked by vocabularyViewModel.unlocked.collectAsState()
+    val foreignModeGate = com.huangder.lumibooks.edition.rememberForeignLanguageModeGate()
+    val foreignModeSupported = com.huangder.lumibooks.edition.editionHasForeignLanguageMode &&
+        uiState.useNewEngine && !isMarkdownNative && !isVerticalWriting && !uiState.epubComicReader &&
+        !(isBookLayout && uiState.nativeEpubCssEnabled) &&
+        uiState.readerWritingMode == ReaderWritingMode.HORIZONTAL
+    val effectiveForeignMode = uiState.foreignLanguageMode && foreignModeSupported && vocabularyUnlocked
+    fun toggleForeignLanguageMode() {
+        val enable = !viewModel.uiState.value.foreignLanguageMode
+        if (enable && !foreignModeSupported) {
+            Toast.makeText(context, R.string.foreign_mode_unsupported, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val apply = {
+            viewModel.saveForeignLanguageMode(enable)
+            Toast.makeText(context, if (enable) R.string.foreign_mode_on else R.string.foreign_mode_off,
+                Toast.LENGTH_SHORT).show()
+        }
+        if (enable) foreignModeGate(apply) else apply()
+    }
     // ── 读完页：翻过最后一页后出现；连续滚动模式则作为列表最后一项 ──
     var finishPageVisible by remember(bookId) { mutableStateOf(false) }
     var finishPageCovering by remember(bookId) { mutableStateOf(false) }
@@ -2359,6 +2382,8 @@ private fun ReaderScreenContent(
     var showDictionaryAppPicker by remember { mutableStateOf(false) }
     var dictionaryLookupText by remember { mutableStateOf("") }
     var localDictionaryQuery by remember(bookId) { mutableStateOf<String?>(null) }
+    /** Chapter range of the word sent to the dictionary, kept for the vocabulary book. */
+    var dictionaryLookupAnchor by remember(bookId) { mutableStateOf<DictionaryLookupAnchor?>(null) }
     var epubDictionarySelection by remember(bookId) { mutableStateOf<EpubDictionarySelection?>(null) }
     var dictionaryAppOptions by remember { mutableStateOf<List<DictionaryAppOption>>(emptyList()) }
     var showMenuSettings by remember { mutableStateOf(false) }
@@ -2829,6 +2854,11 @@ private fun ReaderScreenContent(
                     ReaderControl.TXT_EDIT -> openTxtEditor()
                     ReaderControl.TXT_ENCODING -> { viewModel.hideMenu(); showTxtEncodingDialog = true }
                     ReaderControl.TXT_TOC_RULE -> { viewModel.hideMenu(); showTxtTocDialog = true }
+                    ReaderControl.FOREIGN_LANGUAGE_MODE -> toggleForeignLanguageMode()
+                    ReaderControl.VOCABULARY -> {
+                        viewModel.hideMenu()
+                        foreignModeGate { com.huangder.lumibooks.edition.openEditionVocabulary(context, bookId) }
+                    }
                     else -> performStatelessReaderControl(control, viewModel, nightDisplay)
                 }
             },
@@ -3011,6 +3041,20 @@ private fun ReaderScreenContent(
         else -> 0xFF333333.toInt()
     }
     val readerTextColorInt = effectiveReaderTextColor ?: automaticReaderTextColorInt
+    val foreignGlossStyle = if (effectiveForeignMode) {
+        com.huangder.lumibooks.ui.reader.engine.ReaderGlossStyle.forBody(
+            uiState.fontSize * density.density, density.density, readerTextColorInt
+        )
+    } else com.huangder.lumibooks.ui.reader.engine.ReaderGlossStyle.NONE
+    val activeGlossIndex = if (effectiveForeignMode) glossIndex else com.huangder.lumibooks.vocabulary.GlossIndex.EMPTY
+    // Publisher-layout WebViews read glosses from the bridge (new chapters) and its flow (live pages).
+    SideEffect { ReaderGlossBridge.update(foreignGlossStyle, activeGlossIndex, density.density) }
+    DisposableEffect(bookId) {
+        onDispose {
+            ReaderGlossBridge.update(com.huangder.lumibooks.ui.reader.engine.ReaderGlossStyle.NONE,
+                com.huangder.lumibooks.vocabulary.GlossIndex.EMPTY, 1f)
+        }
+    }
 
     // The advanced settings preview follows the mode selected inside the sheet,
     // which can differ from the mode currently applied to the reading page.
@@ -3553,7 +3597,8 @@ private fun ReaderScreenContent(
                     nativeCssEnabled = uiState.nativeEpubCssEnabled,
                     letterSpacingDp = uiState.letterSpacing,
                     textSpacing = EpubTextSpacing(
-                        uiState.lineHeight, activeThemeSettings.publisherParagraphSpacingOverride, uiState.firstLineIndent
+                        uiState.lineHeight, activeThemeSettings.publisherParagraphSpacingOverride, uiState.firstLineIndent,
+                        glossBandDp = foreignGlossStyle.bandPx / density.density
                     ),
                     fontType = preparedEpubFont?.fontType ?: uiState.fontType,
                     fontFilePath = epubFontFilePath,
@@ -3955,6 +4000,8 @@ private fun ReaderScreenContent(
                     bionicReadingEnabled = effectiveBionicReadingEnabled,
                     lineGuideEnabled = effectiveLineGuide,
                     lineGuideDimLevel = uiState.lineGuideDimLevel,
+                    glossStyle = foreignGlossStyle,
+                    glossIndex = activeGlossIndex,
                     autoScrollRunning = autoReadingActive && !autoReadingPaused && !uiState.isMenuVisible && !isAnySheetOpen && selectionState == null && !isBookLayout,
                     autoScrollSpeed = uiState.autoReadingSpeed,
                     onAutoScrollEnd = ::onAutoReadingEnd,
@@ -4422,6 +4469,7 @@ private fun ReaderScreenContent(
                     readView.setImageAdjustments(uiState.imageAdjustments.forDisplay(eInkMode))
                     readView.setBookmarkPullEnabled(bookmarkPullEnabled)
                     readView.setLongPressSelectionRange(uiState.longPressSelectionRange)
+                    readView.setGlossIndex(activeGlossIndex)
                     val fontSizePx = uiState.fontSize * density.density
                     val pageTransition = if (isContinuousScrollMode) lastPagedTransition else effectivePageTransition
                     readView.applyRenderConfig(
@@ -4449,7 +4497,8 @@ private fun ReaderScreenContent(
                                 writingMode = uiState.readerWritingMode,
                                 twoPageSpread = twoPageSpreadEligible,
                                 pageBottomAligned = uiState.pageBottomAligned,
-                                typographyPreviewActive = epubLayoutPreviewActive
+                                typographyPreviewActive = epubLayoutPreviewActive,
+                                glossBandPx = foreignGlossStyle.bandPx
                             ),
                             background = ReaderBackgroundConfig(
                                 color = readerBackgroundColorInt,
@@ -4465,7 +4514,8 @@ private fun ReaderScreenContent(
                             ),
                             edgeTapMode = uiState.readerEdgeTapMode,
                             paginationContentIdentity = viewModel.paginationContentIdentity(),
-                            annotationStyle = uiState.annotationStyle
+                            annotationStyle = uiState.annotationStyle,
+                            glossStyle = foreignGlossStyle
                         )
                     )
                     // 正文盒子直接取排版引擎量出来的可见区域（含它对上下边距、角落信息区的调整），
@@ -4968,6 +5018,10 @@ private fun ReaderScreenContent(
         volumeKeyDownAction = uiState.volumeKeyDownAction,
         bookmarkRemarkPromptEnabled = uiState.bookmarkRemarkPromptEnabled,
         bionicReadingEnabled = uiState.bionicReadingEnabled,
+        foreignLanguageModeEnabled = uiState.foreignLanguageMode.takeIf {
+            com.huangder.lumibooks.edition.editionHasForeignLanguageMode &&
+                readerFormatSupportsText(uiState.book?.format?.name.orEmpty()) && !isMarkdownNative
+        },
         pageBottomAligned = uiState.pageBottomAligned,
         comicModeEnabled = uiState.comicModeEnabled,
         screenSleepTimeoutSeconds = uiState.screenSleepTimeoutSeconds,
@@ -4975,6 +5029,9 @@ private fun ReaderScreenContent(
         onVolumeKeyActionsChange = { up, down -> viewModel.saveVolumeKeyActions(up, down) },
         onBookmarkRemarkPromptEnabledChange = viewModel::saveBookmarkRemarkPromptEnabled,
         onBionicReadingEnabledChange = viewModel::saveBionicReadingEnabled,
+        onForeignLanguageModeChange = { enabled ->
+            if (enabled != viewModel.uiState.value.foreignLanguageMode) toggleForeignLanguageMode()
+        },
         onPageBottomAlignedChange = viewModel::savePageBottomAligned,
         onComicModeChange = viewModel::saveComicMode,
         onScreenSleepTimeoutChange = { seconds ->
@@ -5942,7 +5999,30 @@ private fun ReaderScreenContent(
             dismissSelectionMenu()
             searchQuery = query
             showWebSearch = true
-        }
+        },
+        vocabulary = if (com.huangder.lumibooks.edition.editionHasForeignLanguageMode) {
+            DictionaryVocabularyOptions(
+                autoRecord = effectiveForeignMode,
+                lookupContext = {
+                    val anchor = dictionaryLookupAnchor
+                    val sentence = anchor?.takeIf { !isBookLayout && it.chapterIndex >= 0 }?.let { a ->
+                        val text = readViewRef.value?.slotManager?.cachedChapterText(a.chapterIndex)
+                            ?: if (isContinuousScrollMode) runCatching { viewModel.getChapterText(a.chapterIndex) }.getOrNull()
+                            else null
+                        text?.let { com.huangder.lumibooks.vocabulary.ContextSentence.extract(it, a.start, a.end) }
+                    }
+                    com.huangder.lumibooks.vocabulary.VocabularyLookupContext(
+                        bookId = bookId,
+                        sentence = sentence,
+                        chapterIndex = anchor?.chapterIndex ?: -1,
+                        charOffset = anchor?.start ?: -1,
+                        locatorJson = anchor?.locatorJson
+                    )
+                },
+                requireAccess = foreignModeGate,
+                onOpenVocabulary = { com.huangder.lumibooks.edition.openEditionVocabulary(context, bookId) }
+            )
+        } else null
     )
 
     // ── 文字选择自定义菜单 ──
@@ -6069,6 +6149,11 @@ private fun ReaderScreenContent(
                 val fresh = if (isBookLayout || isContinuousScrollMode) null else readViewRef.value?.getSelectionInfo()
                 val text = fresh?.selectedText ?: selectionForAction()?.selectedText
                 if (!text.isNullOrBlank()) {
+                    dictionaryLookupAnchor = if (fresh != null) {
+                        DictionaryLookupAnchor(fresh.chapterIndex, fresh.startPosition, fresh.endPosition, null)
+                    } else selectionForAction()?.let {
+                        DictionaryLookupAnchor(it.chapterIndex, it.charStart, it.charEnd, it.startLocatorJson)
+                    }
                     showDictionaryAppPicker = false
                     epubDictionarySelection = selectionForAction()?.takeIf { isBookLayout }?.let { selection ->
                         val start = selection.startLocatorJson
@@ -8611,6 +8696,9 @@ internal fun ContinuousScrollReaderContent(
         com.huangder.lumibooks.domain.model.LongPressSelectionRange.DEFAULT,
     annotationStyle: com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle =
         com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle.DEFAULT,
+    /** Foreign-language mode: gloss band and text; the band is part of the line spacing. */
+    glossStyle: com.huangder.lumibooks.ui.reader.engine.ReaderGlossStyle = com.huangder.lumibooks.ui.reader.engine.ReaderGlossStyle.NONE,
+    glossIndex: com.huangder.lumibooks.vocabulary.GlossIndex = com.huangder.lumibooks.vocabulary.GlossIndex.EMPTY,
     chineseMode: String = "original",
     ttsCurrentSentence: TtsSentencePosition? = null,
     ttsHighlightStyle: TtsHighlightStyle = TtsHighlightStyle.TEXT,
@@ -8750,7 +8838,7 @@ internal fun ContinuousScrollReaderContent(
     val chapterLayoutKey = ContinuousLayoutKey(contentRevision, contentWidthPx, textContentWidthPx,
         comicModeEnabled, fontSize, bodyFontWeight, lineHeight, letterSpacingDp, paragraphSpacing, firstLineIndent,
         textAlignment, readerTypeface, chineseMode, bionicReadingEnabled, marginTop, marginBottom,
-        readerDensity, (LocalAppBaseDensity.current ?: LocalDensity.current).fontScale)
+        readerDensity, (LocalAppBaseDensity.current ?: LocalDensity.current).fontScale, glossStyle.bandPx)
     val currentChapterLayoutKey by rememberUpdatedState(chapterLayoutKey)
     // A decoded chapter waiting for scrolling to stop belongs to the layout that requested it.
     val pendingFullChapterUpgrades = remember(chapterCount, chapterLayoutKey) {
@@ -8885,7 +8973,7 @@ internal fun ContinuousScrollReaderContent(
                                     .convertPreservingSpans(source, chineseMode)
                                 wrapReaderImages(continuousSpannableText(converted,
                                     bionicReadingEnabled, lineHeight, comicModeEnabled,
-                                    2.5f * readerDensity))!!.also {
+                                    2.5f * readerDensity + glossStyle.bandPx))!!.also {
                                     if (comicModeEnabled) sizeContinuousComicImages(it, contentWidthPx,
                                         (marginLeft * readerDensity).roundToInt(), (marginRight * readerDensity).roundToInt())
                                 }
@@ -8949,7 +9037,7 @@ internal fun ContinuousScrollReaderContent(
                             .convertPreservingSpans(source, chineseMode)
                         wrapReaderImages(continuousSpannableText(converted,
                             bionicReadingEnabled, lineHeight, comicModeEnabled,
-                            2.5f * readerDensity))!!.also {
+                            2.5f * readerDensity + glossStyle.bandPx))!!.also {
                             if (comicModeEnabled) sizeContinuousComicImages(it, contentWidthPx,
                                 (marginLeft * readerDensity).roundToInt(), (marginRight * readerDensity).roundToInt())
                         }
@@ -9713,6 +9801,7 @@ internal fun ContinuousScrollReaderContent(
                         textView.ttsJumpEnabled = ttsSentenceJumpEnabled
                         textView.longPressSelectionRange = longPressSelectionRange
                         textView.annotationStyle = annotationStyle
+                        textView.setGloss(glossStyle, glossIndex)
                         textView.onSentenceDoubleTap = { characterOffset ->
                             onSentenceDoubleTap(chapterIndex, characterOffset)
                         }
@@ -11718,6 +11807,14 @@ private fun ReaderSelectionNoteSheet(
         onDismiss = onDismissed
     )
 }
+
+/** Where a dictionary lookup came from (chapter offsets; locator for publisher layout). */
+internal data class DictionaryLookupAnchor(
+    val chapterIndex: Int,
+    val start: Int,
+    val end: Int,
+    val locatorJson: String?
+)
 
 internal data class SelectionState(
     val chapterIndex: Int,

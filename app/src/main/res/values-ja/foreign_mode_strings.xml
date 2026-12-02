@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Foreign-language mode (interlinear glosses) and its reader / dictionary entry points. -->
+    <string name="foreign_mode_title">外国語モード</string>
+    <string name="foreign_mode_summary">行間を広げ、調べた単語の下に短い訳語を小さく表示します。調べた単語は単語帳に自動で集まります</string>
+    <string name="foreign_mode_unsupported">このレイアウトでは外国語モードを使用できません</string>
+    <string name="foreign_mode_on">外国語モードをオンにしました</string>
+    <string name="foreign_mode_off">外国語モードをオフにしました</string>
+    <string name="reader_control_foreign_language_mode">外国語モード</string>
+    <string name="reader_control_vocabulary">単語帳</string>
+    <string name="dictionary_vocabulary_added">単語帳に追加しました</string>
+    <string name="dictionary_vocabulary_add">単語帳に追加</string>
+    <string name="dictionary_vocabulary_undo">元に戻す</string>
+    <string name="dictionary_vocabulary_open">表示</string>
+</resources>

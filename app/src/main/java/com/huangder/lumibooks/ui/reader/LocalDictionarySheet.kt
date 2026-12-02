@@ -44,19 +44,94 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
+/**
+ * Foreign-language mode hooks of the dictionary sheet. [autoRecord] adds every looked-up word
+ * to the vocabulary book; otherwise the sheet offers a manual "add" action behind [requireAccess].
+ */
+class DictionaryVocabularyOptions(
+    val autoRecord: Boolean,
+    val lookupContext: () -> com.huangder.lumibooks.vocabulary.VocabularyLookupContext,
+    val requireAccess: ((() -> Unit) -> Unit),
+    val onOpenVocabulary: () -> Unit
+)
+
 @Composable
 fun LocalDictionarySheet(query: String?, glassBackdrop: Backdrop?, forceSolid: Boolean,
     onDismiss: () -> Unit, onExternal: () -> Unit, onWebSearch: () -> Unit,
+    vocabulary: DictionaryVocabularyOptions? = null,
     viewModel: DictionaryViewModel = hiltViewModel()) {
     if (query == null) return
     val result by viewModel.lookup.collectAsState()
     val translation by viewModel.translation.collectAsState()
     LaunchedEffect(query) { viewModel.search(query) }
     DisposableEffect(Unit) { onDispose { viewModel.stopSearch() } }
+    val vocabularyBar: (@Composable () -> Unit)? = vocabulary?.let { options ->
+        rememberDictionaryVocabularyBar(query, result, translation, options)
+    }
     LocalDictionarySheetContent(query, result, glassBackdrop, forceSolid, onDismiss, onExternal, onWebSearch,
-        translation = translation, onRetryTranslation = viewModel::retryTranslation) { descriptors, popupBackdrop, dismiss ->
+        translation = translation, onRetryTranslation = viewModel::retryTranslation,
+        vocabularyBar = vocabularyBar) { descriptors, popupBackdrop, dismiss ->
         DictionarySourceDialog(descriptors, viewModel.repository, backdrop = popupBackdrop ?: glassBackdrop, onDismiss = dismiss)
     }
+}
+
+/** Records the lookup once per query (re-searches after dictionary changes must not count twice). */
+@Composable
+private fun rememberDictionaryVocabularyBar(
+    query: String,
+    result: DictionaryLookupResult?,
+    translation: com.huangder.lumibooks.translation.TranslationState,
+    options: DictionaryVocabularyOptions
+): (@Composable () -> Unit)? {
+    val vocabularyViewModel: com.huangder.lumibooks.vocabulary.VocabularyReaderViewModel = hiltViewModel()
+    val receipt by vocabularyViewModel.receipt.collectAsState()
+    val key = remember(query) { com.huangder.lumibooks.vocabulary.WordMatcher.vocabularyKey(query) }
+    var recordedQuery by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(query) { if (recordedQuery != query) vocabularyViewModel.clearReceipt() }
+    LaunchedEffect(query, result, options.autoRecord) {
+        val lookup = result ?: return@LaunchedEffect
+        if (options.autoRecord && key != null && recordedQuery != query && !lookup.queryBlocked) {
+            recordedQuery = query
+            vocabularyViewModel.record(query, lookup, options.lookupContext())
+        }
+    }
+    val current = receipt?.takeIf { it.normalized == key }
+    LaunchedEffect(translation, current) {
+        val text = (translation as? com.huangder.lumibooks.translation.TranslationState.Success)?.text
+        if (text != null && current != null) vocabularyViewModel.applyAiFallback(current.normalized, text)
+    }
+    if (key == null) return null
+    return {
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (current != null) {
+                ControlIcon(AppIcons.Check, null, Modifier.size(16.dp), tint = AppColors.Accent)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.dictionary_vocabulary_added), fontSize = AppType.BodySmall,
+                    color = AppColors.TextSecondary, modifier = Modifier.weight(1f))
+                // recordedQuery stays set: a later re-search of the same query must not re-add the word.
+                DictionaryVocabularyChip(stringResource(R.string.dictionary_vocabulary_undo)) {
+                    vocabularyViewModel.undo(current)
+                }
+                Spacer(Modifier.width(8.dp))
+                DictionaryVocabularyChip(stringResource(R.string.dictionary_vocabulary_open), options.onOpenVocabulary)
+            } else if (!options.autoRecord && result != null) {
+                Spacer(Modifier.weight(1f))
+                DictionaryVocabularyChip(stringResource(R.string.dictionary_vocabulary_add)) {
+                    options.requireAccess {
+                        recordedQuery = query
+                        vocabularyViewModel.record(query, result, options.lookupContext())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DictionaryVocabularyChip(label: String, onClick: () -> Unit) {
+    Text(label, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, color = AppColors.Accent,
+        modifier = Modifier.clip(AppRoundedCornerShape(12.dp)).background(AppColors.Accent.copy(alpha = 0.12f))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
 @Composable
@@ -64,6 +139,7 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
     onDismiss: () -> Unit, onExternal: () -> Unit, onWebSearch: () -> Unit,
     translation: com.huangder.lumibooks.translation.TranslationState = com.huangder.lumibooks.translation.TranslationState.Hidden,
     onRetryTranslation: () -> Unit = {},
+    vocabularyBar: (@Composable () -> Unit)? = null,
     sourceDialog: @Composable (List<DictionaryDescriptor>, Backdrop?, () -> Unit) -> Unit) {
     val context = LocalContext.current
     var detailId by remember(query) { mutableStateOf<String?>(null) }
@@ -116,6 +192,7 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
                     )
                 }
             Spacer(Modifier.height(12.dp))
+            if (detailId == null) vocabularyBar?.invoke()
             if (result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             AnimatedContent(targetState = detailId, modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                 transitionSpec = { dictionaryPageTransition(initialState != null, targetState != null, motion).using(null) },
@@ -211,7 +288,7 @@ private fun DictionaryAction(text: String, icon: ImageVector, action: () -> Unit
 }
 
 @Composable
-private fun DictionaryEntryContent(entry: DictionaryEntry) {
+internal fun DictionaryEntryContent(entry: DictionaryEntry) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(entry.headword, fontSize = AppType.Section, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary)

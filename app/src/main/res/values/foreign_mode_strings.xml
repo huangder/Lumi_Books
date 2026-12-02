@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Foreign-language mode (interlinear glosses) and its reader / dictionary entry points. -->
+    <string name="foreign_mode_title">外文模式</string>
+    <string name="foreign_mode_summary">加大行距，在查过的单词下方用小字显示简短释义；查过的词自动收进单词本</string>
+    <string name="foreign_mode_unsupported">当前排版暂不支持外文模式</string>
+    <string name="foreign_mode_on">外文模式已开启</string>
+    <string name="foreign_mode_off">外文模式已关闭</string>
+    <string name="reader_control_foreign_language_mode">外文模式</string>
+    <string name="reader_control_vocabulary">单词本</string>
+    <string name="dictionary_vocabulary_added">已加入单词本</string>
+    <string name="dictionary_vocabulary_add">加入单词本</string>
+    <string name="dictionary_vocabulary_undo">撤销</string>
+    <string name="dictionary_vocabulary_open">查看</string>
+</resources>

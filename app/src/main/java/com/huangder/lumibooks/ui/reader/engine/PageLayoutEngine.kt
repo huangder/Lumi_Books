@@ -45,7 +45,9 @@ class PageLayoutEngine {
         val writingMode: ReaderWritingMode,
         val lineSpacingExtra: Float,
         val lineSpacingMultiplier: Float,
-        val letterSpacing: Float
+        val letterSpacing: Float,
+        /** Gloss band below each line; the last line on a page must fit its gloss too. */
+        val glossBand: Float
     )
 
     // ── 排版参数 ──
@@ -58,6 +60,7 @@ class PageLayoutEngine {
     private var lineSpacingExtra: Float = 8f
     private var lineSpacingMultiplier: Float = 1.0f
     private var letterSpacing: Float = 0f
+    private var glossBandPx: Float = 0f
     private var textAlignment: ReaderTextAlignment = ReaderTextAlignment.NATURAL
     private var writingMode: ReaderWritingMode = ReaderWritingMode.HORIZONTAL
 
@@ -100,7 +103,7 @@ class PageLayoutEngine {
     private fun geometryKey(): String = listOf(paginationIdentity, paginationLayoutIdentity,
         textWidth, textHeight, marginLeft, marginRight, marginTop, marginBottom,
         ownTextPaint.textSize, configuredFontIdentity ?: ownTextPaint.typeface,
-        lineSpacingExtra, lineSpacingMultiplier, letterSpacing, textAlignment, writingMode,
+        lineSpacingExtra, lineSpacingMultiplier, letterSpacing, glossBandPx, textAlignment, writingMode,
         useDisplayDensityForSpans, chapterCount, activeTextPaint.textSize,
         activeTextPaint.textScaleX, activeTextPaint.textSkewX, activeTextPaint.isFakeBoldText,
         activeTextPaint.density, activeTextPaint.fontFeatureSettings, activeTextPaint.fontVariationSettings,
@@ -126,7 +129,8 @@ class PageLayoutEngine {
                 letterSpacing, typeface = ownTextPaint.typeface, marginLeftPx = marginLeft,
                 marginRightPx = right, marginTopPx = top, marginBottomPx = bottom,
                 chapterCount = chapterCount, useDisplayDensityForSpans = useDisplayDensityForSpans,
-                textAlignment = textAlignment, writingMode = writingMode, fontIdentity = configuredFontIdentity)
+                textAlignment = textAlignment, writingMode = writingMode, fontIdentity = configuredFontIdentity,
+                glossBandPx = glossBandPx)
             engine.sharedTextPaint = TextPaint().apply { set(activeTextPaint) }
             alternate?.takeIf { alternateKey == engine.geometryKey() }?.let { saved ->
                 engine.layoutCache.putAll(saved.layouts)
@@ -157,7 +161,7 @@ class PageLayoutEngine {
             paint.textSize, paint.textScaleX, paint.textSkewX, paint.isFakeBoldText,
             paint.density, paint.fontFeatureSettings, paint.fontVariationSettings, paint.textLocales,
             lineSpacingExtra, lineSpacingMultiplier, letterSpacing, textAlignment, writingMode,
-            useDisplayDensityForSpans).joinToString("|")
+            useDisplayDensityForSpans, glossBandPx).joinToString("|")
     }
 
     internal fun setPaginationIdentity(identity: String) = synchronized(cacheLock) {
@@ -217,7 +221,9 @@ class PageLayoutEngine {
         useDisplayDensityForSpans: Boolean = false,
         textAlignment: ReaderTextAlignment = ReaderTextAlignment.NATURAL,
         writingMode: ReaderWritingMode = ReaderWritingMode.HORIZONTAL,
-        fontIdentity: String? = null
+        fontIdentity: String? = null,
+        /** Foreign-language mode: height reserved under every line for glosses (already part of [lineSpacingPx]). */
+        glossBandPx: Float = 0f
     ) {
         val baseTypeface = typeface ?: when {
             fontType == "serif" -> Typeface.SERIF
@@ -246,6 +252,7 @@ class PageLayoutEngine {
                 this.useDisplayDensityForSpans != useDisplayDensityForSpans ||
                 this.textAlignment != textAlignment ||
                 this.writingMode != writingMode ||
+                this.glossBandPx != glossBandPx ||
                 (if (fontIdentity == null) ownTextPaint.typeface != tf else configuredFontIdentity != fontIdentity) ||
                 this.chapterCount != chapterCount
 
@@ -269,6 +276,7 @@ class PageLayoutEngine {
         this.useDisplayDensityForSpans = useDisplayDensityForSpans
         this.textAlignment = textAlignment
         this.writingMode = writingMode
+        this.glossBandPx = glossBandPx
 
         if (changed) {
             val nextKey = geometryKey()
@@ -346,7 +354,8 @@ class PageLayoutEngine {
                 writingMode = writingMode,
                 lineSpacingExtra = lineSpacingExtra,
                 lineSpacingMultiplier = lineSpacingMultiplier,
-                letterSpacing = letterSpacing
+                letterSpacing = letterSpacing,
+                glossBand = glossBandPx
             )
         }
 
@@ -420,7 +429,7 @@ class PageLayoutEngine {
                 // glyphs do. Requiring the full line box to fit wastes up to a whole
                 // line at the page bottom when line spacing is large.
                 val inkBottom = accumulatedHeight +
-                    (sl.getLineBaseline(pageEndLine) - lineTop) + sl.getLineDescent(pageEndLine)
+                    (sl.getLineBaseline(pageEndLine) - lineTop) + sl.getLineDescent(pageEndLine) + input.glossBand
                 if (accumulatedHeight + lineHeight > effectiveVh && inkBottom > effectiveVh &&
                     pageEndLine > pageStartLine
                 ) {
@@ -439,7 +448,7 @@ class PageLayoutEngine {
                 val baselineOffset =
                     (sl.getLineBaseline(lastLine) - sl.getLineTop(lastLine)).toFloat()
                 val actualBottom = lastLineTopOffset + baselineOffset +
-                    sl.getLineDescent(lastLine).toFloat()
+                    sl.getLineDescent(lastLine).toFloat() + input.glossBand
                 if (actualBottom > effectiveVh && pageEndLine > pageStartLine + 1) {
                     // 最后一行真实字形底部超出可视区，将其挪到下一页
                     pageEndLine--
@@ -488,7 +497,7 @@ class PageLayoutEngine {
                     // Spacer rows are swallowed at the page boundary and have
                     // no ink. Judge the final visible line, including its descent.
                     while (last > 0 && slice.subSequence(local.getLineStart(last), local.getLineEnd(last)).isBlank()) last--
-                    if (local.getLineBaseline(last) + local.getLineDescent(last) <= effectiveVh) break
+                    if (local.getLineBaseline(last) + local.getLineDescent(last) + input.glossBand <= effectiveVh) break
                     pageEndLine--
                 }
             }

@@ -193,6 +193,8 @@ data class ReaderPreferencesSnapshot(
     val comicModeEnabled: Boolean,
     val lineGuideEnabled: Boolean,
     val lineGuideDimLevel: Int,
+    /** Per-book foreign-language mode (interlinear glosses under looked-up words). */
+    val foreignLanguageMode: Boolean = false,
     val autoReadingSpeed: Float,
     val bodyFontWeight: Float,
     val eInkModeEnabled: Boolean,
@@ -727,6 +729,7 @@ class DataStoreManager @Inject constructor(
                 comicModeEnabled = preferences[COMIC_MODE] ?: false,
                 lineGuideEnabled = preferences[booleanPreferencesKey("line_guide_enabled_$bookId")] ?: false,
                 lineGuideDimLevel = (preferences[intPreferencesKey("line_guide_dim_$bookId")] ?: 2).coerceIn(0, 4),
+                foreignLanguageMode = preferences[booleanPreferencesKey("foreign_language_mode_$bookId")] ?: false,
                 autoReadingSpeed = (preferences[floatPreferencesKey("auto_reading_speed_$bookId")] ?: 1f)
                     .coerceIn(0.25f, 12f),
                 imageAdjustments = com.huangder.lumibooks.domain.model.ReaderImageAdjustments.decode(
@@ -2061,6 +2064,10 @@ class DataStoreManager @Inject constructor(
 
     suspend fun saveLineGuideEnabled(bookId: String, enabled: Boolean) {
         context.dataStore.edit { it[booleanPreferencesKey("line_guide_enabled_$bookId")] = enabled }
+    }
+
+    suspend fun saveForeignLanguageMode(bookId: String, enabled: Boolean) {
+        context.dataStore.edit { it[booleanPreferencesKey("foreign_language_mode_$bookId")] = enabled }
     }
 
     suspend fun saveLineGuideDimLevel(bookId: String, level: Int) {

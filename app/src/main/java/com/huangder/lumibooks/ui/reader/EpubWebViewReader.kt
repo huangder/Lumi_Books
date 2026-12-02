@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
@@ -567,7 +568,9 @@ internal fun epubNotesForChapter(
 internal data class EpubTextSpacing(
     val lineHeight: Float = 1.5f,
     val paragraphSpacingDp: Float? = null,
-    val firstLineIndent: Float = 2f
+    val firstLineIndent: Float = 2f,
+    /** Foreign-language mode: band reserved under every line for glosses (CSS px). */
+    val glossBandDp: Float = 0f
 )
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -3901,6 +3904,11 @@ internal fun EpubWebViewReaderContent(
         }
     }
 
+    val glossScript = ReaderGlossBridge.script.collectAsState().value
+    LaunchedEffect(glossScript, pageTurnHostState.value) {
+        pageTurnHostState.value?.allWebViews()?.forEach { it.evaluateJavascript(glossScript, null) }
+    }
+
     LaunchedEffect(dictionarySelection, pageTurnHostState.value) {
         val host = pageTurnHostState.value ?: return@LaunchedEffect
         host.allWebViews().forEach { view ->
@@ -4319,6 +4327,7 @@ internal fun configureReader(
         .put("textAlignment", textAlignment.key)
         // Unspecified overrides leave publisher typography intact.
         .putOpt("lineHeight", textSpacing.lineHeight.takeIf { abs(it - 1.5f) > 0.001f }?.coerceIn(ReaderThemeSettings.LINE_HEIGHT_RANGE))
+        .putOpt("glossBandPx", textSpacing.glossBandDp.takeIf { it > 0.5f }?.toDouble())
         .putOpt("paragraphSpacingDp", textSpacing.paragraphSpacingDp?.coerceIn(0f, 30f))
         .putOpt("firstLineIndent", textSpacing.firstLineIndent.takeIf { abs(it - 2f) > 0.001f }?.coerceIn(0f, 4f))
         .put("preservePublisherBackground", preservePublisherBackground)
@@ -4433,6 +4442,8 @@ internal fun configureReader(
             append(annotationGeometryJson(annotationStyle).toString())
             append(");")
         }
+        // Foreign-language glosses; the JS side skips unchanged input.
+        append(ReaderGlossBridge.script.value)
         val locatorCommand = locatorRequest?.takeIf { it.chapterIndex == chapterIndex }
             ?.let { "locator:${it.token}" } ?: "initialRestore"
         if (locator != null && lifecycle.issueCommand(locatorCommand)) {

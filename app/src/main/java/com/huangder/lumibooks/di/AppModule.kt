@@ -85,7 +85,8 @@ object AppModule {
             DatabaseMigrations.MIGRATION_24_25,
             DatabaseMigrations.MIGRATION_25_26,
             DatabaseMigrations.MIGRATION_26_27,
-            DatabaseMigrations.MIGRATION_27_28
+            DatabaseMigrations.MIGRATION_27_28,
+            DatabaseMigrations.MIGRATION_28_29
         )
             .build()
     }
@@ -122,6 +123,11 @@ object AppModule {
     @Singleton
     fun provideReadingJournalDao(database: AppDatabase): com.huangder.lumibooks.data.local.dao.ReadingJournalDao =
         database.readingJournalDao()
+
+    @Provides
+    @Singleton
+    fun provideVocabularyDao(database: AppDatabase): com.huangder.lumibooks.data.local.dao.VocabularyDao =
+        database.vocabularyDao()
 
     @Provides
     @Singleton

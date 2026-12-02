@@ -5,6 +5,30 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.huangder.lumibooks.domain.model.AnnotationTags
 
 object DatabaseMigrations {
+    /** Foreign-language mode: the global vocabulary book. */
+    val MIGRATION_28_29 = object : Migration(28, 29) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS vocabulary_words (" +
+                    "id TEXT NOT NULL PRIMARY KEY, normalized TEXT NOT NULL, displayWord TEXT NOT NULL, " +
+                    "headword TEXT NOT NULL, pronunciation TEXT NOT NULL, language TEXT NOT NULL, " +
+                    "gloss TEXT NOT NULL, glossSource TEXT NOT NULL, customGloss TEXT, entryJson TEXT, " +
+                    "firstBookId TEXT, lastBookId TEXT, contextSentence TEXT, chapterIndex INTEGER NOT NULL, " +
+                    "charOffset INTEGER NOT NULL, locatorJson TEXT, lookupCount INTEGER NOT NULL, " +
+                    "mastered INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, " +
+                    "deleted INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS index_vocabulary_words_normalized " +
+                    "ON vocabulary_words (normalized)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_vocabulary_words_updatedAt " +
+                    "ON vocabulary_words (updatedAt)"
+            )
+        }
+    }
+
     /** Reading journal: to-read marks, book-wide highlight positions and journal events. */
     val MIGRATION_27_28 = object : Migration(27, 28) {
         override fun migrate(db: SupportSQLiteDatabase) {

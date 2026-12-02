@@ -2644,6 +2644,8 @@ fun AdvancedSettingsSheet(
     volumeKeyDownAction: ReaderVolumeKeyAction = ReaderVolumeKeyAction.SYSTEM_VOLUME,
     bookmarkRemarkPromptEnabled: Boolean = true,
     bionicReadingEnabled: Boolean = false,
+    /** Null hides the row (base edition, or a layout without foreign-language mode). */
+    foreignLanguageModeEnabled: Boolean? = null,
     pageBottomAligned: Boolean = false,
     comicModeEnabled: Boolean = false,
     screenSleepTimeoutSeconds: Int = DataStoreManager.DEFAULT_SCREEN_SLEEP_TIMEOUT_SECONDS,
@@ -2651,6 +2653,7 @@ fun AdvancedSettingsSheet(
     onVolumeKeyActionsChange: (ReaderVolumeKeyAction, ReaderVolumeKeyAction) -> Unit = { _, _ -> },
     onBookmarkRemarkPromptEnabledChange: (Boolean) -> Unit = {},
     onBionicReadingEnabledChange: (Boolean) -> Unit = {},
+    onForeignLanguageModeChange: (Boolean) -> Unit = {},
     onPageBottomAlignedChange: (Boolean) -> Unit = {},
     onComicModeChange: (Boolean) -> Unit = {},
     onScreenSleepTimeoutChange: (Int) -> Unit = {},
@@ -3130,6 +3133,15 @@ fun AdvancedSettingsSheet(
                                     hint = stringResource(R.string.bionic_reading_hint),
                                     checked = bionicReadingEnabled,
                                     onCheckedChange = onBionicReadingEnabledChange
+                                )
+                            }
+                            if (foreignLanguageModeEnabled != null) {
+                                Spacer(Modifier.height(16.dp))
+                                AdvancedToggleRow(
+                                    title = stringResource(R.string.foreign_mode_title),
+                                    hint = stringResource(R.string.foreign_mode_summary),
+                                    checked = foreignLanguageModeEnabled,
+                                    onCheckedChange = onForeignLanguageModeChange
                                 )
                             }
                         }

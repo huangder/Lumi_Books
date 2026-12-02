@@ -30,6 +30,8 @@ import com.huangder.lumibooks.data.local.entity.HighlightRuleExclusionEntity
 import com.huangder.lumibooks.data.local.dao.HighlightRuleDao
 import com.huangder.lumibooks.data.local.dao.ReadingJournalDao
 import com.huangder.lumibooks.data.local.entity.ReadingJournalEventEntity
+import com.huangder.lumibooks.data.local.dao.VocabularyDao
+import com.huangder.lumibooks.data.local.entity.VocabularyWordEntity
 
 @Database(
     entities = [
@@ -49,9 +51,10 @@ import com.huangder.lumibooks.data.local.entity.ReadingJournalEventEntity
         BookHighlightRuleStateEntity::class,
         BookHighlightSettingsEntity::class,
         HighlightRuleExclusionEntity::class,
-        ReadingJournalEventEntity::class
+        ReadingJournalEventEntity::class,
+        VocabularyWordEntity::class
     ],
-    version = 28,
+    version = 29,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -66,4 +69,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun syncStateDao(): SyncStateDao
     abstract fun highlightRuleDao(): HighlightRuleDao
     abstract fun readingJournalDao(): ReadingJournalDao
+    abstract fun vocabularyDao(): VocabularyDao
 }
