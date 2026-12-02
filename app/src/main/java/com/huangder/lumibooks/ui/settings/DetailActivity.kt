@@ -28,6 +28,8 @@ import com.huangder.lumibooks.ui.theme.MotionPreference
 import com.huangder.lumibooks.ui.theme.rememberLiquidGlassCapability
 import com.huangder.lumibooks.ui.theme.effectiveAppTheme
 import com.huangder.lumibooks.util.LaunchThemeController
+import com.huangder.lumibooks.domain.model.ReaderBar
+import com.huangder.lumibooks.ui.reader.ReaderCustomization
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import com.huangder.lumibooks.ui.animation.finishWithPush
@@ -227,6 +229,33 @@ class DetailActivity : ComponentActivity() {
                             )
                         }
                         "changelog" -> DetailPage(stringResource(R.string.title_changelog), onBack) { ChangelogDetail() }
+                        ReaderCustomization.CATEGORY -> ReaderCustomizationOverview(
+                            onOpen = { target ->
+                                startActivity(
+                                    ReaderCustomization.intent(this@DetailActivity, ReaderCustomization.kindFrom(intent), target)
+                                )
+                            },
+                            onBack = onBack
+                        )
+                        ReaderCustomization.CATEGORY_TOP,
+                        ReaderCustomization.CATEGORY_BOTTOM,
+                        ReaderCustomization.CATEGORY_TAPS -> {
+                            val controlSettings by viewModel.readerControlSettings.collectAsState()
+                            // Wait for the stored value so an edit never starts from the defaults.
+                            controlSettings?.let { loaded ->
+                                if (category == ReaderCustomization.CATEGORY_TAPS) {
+                                    ReaderTapZonesCustomizationScreen(loaded, viewModel::saveReaderControlSettings, onBack)
+                                } else {
+                                    ReaderBarCustomizationScreen(
+                                        bar = if (category == ReaderCustomization.CATEGORY_TOP) ReaderBar.TOP else ReaderBar.BOTTOM,
+                                        initialKind = ReaderCustomization.kindFrom(intent),
+                                        settings = loaded,
+                                        onChange = viewModel::saveReaderControlSettings,
+                                        onBack = onBack
+                                    )
+                                }
+                            }
+                        }
                         "highlight_color" -> DetailPage(stringResource(R.string.highlight_color_palette), onBack) {
                             HighlightColorDetail(viewModel)
                         }

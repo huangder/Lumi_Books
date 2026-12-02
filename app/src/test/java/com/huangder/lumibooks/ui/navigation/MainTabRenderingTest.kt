@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.pager.PagerState
@@ -21,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,8 +33,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import com.huangder.lumibooks.ui.animation.PageEntranceItem
+import com.huangder.lumibooks.ui.components.AmbientGlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +49,47 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MainTabRenderingTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun homeGlowStaysFixedAcrossBothSwipeBoundaries() {
+        lateinit var view: View
+        lateinit var pager: PagerState
+        val markerColors = listOf(Color.Red, Color.Green, Color.Blue)
+        compose.setContent {
+            view = LocalView.current
+            pager = rememberPagerState { mainTabRoutes.size }
+            MainTabsPager(pager, true, background = {
+                AmbientGlow(listOf(markerColors.first(), Color.Cyan, Color.Magenta))
+            }) { page ->
+                Box(Modifier.offset(y = 200.dp).size(40.dp).background(markerColors[page]))
+            }
+        }
+
+        fun sampleFrame(): List<Int> = compose.runOnIdle {
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(Canvas(bitmap))
+                (0 until view.width).map { bitmap.getPixel(it, 70) } +
+                    bitmap.getPixel(20, 220) + bitmap.getPixel(view.width * 3 / 4 + 20, 220)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+        val home = sampleFrame()
+        val glowRow = home.dropLast(2)
+        assertNotEquals("Home glow must be visible", glowRow[0], glowRow[glowRow.size / 2])
+        for (page in 0..1) {
+            compose.runOnIdle { pager.requestScrollToPage(page, 0.25f) }
+            val duringSwipe = sampleFrame()
+            assertEquals("Glow pixels must stay fixed during swipe from page $page", glowRow, duringSwipe.dropLast(2))
+            assertEquals(markerColors[page + 1].toArgb(), duringSwipe.last())
+            compose.runOnIdle { pager.requestScrollToPage(page + 1) }
+            val settled = sampleFrame()
+            assertEquals("Glow must stay fixed on page ${page + 1}", glowRow, settled.dropLast(2))
+            assertEquals(markerColors[page + 1].toArgb(), settled[settled.lastIndex - 1])
+        }
+    }
 
     @Test
     fun homeCardsKeepTheirPixelsAfterTabClickAndSwipeBack() {

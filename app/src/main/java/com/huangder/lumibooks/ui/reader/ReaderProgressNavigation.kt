@@ -7,7 +7,8 @@ internal data class GlobalProgressTarget(
 
 internal fun mapGlobalProgress(
     progressPercent: Float,
-    chapterCount: Int
+    chapterCount: Int,
+    excludeLeadingCover: Boolean = false
 ): GlobalProgressTarget? {
     if (chapterCount <= 0) return null
 
@@ -16,11 +17,13 @@ internal fun mapGlobalProgress(
     } else {
         0f
     }
-    val rawPosition = normalizedProgress / 100f * chapterCount
-    val chapterIndex = rawPosition.toInt().coerceIn(0, chapterCount - 1)
+    val firstContentChapter = if (excludeLeadingCover && chapterCount > 1) 1 else 0
+    if (normalizedProgress == 0f) return GlobalProgressTarget(0, 0f)
+    val rawPosition = normalizedProgress / 100f * (chapterCount - firstContentChapter)
+    val contentIndex = rawPosition.toInt().coerceIn(0, chapterCount - firstContentChapter - 1)
     return GlobalProgressTarget(
-        chapterIndex = chapterIndex,
-        chapterFraction = (rawPosition - chapterIndex).coerceIn(0f, 1f)
+        chapterIndex = firstContentChapter + contentIndex,
+        chapterFraction = (rawPosition - contentIndex).coerceIn(0f, 1f)
     )
 }
 

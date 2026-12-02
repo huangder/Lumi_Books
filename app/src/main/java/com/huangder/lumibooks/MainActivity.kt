@@ -974,15 +974,6 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(onReaderRoute) {
                             floatingSubtitleOverlayController.setReaderVisible(onReaderRoute)
                         }
-                        var inactiveTabsPrecomposed by remember { mutableStateOf(false) }
-                        val canPrecomposeTabs = startupInteractive && !onReaderRoute && requestedOpenBookId == null
-                        LaunchedEffect(canPrecomposeTabs) {
-                            if (canPrecomposeTabs && !inactiveTabsPrecomposed) {
-                                // Let the startup frame reach the display before preparing the other tabs.
-                                kotlinx.coroutines.delay(350)
-                                inactiveTabsPrecomposed = true
-                            }
-                        }
                         val globalGlassDialogVisible = !onReaderRoute && (
                             pendingAppUpdate != null ||
                                 pendingEarlyDonorNotice || pendingRemoteNotice != null ||
@@ -1024,7 +1015,10 @@ class MainActivity : ComponentActivity() {
                                     navController = navController,
                                     startDestination = startupRoute,
                                     initialBookshelfLayoutMode = navigation.bookshelfLayoutMode,
-                                    precomposeInactiveTabs = inactiveTabsPrecomposed,
+                                    // A tab is composed when it is first shown. Preparing all three after
+                                    // launch janked the first seconds and let hidden tabs run their
+                                    // entrance effects, such as the spine shelf's landing ticks.
+                                    precomposeInactiveTabs = false,
                                     onStartupContentPlaced = if (startupContentReady) null else {
                                         { startupContentReady = true }
                                     },

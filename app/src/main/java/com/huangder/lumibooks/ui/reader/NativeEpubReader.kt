@@ -67,7 +67,7 @@ internal fun NativeEpubReader(session: EpubRenderSession, document: NativeEpubDo
     style: NativeEpubReaderStyle, transition: String, duration: Int, edgeTapMode: ReaderEdgeTapMode,
     restoreLocator: String?, restoreProgression: Float, inclusive: Boolean, initialFragment: String?,
     navigation: EpubNavigationRequest?, search: EpubSearchRequest?, locator: EpubLocatorRequest?, page: EpubPageRequest?,
-    notes: List<Note>, tts: TtsSentencePosition?, ttsFollow: Boolean, ttsColor: Int, clearToken: Int,
+    notes: List<Note>, tts: TtsSentencePosition?, ttsFollow: Boolean, ttsHighlight: TtsHighlightAppearance, clearToken: Int,
     bookmarkEnabled: Boolean, identity: String, callbacks: NativeEpubCallbacks,
     notesForChapter: (Int) -> List<Note>, nativeAllowed: (Int) -> Boolean, prepareNotes: suspend (Int) -> Unit,
     onTurnReady: (((Int) -> Boolean)?) -> Unit,
@@ -99,7 +99,7 @@ internal fun NativeEpubReader(session: EpubRenderSession, document: NativeEpubDo
             view.selectChapter(chapterIndex, document, restoreLocator, restoreProgression, inclusive, initialFragment)
             view.configure(style, transition, duration, edgeTapMode, identity)
             view.bookmarkEnabled = bookmarkEnabled
-            view.setDecorations(notes, tts, ttsFollow, ttsColor, clearToken)
+            view.setDecorations(notes, tts, ttsFollow, ttsHighlight, clearToken)
             view.requests(navigation, search, locator, page)
         }, onRelease = { view ->
             view.release(); onTurnReady(null); onTextReady(null); onReleaseReady(null)
@@ -207,7 +207,7 @@ internal class NativeEpubSurface(context: Context, private val session: EpubRend
     private var highlights = NativeEpubHighlights()
     private var notes = emptyList<Note>()
     private var tts: TtsSentencePosition? = null
-    private var ttsColor = 0x55ffca28
+    private var ttsHighlight = TtsHighlightAppearance.onPaper(Color.WHITE)
     private var clearToken = -1
     private var selectedRange: IntRange? = null
     private var pendingNavigation: EpubNavigationRequest? = null
@@ -257,7 +257,7 @@ internal class NativeEpubSurface(context: Context, private val session: EpubRend
             }
             animation!!.apply {
                 onCanFlip = { direction -> canFlip(direction) }
-                onTapLeft = { edge(edgeTap.leftAction) }; onTapRight = { edge(edgeTap.rightAction) }; onTapCenter = { events().menu() }
+                onTapLeft = { if (!ReaderTapZoneHook.dispatch(downX, downY, width, height)) edge(edgeTap.leftAction) }; onTapRight = { if (!ReaderTapZoneHook.dispatch(downX, downY, width, height)) edge(edgeTap.rightAction) }; onTapCenter = { if (!ReaderTapZoneHook.dispatch(downX, downY, width, height)) events().menu() }
                 onAnimationComplete = { val direction = currentDirection
                     if (direction != PageAnimationController.Direction.NONE) {
                         slotFor(direction).page?.let(::commitTurn)
@@ -607,10 +607,11 @@ internal class NativeEpubSurface(context: Context, private val session: EpubRend
             pageToken = it.token; val index = it.chapterFraction?.let { f -> pageIndexForChapterFraction(f, built.pages.size) } ?: it.pageIndex.coerceIn(0, built.pages.lastIndex)
             jump(built.pages[index].start) }
     }
-    fun setDecorations(notes: List<Note>, tts: TtsSentencePosition?, follow: Boolean, color: Int, token: Int) {
-        val changed = this.notes != notes || this.tts != tts || ttsColor != color
+    fun setDecorations(notes: List<Note>, tts: TtsSentencePosition?, follow: Boolean,
+        appearance: TtsHighlightAppearance, token: Int) {
+        val changed = this.notes != notes || this.tts != tts || (tts != null && ttsHighlight != appearance)
         val sentenceChanged = this.tts != tts
-        this.notes = notes; this.tts = tts; ttsColor = color
+        this.notes = notes; this.tts = tts; ttsHighlight = appearance
         if (clearToken != token) { clearToken = token; clearSelection() }
         if (changed) { refreshDecorations(); invalidateFrames() }
         if (sentenceChanged && follow && tts?.chapterIndex == chapterIndex) jump(document.visiblePosition(tts.startOffset))
@@ -630,7 +631,7 @@ internal class NativeEpubSurface(context: Context, private val session: EpubRend
         }, sentence = tts?.takeIf { it.chapterIndex == chapter }?.let {
             val start = source.visiblePosition(it.startOffset)
             val end = source.visiblePosition(it.endOffset)
-            (start until end).takeUnless { it.isEmpty() }?.to(ttsColor)
+            (start until end).takeUnless { it.isEmpty() }?.to(ttsHighlight)
         })
     private fun invalidateFrames() {
         if (animation?.isRunning == true) {
@@ -724,7 +725,7 @@ internal class NativeEpubSurface(context: Context, private val session: EpubRend
                     }
                     val note = hit?.let { h -> val pos = document.sourcePosition(h.start); notes.firstOrNull { !it.isStale && it.chapterIndex == chapterIndex && pos in it.startPosition until it.endPosition } }
                     if (note != null) { selectedRange = document.visiblePosition(note.startPosition) until document.visiblePosition(note.endPosition); refreshDecorations(); emitSelection(hit!!.bounds); return true }
-                    when { event.x < width * .3f -> edge(edgeTap.leftAction); event.x > width * .7f -> edge(edgeTap.rightAction); else -> events().menu() }
+                    if (!ReaderTapZoneHook.dispatch(event.x, event.y, width, height)) when { event.x < width * .3f -> edge(edgeTap.leftAction); event.x > width * .7f -> edge(edgeTap.rightAction); else -> events().menu() }
                     return true
                 }
                 val direction = swipeDirection(event)
@@ -761,7 +762,7 @@ internal class NativeEpubSurface(context: Context, private val session: EpubRend
                 if (swipe != null) requestTurn(swipe, downY)
                 else if (!queuedGestureMoved && withinTapSlop &&
                     event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()) {
-                    when {
+                    if (!ReaderTapZoneHook.dispatch(event.x, event.y, width, height)) when {
                         event.x < width * .3f -> edge(edgeTap.leftAction)
                         event.x > width * .7f -> edge(edgeTap.rightAction)
                     }

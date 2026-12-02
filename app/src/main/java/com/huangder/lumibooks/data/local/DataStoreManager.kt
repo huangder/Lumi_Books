@@ -5,6 +5,7 @@ import com.huangder.lumibooks.replacement.SharedReplacementRules
 
 import com.huangder.lumibooks.domain.model.AppFontSize
 import com.huangder.lumibooks.domain.model.LongPressSelectionRange
+import com.huangder.lumibooks.domain.model.ReaderControlSettings
 import com.huangder.lumibooks.domain.model.SelectionMenuSettings
 import com.huangder.lumibooks.domain.model.ReaderVolumeKeyAction
 import kotlinx.coroutines.launch
@@ -91,6 +92,7 @@ import com.huangder.lumibooks.tts.ExternalTtsConfig
 import com.huangder.lumibooks.tts.FloatingSubtitleSettings
 import com.huangder.lumibooks.tts.FloatingSubtitleStyle
 import com.huangder.lumibooks.tts.TtsPauseDuration
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.tts.TtsSettingsStore
 import com.huangder.lumibooks.domain.model.BookPositionUse
 import com.huangder.lumibooks.domain.model.BookPositionSource
@@ -210,6 +212,7 @@ data class ReaderPreferencesSnapshot(
     val firstLineIndent: Float,
     val chineseMode: String,
     val selectionMenuItems: SelectionMenuSettings,
+    val readerControlSettings: ReaderControlSettings = ReaderControlSettings(),
     val longPressSelectionRange: LongPressSelectionRange = LongPressSelectionRange.DEFAULT,
     val customHighlightPalettes: List<HighlightPalette>,
     val activeHighlightPaletteId: String?,
@@ -438,6 +441,7 @@ class DataStoreManager @Inject constructor(
         private val CUSTOM_HIGHLIGHT_PALETTES = stringPreferencesKey("custom_highlight_palettes")
         private val ACTIVE_HIGHLIGHT_PALETTE_ID = stringPreferencesKey("active_highlight_palette_id")
         private val SELECTION_MENU_ITEMS = stringPreferencesKey("selection_menu_items")
+        private val READER_CONTROL_SETTINGS = stringPreferencesKey("reader_control_settings")
         private val LONG_PRESS_SELECTION_RANGE = stringPreferencesKey("long_press_selection_range")
         private val TTS_FLOATING_WINDOW = booleanPreferencesKey("tts_floating_window")
         private val TTS_READER_X = floatPreferencesKey("tts_reader_capsule_x")
@@ -461,6 +465,7 @@ class DataStoreManager @Inject constructor(
         private val TTS_PAGE_DEFAULT_STYLE = stringPreferencesKey("tts_page_default_style")
         private val TTS_SUBTITLE_SEEK_GESTURE = stringPreferencesKey("tts_subtitle_seek_gesture")
         private val TTS_ALLOW_CONCURRENT_PLAYBACK = booleanPreferencesKey("tts_allow_concurrent_playback")
+        private val TTS_READER_HIGHLIGHT_STYLE = stringPreferencesKey("tts_reader_highlight_style")
         private val TTS_CONTINUE_ON_READER_EXIT = booleanPreferencesKey("tts_continue_on_reader_exit")
         private val TTS_READER_RESUME_CHOICE = stringPreferencesKey("tts_reader_resume_choice")
         private val TTS_READER_RESUME_HINT_MIGRATED = booleanPreferencesKey("tts_reader_resume_hint_migrated_v1")
@@ -753,6 +758,7 @@ class DataStoreManager @Inject constructor(
                 firstLineIndent = preferences[FIRST_LINE_INDENT] ?: 2f,
                 chineseMode = preferences[stringPreferencesKey("chinese_mode")] ?: "original",
                 selectionMenuItems = selectionItems,
+                readerControlSettings = decodeReaderControlSettings(preferences[READER_CONTROL_SETTINGS]),
                 longPressSelectionRange = LongPressSelectionRange.fromKey(preferences[LONG_PRESS_SELECTION_RANGE]),
                 customHighlightPalettes = decodeHighlightPalettes(preferences),
                 activeHighlightPaletteId = preferences[ACTIVE_HIGHLIGHT_PALETTE_ID],
@@ -907,6 +913,12 @@ class DataStoreManager @Inject constructor(
 
     private fun Preferences.selectionMenuSettings(): SelectionMenuSettings =
         decodeSelectionMenuSettings(this[SELECTION_MENU_ITEMS])
+
+    /** Reader top bar, bottom bar and tap-zone customization. */
+    val readerControlSettings: Flow<ReaderControlSettings> =
+        context.dataStore.data
+            .map { decodeReaderControlSettings(it[READER_CONTROL_SETTINGS]) }
+            .distinctUntilChanged()
 
     val longPressSelectionRange: Flow<LongPressSelectionRange> = context.dataStore.data.map { preferences ->
         LongPressSelectionRange.fromKey(preferences[LONG_PRESS_SELECTION_RANGE])
@@ -1523,6 +1535,15 @@ class DataStoreManager @Inject constructor(
         context.dataStore.edit { it[TTS_ALLOW_CONCURRENT_PLAYBACK] = allow }
     }
 
+    internal val ttsReaderHighlightStyle: Flow<TtsHighlightStyle> = context.dataStore.data.map { preferences ->
+        val stored = preferences[TTS_READER_HIGHLIGHT_STYLE]
+        TtsHighlightStyle.entries.firstOrNull { it.name == stored } ?: TtsHighlightStyle.TEXT
+    }
+
+    internal suspend fun saveTtsReaderHighlightStyle(style: TtsHighlightStyle) {
+        context.dataStore.edit { it[TTS_READER_HIGHLIGHT_STYLE] = style.name }
+    }
+
     val ttsContinueOnReaderExit: Flow<Boolean?> = context.dataStore.data.map { it[TTS_CONTINUE_ON_READER_EXIT] }
 
     suspend fun saveTtsContinueOnReaderExit(keepListening: Boolean?) {
@@ -1844,6 +1865,11 @@ class DataStoreManager @Inject constructor(
         context.dataStore.edit { it[SELECTION_MENU_ITEMS] = encoded }
     }
 
+    suspend fun saveReaderControlSettings(settings: ReaderControlSettings) {
+        val encoded = encodeReaderControlSettings(settings)
+        context.dataStore.edit { it[READER_CONTROL_SETTINGS] = encoded }
+    }
+
     suspend fun saveLongPressSelectionRange(range: LongPressSelectionRange) {
         context.dataStore.edit { preferences -> preferences[LONG_PRESS_SELECTION_RANGE] = range.storageKey }
     }
@@ -2051,12 +2077,6 @@ class DataStoreManager @Inject constructor(
         if (seconds !in SCREEN_SLEEP_TIMEOUT_SECONDS_OPTIONS) return
         context.dataStore.edit { preferences ->
             preferences[SCREEN_SLEEP_TIMEOUT_SECONDS] = seconds
-        }
-    }
-
-    suspend fun saveReaderEdgeTapMode(mode: ReaderEdgeTapMode) {
-        context.dataStore.edit { preferences ->
-            preferences[READER_EDGE_TAP_MODE] = mode.key
         }
     }
 

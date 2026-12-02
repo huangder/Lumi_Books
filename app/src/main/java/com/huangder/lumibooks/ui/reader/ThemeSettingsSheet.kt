@@ -158,7 +158,6 @@ import com.huangder.lumibooks.util.epub.EpubRenderMode
 import com.huangder.lumibooks.domain.model.ReaderBackgroundType
 import com.huangder.lumibooks.domain.model.ReaderCornerContent
 import com.huangder.lumibooks.domain.model.ReaderCornerMargins
-import com.huangder.lumibooks.domain.model.ReaderEdgeTapMode
 import com.huangder.lumibooks.domain.model.ReaderImageAdjustments
 import com.huangder.lumibooks.domain.model.ReaderVolumeKeyAction
 import com.huangder.lumibooks.domain.model.ReaderTextAlignment
@@ -182,6 +181,7 @@ import com.huangder.lumibooks.ui.components.LiquidGlassIconButton
 import com.huangder.lumibooks.ui.components.LiquidGlassTextButton
 import com.huangder.lumibooks.ui.components.LiquidGlassSwitch
 import com.huangder.lumibooks.ui.components.LiquidGlassSegmentedControl
+import com.huangder.lumibooks.ui.components.lumiRowClickable
 import com.huangder.lumibooks.ui.components.LiquidGlassColumnSheetContainer
 import com.huangder.lumibooks.ui.components.LiquidGlassMenuHost
 import com.huangder.lumibooks.ui.components.LiquidGlassMenuItem
@@ -193,7 +193,7 @@ import com.huangder.lumibooks.ui.components.animateBottomSheetOut
 import com.huangder.lumibooks.ui.components.liquidGlassSheetSurface
 import com.huangder.lumibooks.ui.components.materialBottomSheetMotion
 import com.huangder.lumibooks.ui.components.adaptiveSheetFrame
-import com.huangder.lumibooks.ui.components.adaptiveSheetShape
+import com.huangder.lumibooks.ui.components.usesCardSheets
 import androidx.compose.ui.res.stringResource
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -340,11 +340,25 @@ fun ThemeSettingsSheet(
 
     // 亮度值：-1f=跟随系统，0f~1f=自定义
     val brightnessPercent = if (currentBrightness < 0f) 80f else currentBrightness * 100f
-    val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !eInkModeEnabled
+    val hasGlassSurface = LocalAppTheme.current == "liquid_glass"
+    val isLiquidGlass = hasGlassSurface && !eInkModeEnabled
     val isDark = isAppDark
     val sheetScrimAlpha = if (isLiquidGlass) 0.20f else 0.08f
     val sheetContentBackdrop = rememberLayerBackdrop()
-    val sheetShape = adaptiveSheetShape(AppRoundedCornerShape(topStart = AppPresentation.SheetCorner, topEnd = AppPresentation.SheetCorner))
+    val cardSheet = usesCardSheets()
+    val sheetCorner = AppPresentation.SheetCorner
+    val sheetShape = if (hasGlassSurface || cardSheet) {
+        AppRoundedCornerShape(sheetCorner)
+    } else {
+        AppRoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
+    }
+    val sheetPadding = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+    // Floating glass insets its entire surface. Clip to those inset bounds before scrolling.
+    val sheetContentBounds = if (hasGlassSurface && !cardSheet) {
+        sheetPadding.clip(sheetShape)
+    } else {
+        Modifier.clip(sheetShape).then(sheetPadding)
+    }
 
     Box(Modifier.fillMaxSize()) {
         // 遮罩
@@ -382,9 +396,7 @@ fun ThemeSettingsSheet(
                 Modifier
                     .fillMaxWidth()
                     .fillMaxHeight()
-                    // 内容层单独裁切，滚动内容不会越过弹层圆角或底部边界。
-                    .clip(sheetShape)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+                    .then(sheetContentBounds)
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
                     .padding(top = 24.dp, bottom = 24.dp)
@@ -2635,7 +2647,6 @@ fun AdvancedSettingsSheet(
     pageBottomAligned: Boolean = false,
     comicModeEnabled: Boolean = false,
     screenSleepTimeoutSeconds: Int = DataStoreManager.DEFAULT_SCREEN_SLEEP_TIMEOUT_SECONDS,
-    readerEdgeTapMode: ReaderEdgeTapMode = ReaderEdgeTapMode.LEFT_PREVIOUS_RIGHT_NEXT,
     onReaderCornerContentChange: (ReaderPageCorner, ReaderCornerContent) -> Unit,
     onVolumeKeyActionsChange: (ReaderVolumeKeyAction, ReaderVolumeKeyAction) -> Unit = { _, _ -> },
     onBookmarkRemarkPromptEnabledChange: (Boolean) -> Unit = {},
@@ -2643,7 +2654,6 @@ fun AdvancedSettingsSheet(
     onPageBottomAlignedChange: (Boolean) -> Unit = {},
     onComicModeChange: (Boolean) -> Unit = {},
     onScreenSleepTimeoutChange: (Int) -> Unit = {},
-    onReaderEdgeTapModeChange: (ReaderEdgeTapMode) -> Unit = {},
     onTextColorChange: (Int?) -> Unit,
     onResetSettings: () -> Unit,
     onLayoutPreviewActiveChange: (Boolean) -> Unit = {},
@@ -3333,12 +3343,10 @@ fun AdvancedSettingsSheet(
                             collapsible = false,
                             eInkModeEnabled = eInkModeEnabled
                         ) {
-                            ReaderEdgeTapModeSetting(
-                                selected = readerEdgeTapMode,
-                                forceSolidMenu = preservePublisherLayout && LocalLiquidGlassBackdrop.current == null,
-                                onSelected = onReaderEdgeTapModeChange
-                            )
-                            Spacer(Modifier.height(16.dp))
+                            if (ReaderCustomization.enabled) {
+                                ReaderTapZoneCustomizationEntry()
+                                Spacer(Modifier.height(16.dp))
+                            }
                             ScreenSleepTimeoutSetting(
                                 selectedSeconds = screenSleepTimeoutSeconds,
                                 forceSolidMenu = preservePublisherLayout && LocalLiquidGlassBackdrop.current == null,
@@ -3972,116 +3980,34 @@ private fun TextAlignmentSetting(
 }
 
 @Composable
-private fun ReaderEdgeTapModeSetting(
-    selected: ReaderEdgeTapMode,
-    forceSolidMenu: Boolean,
-    onSelected: (ReaderEdgeTapMode) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    var menuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
-    val labeledOptions = ReaderEdgeTapMode.entries.map { mode ->
-        mode to readerEdgeTapModeLabel(mode)
-    }
-    val menuSurfaceColor = LightCardBg
-    val liquidMenuHost = LocalLiquidGlassMenuHost.current
-
+private fun ReaderTapZoneCustomizationEntry() {
+    val context = LocalContext.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(AppRoundedCornerShape(12.dp))
+            .lumiRowClickable {
+                context.startActivity(
+                    ReaderCustomization.intent(context, category = ReaderCustomization.CATEGORY_TAPS)
+                )
+            },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp)
-        ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
-                text = stringResource(R.string.reader_edge_tap_page_turn),
+                text = stringResource(R.string.reader_custom_taps_title),
                 fontSize = AppType.BodySmall,
                 color = AppColors.TextPrimary
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = stringResource(R.string.reader_edge_tap_page_turn_hint),
+                text = stringResource(R.string.reader_custom_taps_hint),
                 fontSize = AppType.Caption,
                 color = LightTextSecondary
             )
         }
-
-        Box {
-            Box(
-                modifier = Modifier
-                    .width(158.dp)
-                    .height(38.dp)
-                    .liquidGlassMenuAnchor(cornerRadius = 14.dp)
-                    .clip(AppRoundedCornerShape(14.dp))
-                    .background(LightBgGray)
-                    .onGloballyPositioned { menuAnchorBounds = it.boundsInRoot() }
-                    .clickable {
-                        if (liquidMenuHost != null && menuAnchorBounds != Rect.Zero) {
-                            liquidMenuHost.toggle(
-                                LiquidGlassMenuSpec(
-                                    anchorBounds = menuAnchorBounds,
-                                    width = 158.dp,
-                                    anchorCornerRadius = 14.dp,
-                                    forceSolid = forceSolidMenu,
-                                    surfaceColor = menuSurfaceColor,
-                                    items = labeledOptions.map { (mode, label) ->
-                                        LiquidGlassMenuItem(
-                                            label = label,
-                                            selected = mode == selected,
-                                            onClick = { onSelected(mode) }
-                                        )
-                                    }
-                                )
-                            )
-                        } else {
-                            expanded = true
-                        }
-                    }
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = readerEdgeTapModeLabel(selected),
-                    fontSize = AppType.Caption,
-                    color = AppColors.TextPrimary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 16.dp)
-                )
-                ControlIcon(
-                    imageVector = AppIcons.CaretDown,
-                    contentDescription = null,
-                    tint = LightTextSecondary,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(16.dp)
-                )
-            }
-            AppDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
-                labeledOptions.forEach { (mode, label) ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = label,
-                                fontSize = AppType.Footnote,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        },
-                        onClick = {
-                            expanded = false
-                            onSelected(mode)
-                        }
-                    )
-                }
-            }
-        }
+        Icon(AppIcons.CaretRight, contentDescription = null, tint = LightTextSecondary, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -4344,16 +4270,6 @@ private fun screenSleepTimeoutLabel(seconds: Int): String = when {
     seconds < 60 -> stringResource(R.string.time_seconds, seconds)
     else -> stringResource(R.string.time_minutes, seconds / 60)
 }
-
-@Composable
-private fun readerEdgeTapModeLabel(mode: ReaderEdgeTapMode): String = stringResource(
-    when (mode) {
-        ReaderEdgeTapMode.LEFT_PREVIOUS_RIGHT_NEXT -> R.string.reader_edge_tap_left_previous_right_next
-        ReaderEdgeTapMode.LEFT_NEXT_RIGHT_PREVIOUS -> R.string.reader_edge_tap_left_next_right_previous
-        ReaderEdgeTapMode.BOTH_PREVIOUS -> R.string.reader_edge_tap_both_previous
-        ReaderEdgeTapMode.BOTH_NEXT -> R.string.reader_edge_tap_both_next
-    }
-)
 
 @Composable
 private fun readerTextAlignmentLabel(alignment: ReaderTextAlignment): String = stringResource(

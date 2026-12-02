@@ -465,12 +465,6 @@
     <string name="bionic_reading_hint">단어 앞부분을 굵게 표시해 시선 이동과 집중을 돕습니다</string>
     <string name="reader_page_bottom_aligned">페이지 아래쪽 맞추기</string>
     <string name="reader_page_bottom_aligned_hint">줄 간격을 약간 넓혀 모든 페이지의 본문이 같은 아래선에서 끝나도록 합니다</string>
-    <string name="reader_edge_tap_page_turn">화면 양쪽 탭으로 페이지 넘기기</string>
-    <string name="reader_edge_tap_page_turn_hint">왼쪽과 오른쪽 가장자리를 탭할 때의 동작을 선택하세요</string>
-    <string name="reader_edge_tap_left_previous_right_next">이전 / 다음</string>
-    <string name="reader_edge_tap_left_next_right_previous">다음 / 이전</string>
-    <string name="reader_edge_tap_both_previous">이전 / 이전</string>
-    <string name="reader_edge_tap_both_next">다음 / 다음</string>
     <string name="reader_page_layout">읽기 페이지 정보</string>
     <string name="reader_page_layout_hint">네 모서리에 표시할 내용을 선택하세요</string>
     <string name="reader_corner_top_left">왼쪽 위</string>

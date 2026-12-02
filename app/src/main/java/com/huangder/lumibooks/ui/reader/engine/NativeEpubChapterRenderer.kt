@@ -6,6 +6,7 @@ import android.icu.text.BreakIterator
 import android.text.*
 import android.text.style.*
 import androidx.core.graphics.withClip
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.ui.reader.ReaderNaturalAlignmentSpan
 import com.huangder.lumibooks.util.epub.*
 import java.io.File
@@ -133,6 +134,15 @@ internal class NativeEpubHorizontalItem(override val start: Int, override val en
                 x + range.right + 3f * density, y + bottom - firstY)
         }
     }
+
+    fun sentenceGuideLines(from: Int, to: Int, left: Float, right: Float, density: Float): List<ReaderGuideLine> {
+        val base = start - layout.getLineStart(firstLine)
+        val a = maxOf(from, start) - base
+        val b = minOf(to, end) - base
+        if (a >= b) return emptyList()
+        return readableGuideLines(layout.text, layout, left, right, y - firstY, y, y + height,
+            density, a until b)
+    }
 }
 internal class NativeEpubBox(private val bounds: RectF, private val color: Int?, private val radius: Float,
     private val border: Float, private val borderColor: Int?, private val background: Bitmap?,
@@ -237,7 +247,7 @@ internal data class NativeEpubPage(val start: Int, val end: Int, val items: List
     val decorations: List<NativeEpubBox> = emptyList())
 internal data class NativeEpubHighlights(
     val annotations: List<Pair<IntRange, Int>> = emptyList(),
-    val sentence: Pair<IntRange, Int>? = null
+    val sentence: Pair<IntRange, TtsHighlightAppearance>? = null
 )
 internal class NativeEpubChapterLayout(val document: NativeEpubDocument, val pages: List<NativeEpubPage>,
     val config: NativeEpubRenderConfig, private val images: List<Bitmap>,
@@ -261,16 +271,37 @@ internal class NativeEpubChapterLayout(val document: NativeEpubDocument, val pag
                 val paint = Paint().apply { this.color = color }
                 pages[page].items.forEach { it.highlight(this, range.first, range.last + 1, paint) }
             }
-            highlights.sentence?.let { (range, color) ->
-                val bounds = RectF()
-                pages[page].items.forEach { it.addSentenceBounds(range.first, range.last + 1, config.density, bounds) }
-                if (!bounds.isEmpty) {
-                    val radius = minOf(6f * config.density, bounds.width() / 2f, bounds.height() / 2f)
-                    drawRoundRect(bounds, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
-                }
+            highlights.sentence?.let { (range, appearance) ->
+                drawSentence(this, pages[page].items, range, appearance)
             }
             if (config.publisherNightShade) drawColor(0x73000000)
         }
+    }
+
+    private fun drawSentence(canvas: Canvas, items: List<NativeEpubDrawItem>, range: IntRange,
+        appearance: TtsHighlightAppearance) {
+        val density = config.density
+        if (appearance.style == TtsHighlightStyle.TEXT) {
+            val bounds = RectF()
+            items.forEach { it.addSentenceBounds(range.first, range.last + 1, density, bounds) }
+            if (bounds.isEmpty) return
+            val radius = minOf(6f * density, bounds.width() / 2f, bounds.height() / 2f)
+            canvas.drawRoundRect(bounds, radius, radius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = appearance.color })
+            return
+        }
+        val inset = 8f * density
+        items.filterIsInstance<NativeEpubHorizontalItem>().forEach { item ->
+            item.sentenceGuideLines(range.first, range.last + 1, inset, config.width - inset, density)
+                .forEach { drawReaderGuideBand(canvas, it.bounds, density, appearance.color) }
+        }
+        items.filterIsInstance<NativeEpubGlyphItem>()
+            .filter { it.start <= range.last && it.end > range.first }
+            .distinctBy { it.bounds.left to it.bounds.right }
+            .forEach { glyph ->
+                val band = RectF(glyph.bounds.left, inset, glyph.bounds.right, config.height - inset)
+                drawReaderGuideBand(canvas, band, density, appearance.color)
+            }
     }
     @Synchronized override fun close() { closed = true; images.forEach { if (!it.isRecycled) it.recycle() } }
 }

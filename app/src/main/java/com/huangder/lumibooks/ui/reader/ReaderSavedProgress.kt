@@ -1,6 +1,10 @@
 package com.huangder.lumibooks.ui.reader
 
 import kotlin.math.roundToInt
+import org.json.JSONObject
+
+private const val CHAPTER_BASED_PROGRESS = "chapterBasedProgress"
+private const val CHAPTER_BASED_PROGRESS_IS_START = "chapterBasedProgressIsStart"
 
 /** Calculates persisted whole-book progress from the reader's zero-based position. */
 internal fun calculateSavedReadingProgress(
@@ -11,10 +15,12 @@ internal fun calculateSavedReadingProgress(
     isContinuousScroll: Boolean,
     rightChapterIndex: Int? = null,
     rightPageIndex: Int? = null,
-    rightChapterTotalPages: Int? = null
+    rightChapterTotalPages: Int? = null,
+    excludeLeadingCover: Boolean = false
 ): Float {
     if (chapterCount <= 0) return 0f
 
+    val firstContentChapter = if (excludeLeadingCover && chapterCount > 1) 1 else 0
     val useRightPage = !isContinuousScroll &&
         rightChapterIndex != null && rightPageIndex != null && rightChapterTotalPages != null &&
         rightChapterIndex in 0 until chapterCount &&
@@ -30,12 +36,24 @@ internal fun calculateSavedReadingProgress(
     val pageCount = if (useRightPage) requireNotNull(rightChapterTotalPages) else totalPages
     val chapterProgress = when {
         pageCount <= 0 -> 0f
-        isContinuousScroll -> pageIndex.toFloat() / pageCount
+        isContinuousScroll && firstContentChapter == 0 -> pageIndex.toFloat() / pageCount
         else -> (pageIndex.toFloat() + 1f) / pageCount
     }.coerceIn(0f, 1f)
 
-    return ((chapterIndex + chapterProgress) / chapterCount).coerceIn(0f, 1f)
+    return ((chapterIndex - firstContentChapter + chapterProgress) / (chapterCount - firstContentChapter))
+        .coerceIn(0f, 1f)
 }
+
+/** Keep the chapter-based coordinate even when a renderer cannot supply a text locator. */
+internal fun locatorWithChapterBasedProgress(
+    locatorJson: String?,
+    progress: Float,
+    isContinuousScroll: Boolean = false
+): String =
+    (locatorJson?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject())
+        .put(CHAPTER_BASED_PROGRESS, progress.toDouble())
+        .put(CHAPTER_BASED_PROGRESS_IS_START, isContinuousScroll)
+        .toString()
 
 internal fun rasterReadingProgress(pageIndex: Int, pageCount: Int): Float {
     if (pageCount <= 0) return 0f
@@ -109,13 +127,18 @@ internal fun epubChapterTurnTarget(
  */
 internal fun bookLayoutRestorePoint(
     readingProgress: Float,
-    chapterCount: Int
+    chapterCount: Int,
+    locatorJson: String? = null
 ): BookLayoutRestorePoint {
     if (chapterCount <= 0) return BookLayoutRestorePoint(0, 0f)
-    val scaled = (readingProgress.coerceIn(0f, 1f) * chapterCount)
+    val locator = locatorJson?.let { runCatching { JSONObject(it) }.getOrNull() }
+    val chapterBasedProgress = locator?.optDouble(CHAPTER_BASED_PROGRESS, Double.NaN)
+        ?.takeIf { it in 0.0..1.0 }?.toFloat()
+    val isStart = chapterBasedProgress != null && locator?.optBoolean(CHAPTER_BASED_PROGRESS_IS_START) == true
+    val scaled = (chapterBasedProgress ?: readingProgress).coerceIn(0f, 1f) * chapterCount
     var chapterIndex = scaled.toInt().coerceIn(0, chapterCount - 1)
     var chapterFraction = (scaled - chapterIndex).coerceIn(0f, 1f)
-    if (chapterFraction <= 0f && scaled > 0f && chapterIndex > 0) {
+    if (!isStart && chapterFraction <= 0f && scaled > 0f && chapterIndex > 0) {
         chapterIndex -= 1
         chapterFraction = 1f
     }

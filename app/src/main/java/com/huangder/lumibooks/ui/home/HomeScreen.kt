@@ -41,7 +41,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
 import com.huangder.lumibooks.ui.components.LiquidGlassAlertDialog
@@ -133,6 +135,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.huangder.lumibooks.ui.components.AppDropdownMenu
 import com.huangder.lumibooks.ui.components.AmbientGlow
+import com.huangder.lumibooks.ui.navigation.LocalMainTabBackground
 import com.huangder.lumibooks.ui.components.MainTabHeader
 import com.huangder.lumibooks.ui.components.MainTabTitle
 import com.huangder.lumibooks.ui.components.rememberCoverColors
@@ -157,11 +160,13 @@ fun HomeScreen(
     showReadingGoalSheet: Boolean = false,
     onReadingGoalSheetVisibleChange: (Boolean) -> Unit = {},
     renderReadingGoalSheet: Boolean = true,
-    viewModel: HomeViewModel = hiltViewModel()
+    viewModel: HomeViewModel = hiltViewModel(),
+    listState: LazyListState = rememberLazyListState()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
-    val avatarBackdrop = rememberLayerBackdrop()
+    val tabBackdrop = LocalMainTabBackground.current?.backdrop
+    val avatarBackdrop = tabBackdrop ?: rememberLayerBackdrop()
     val isMaterial3 = LocalUseMaterial3Theme.current
     val useWideLayout = currentAdaptiveWindowInfo().isMediumWidthOrLarger
     val navigationInsets = LocalMainNavigationInsets.current
@@ -218,8 +223,6 @@ fun HomeScreen(
         }
     }
 
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val glowColors = rememberCoverColors(lastReadBook?.coverPath)
     val today = remember { java.time.LocalDate.now() }
     ProvideInsightsMotion {
     BoxWithConstraints(
@@ -228,14 +231,15 @@ fun HomeScreen(
             .semantics { testTagsAsResourceId = true }
             .testTag(HOME_SCREEN_TAG)
     ) {
-        // Record only this sibling background. Sampling the navigation backdrop from the
-        // avatar would include the avatar itself and recurse in native RenderNode traversal.
-        Box(Modifier.matchParentSize()
-            .then(if (isLiquidGlass || useDefaultCoverGlass) Modifier.layerBackdrop(avatarBackdrop) else Modifier)
-            .background(AppColors.PageBg)) {
-            AmbientGlow(glowColors, scrollOffset = {
-                if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat()
-            })
+        if (tabBackdrop == null) {
+            // Sample a sibling background to keep the avatar out of its own capture.
+            Box(Modifier.matchParentSize()
+                .then(if (isLiquidGlass || useDefaultCoverGlass) Modifier.layerBackdrop(avatarBackdrop) else Modifier)
+                .background(AppColors.PageBg)) {
+                AmbientGlow(rememberCoverColors(lastReadBook?.coverPath), scrollOffset = {
+                    if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat()
+                })
+            }
         }
         // Inset individual cards, not the scrolling viewport: the book row must reach under
         // the floating rail all the way to the window edge while keeping its initial alignment.

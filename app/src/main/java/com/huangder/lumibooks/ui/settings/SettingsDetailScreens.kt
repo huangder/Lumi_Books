@@ -333,6 +333,15 @@ fun ReadingSettingsDetail(viewModel: SettingsViewModel) {
                     .putExtra(ReaderSettingsPreviewActivity.EXTRA_MODE, ReaderSettingsPreviewActivity.MODE_ANIMATIONS)
             )
         }
+        if (com.huangder.lumibooks.ui.reader.ReaderCustomization.enabled) {
+            SettingsDivider()
+            SettingsNavigationRow(
+                label = stringResource(R.string.reader_customization_title),
+                supportingText = stringResource(R.string.reader_customization_summary)
+            ) {
+                context.startActivity(com.huangder.lumibooks.ui.reader.ReaderCustomization.intent(context))
+            }
+        }
     }
 
     SettingsSectionTitle(stringResource(R.string.settings_section_reader_selection), "reading_selection")

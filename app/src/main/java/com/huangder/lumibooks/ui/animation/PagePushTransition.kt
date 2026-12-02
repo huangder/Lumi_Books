@@ -180,4 +180,5 @@ object PagePushTransitions : Application.ActivityLifecycleCallbacks {
     }
 }
 
-fun Activity.finishWithPush() = PagePushTransitions.finish(this)
+/** Navigation uses the platform window transition in both editions. */
+fun Activity.finishWithPush() = finish()

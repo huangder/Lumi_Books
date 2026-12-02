@@ -465,12 +465,6 @@
     <string name="bionic_reading_hint">加粗詞語的前半部分，幫助視線快速定位並提升閱讀專注度</string>
     <string name="reader_page_bottom_aligned">對齊頁面下邊距</string>
     <string name="reader_page_bottom_aligned_hint">每頁正文都結束在同一條下邊線上，會略微拉開行距</string>
-    <string name="reader_edge_tap_page_turn">點擊螢幕兩側翻頁</string>
-    <string name="reader_edge_tap_page_turn_hint">設定點擊左、右兩側時的翻頁方向</string>
-    <string name="reader_edge_tap_left_previous_right_next">左上右下</string>
-    <string name="reader_edge_tap_left_next_right_previous">左下右上</string>
-    <string name="reader_edge_tap_both_previous">左上右上</string>
-    <string name="reader_edge_tap_both_next">左下右下</string>
     <string name="reader_page_layout">閱讀頁資訊</string>
     <string name="reader_page_layout_hint">選擇閱讀頁四個角顯示的內容</string>
     <string name="reader_corner_top_left">左上</string>

@@ -6,6 +6,11 @@ import androidx.compose.runtime.key
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
 import com.huangder.lumibooks.domain.model.BookFormat
+import com.huangder.lumibooks.domain.model.ReaderBar
+import com.huangder.lumibooks.domain.model.ReaderBarLayout
+import com.huangder.lumibooks.domain.model.ReaderControl
+import com.huangder.lumibooks.domain.model.ReaderKind
+import com.huangder.lumibooks.domain.model.placeReaderControls
 
 import com.huangder.lumibooks.ui.components.AppDialogAction
 import com.huangder.lumibooks.ui.components.AppDialogActionRole
@@ -315,6 +320,8 @@ import com.huangder.lumibooks.ui.reader.engine.ReaderHighlightSpan
 import com.huangder.lumibooks.ui.reader.engine.ReaderSearchHighlightSpan
 import com.huangder.lumibooks.ui.reader.engine.TtsHighlightRange
 import com.huangder.lumibooks.ui.reader.engine.TtsSentenceHighlightSpan
+import com.huangder.lumibooks.ui.reader.engine.TtsHighlightAppearance
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.ui.reader.engine.WaveUnderlineSpan
 import com.huangder.lumibooks.ui.reader.engine.RoundedHighlightTextView
 import com.huangder.lumibooks.ui.reader.engine.SentenceJumpDoubleTapGate
@@ -1314,6 +1321,7 @@ private fun ReaderScreenContent(
     var ttsRevealKey by remember(bookId) { mutableIntStateOf(0) }
     val ttsCurrentPage by viewModel.ttsCurrentPage.collectAsState()
     val ttsCurrentSentence by viewModel.ttsSentencePosition.collectAsState()
+    val ttsHighlightStyle by viewModel.ttsReaderHighlightStyle.collectAsState(TtsHighlightStyle.TEXT)
     val listeningResumePrompt by viewModel.listeningResumePrompt.collectAsState()
     val listeningResumeJumpRequest by viewModel.listeningResumeJumpRequest.collectAsState()
     val ttsStartPrompt by viewModel.ttsStartPrompt.collectAsState()
@@ -2712,6 +2720,138 @@ private fun ReaderScreenContent(
         }
     }
 
+    val goToAdjacentChapter: (Int) -> Unit = { delta ->
+        val targetChapter = uiState.currentChapterIndex + delta
+        if (targetChapter in 0 until uiState.chapterCount) {
+            beginManualReaderNavigation()
+            when {
+                isContinuousScrollMode -> jumpToContinuousChapter(targetChapter)
+                isBookLayout -> navigateEpub(
+                    EpubNavigationOrigin.CHAPTER_CONTROL,
+                    targetChapter,
+                    EpubNavigationDestination.ChapterStart,
+                    true
+                )
+                uiState.useNewEngine -> {
+                    val readView = readViewRef.value
+                    if (readView != null) {
+                        readView.jumpToChapter(targetChapter)
+                    } else {
+                        viewModel.setChapter(targetChapter)
+                    }
+                }
+                else -> viewModel.setChapter(targetChapter)
+            }
+        }
+    }
+
+    val openTxtEditor: () -> Unit = {
+        viewModel.hideMenu()
+        val readerAnchor = readViewRef.value?.getCurrentPageTextAnchor()
+        val chapterIndex = readerAnchor?.chapterIndex
+            ?: uiState.currentChapterIndex
+        val charOffset = viewModel.resolveTxtEditorCharOffset(
+            chapterIndex = chapterIndex,
+            readerOffset = readerAnchor?.characterOffset ?: 0
+        )
+        val intent = Intent(context, TxtEditorActivity::class.java).apply {
+            putExtra(TxtEditorActivity.EXTRA_BOOK_ID, bookId)
+            putExtra(TxtEditorActivity.EXTRA_CHAPTER_INDEX, chapterIndex)
+            putExtra(TxtEditorActivity.EXTRA_CHAR_OFFSET, charOffset)
+            putExtra(TxtEditorActivity.EXTRA_REVEAL_READING_POSITION, true)
+        }
+        runCatching {
+            txtEditorLauncher.launch(intent)
+        }.onFailure { error ->
+            Log.w("ReaderScreen", "Failed to open TXT editor", error)
+            Toast.makeText(context, R.string.error, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Customizable reader menu (debug builds only); null keeps the built-in menu and taps.
+    val readerControlSettings = uiState.readerControlSettings
+    val readerControlBinding: ReaderControlBinding? = if (ReaderCustomization.enabled) {
+        textReaderControlBinding(
+            uiState = uiState,
+            viewModel = viewModel,
+            context = context,
+            nightDisplay = nightDisplay,
+            eInkMode = eInkMode,
+            isContinuousScrollMode = isContinuousScrollMode,
+            lineGuideAvailable = lineGuideAvailable,
+            autoReadingAvailable = autoReadingAvailable,
+            isTtsActive = ttsState.activeBookId == uiState.book?.id &&
+                ttsState.playbackState != TtsPlaybackState.IDLE,
+            isBookmarked = isCurrentPageBookmarked,
+            perform = { control ->
+                when (control) {
+                    ReaderControl.PREVIOUS_PAGE, ReaderControl.NEXT_PAGE -> {
+                        val next = control == ReaderControl.NEXT_PAGE
+                        beginManualReaderBrowsing()
+                        if (finishPageVisible) {
+                            if (!next) finishPageDismissRequest++
+                        } else if (isBookLayout) {
+                            epubPageTurnHandler?.invoke(if (next) 1 else -1)
+                        } else if (next) {
+                            readViewRef.value?.turnToNextPage()
+                        } else {
+                            readViewRef.value?.turnToPreviousPage()
+                        }
+                    }
+                    ReaderControl.BACK -> exitReader()
+                    ReaderControl.PREVIOUS_CHAPTER -> goToAdjacentChapter(-1)
+                    ReaderControl.NEXT_CHAPTER -> goToAdjacentChapter(1)
+                    ReaderControl.CATALOG -> { viewModel.hideMenu(); showToc = true }
+                    ReaderControl.NOTES -> { viewModel.hideMenu(); showNotesList = true }
+                    ReaderControl.SEARCH -> { viewModel.hideMenu(); showSearch = true }
+                    ReaderControl.THEME -> {
+                        viewModel.hideMenu()
+                        openAdvancedAfterThemeClose = false
+                        requestCloseTheme = false
+                        showThemeSheet = true
+                    }
+                    ReaderControl.LISTEN -> requestTtsStart()
+                    ReaderControl.BOOKMARK -> toggleBookmarkForCurrentPage(true)
+                    ReaderControl.HIGHLIGHT_RULES -> { viewModel.hideMenu(); showHighlightRules = true }
+                    ReaderControl.REPLACEMENT_RULES -> { viewModel.hideMenu(); showReplacementRules = true }
+                    ReaderControl.LINE_GUIDE -> {
+                        clearActiveTextSelection()
+                        viewModel.saveLineGuideEnabled(!viewModel.uiState.value.lineGuideEnabled)
+                        viewModel.hideMenu()
+                    }
+                    ReaderControl.AUTO_READING -> {
+                        val anchor = if (!autoReadingActive && !isBookLayout && !isContinuousScrollMode) {
+                            readViewRef.value?.getCurrentPageTextAnchor()
+                        } else null
+                        viewModel.setAutoReadingActive(!autoReadingActive, anchor)
+                        viewModel.hideMenu()
+                    }
+                    ReaderControl.TXT_EDIT -> openTxtEditor()
+                    ReaderControl.TXT_ENCODING -> { viewModel.hideMenu(); showTxtEncodingDialog = true }
+                    ReaderControl.TXT_TOC_RULE -> { viewModel.hideMenu(); showTxtTocDialog = true }
+                    else -> performStatelessReaderControl(control, viewModel, nightDisplay)
+                }
+            },
+            onCustomize = {
+                viewModel.hideMenu()
+                context.startActivity(ReaderCustomization.intent(context, ReaderKind.TEXT))
+            }
+        )
+    } else null
+
+    // Customized tap zones apply while this reader is open; without them every engine keeps
+    // its built-in edge and center taps.
+    val customTapZones = readerControlSettings.tapZones?.takeIf { readerControlBinding != null }
+    val latestControlBinding by rememberUpdatedState(readerControlBinding)
+    DisposableEffect(customTapZones) {
+        val token = customTapZones?.let { zones ->
+            ReaderTapZoneHook.install(zones) { control ->
+                runReaderTapZone(control, latestControlBinding, viewModel::toggleMenu)
+            }
+        }
+        onDispose { token?.let(ReaderTapZoneHook::uninstall) }
+    }
+
     val returnToLinkedSource = {
         viewModel.onListeningReaderManualNavigation()
         linkReturnLocation?.let { source ->
@@ -3312,6 +3452,7 @@ private fun ReaderScreenContent(
                     color = readerTextColorInt, paperColor = readerBackgroundColorInt, dark = nightDisplay,
                     continuous = true,
                     navigation = epubNavigationRequest, notes = markdownNotes, ttsSentence = ttsCurrentSentence,
+                    ttsHighlightStyle = ttsHighlightStyle,
                     selectionClearToken = epubSelectionClearToken,
                     onPage = { page, count, locator ->
                         viewModel.onEpubPageReady(page, count, locator, epubNavigationRequest?.origin.toTtsPageChangeOrigin())
@@ -3471,9 +3612,7 @@ private fun ReaderScreenContent(
                     ruleHighlightsRevision = uiState.contentRevision,
                     loadRuleHighlights = viewModel::highlightRulePreviewNotes,
                     ttsCurrentSentence = ttsCurrentSentence,
-                    ttsHighlightColor = TtsSentenceHighlightSpan.computeHighlightColor(
-                        readerBackgroundColorInt
-                    ),
+                    ttsHighlight = TtsHighlightAppearance.onPaper(readerBackgroundColorInt, ttsHighlightStyle),
                     ttsFollowEnabled = ttsAutoFollowEnabled,
                     ttsManualResumeSentence = ttsManualResumeSentence,
                     ttsViewportGeneration = manualListeningBrowse?.generation,
@@ -3976,6 +4115,7 @@ private fun ReaderScreenContent(
                         ttsState.playbackState != TtsPlaybackState.IDLE,
                     chineseMode = uiState.chineseMode,
                     ttsCurrentSentence = ttsCurrentSentence,
+                    ttsHighlightStyle = ttsHighlightStyle,
                     longPressSelectionRange = uiState.longPressSelectionRange,
                     annotationStyle = uiState.annotationStyle,
                     comicModeEnabled = uiState.comicModeEnabled,
@@ -4339,7 +4479,7 @@ private fun ReaderScreenContent(
                     // skips the duplicate background/underline layer below.
                     readView.setSavedNotes(renderedNotes)
                     readView.ttsHighlightRange = ttsCurrentSentence?.let {
-                        TtsHighlightRange(it.chapterIndex, it.startOffset, it.endOffset)
+                        TtsHighlightRange(it.chapterIndex, it.startOffset, it.endOffset, ttsHighlightStyle)
                     }
                     readView.setTtsSentenceJumpEnabled(
                         ttsState.activeBookId == uiState.book?.id &&
@@ -4831,7 +4971,6 @@ private fun ReaderScreenContent(
         pageBottomAligned = uiState.pageBottomAligned,
         comicModeEnabled = uiState.comicModeEnabled,
         screenSleepTimeoutSeconds = uiState.screenSleepTimeoutSeconds,
-        readerEdgeTapMode = uiState.readerEdgeTapMode,
         onReaderCornerContentChange = viewModel::saveReaderCornerContent,
         onVolumeKeyActionsChange = { up, down -> viewModel.saveVolumeKeyActions(up, down) },
         onBookmarkRemarkPromptEnabledChange = viewModel::saveBookmarkRemarkPromptEnabled,
@@ -4846,7 +4985,6 @@ private fun ReaderScreenContent(
                 requestWriteSettingsPermission()
             }
         },
-        onReaderEdgeTapModeChange = viewModel::saveReaderEdgeTapMode,
         onTextColorChange = { viewModel.saveReaderTextColor(it) },
         onResetSettings = {
             if (isBookLayout) viewModel.resetBookLayoutReaderSettings()
@@ -4976,7 +5114,10 @@ private fun ReaderScreenContent(
                     chapterPageCount = uiState.totalPages,
                     rightChapterIndex = uiState.rightChapterIndex,
                     rightPageIndex = uiState.rightPageIndex,
-                    rightChapterPageCount = uiState.rightChapterTotalPages
+                    rightChapterPageCount = uiState.rightChapterTotalPages,
+                    excludeLeadingCover = uiState.excludeLeadingCoverFromProgress,
+                    isContinuousScroll = uiState.excludeLeadingCoverFromProgress &&
+                        (isContinuousScrollMode || isBookLayoutContinuousScroll)
                 ),
                 rightPageIndex = menuSpread?.second?.target?.pageIndex ?: uiState.rightPageIndex,
                 rightChapterIndex = menuSpread?.second?.target?.chapterIndex ?: uiState.rightChapterIndex
@@ -5034,16 +5175,9 @@ private fun ReaderScreenContent(
             }
 
             val scrollPageLabel = readerScrollPageLabel(displayedMenuSnapshot.chapterIndex, chapterFraction)
-            // Unconditional for the same reason as fallbackChapterTitle: the book index is
-            // rebuilt while layout settings are previewed, toggling this fallback every frame.
-            val pendingBookIndexLabel = stringResource(R.string.reader_chapter_pages_pending_book_index,
-                displayCurrentPage, displayPageCount)
             val globalPageLabel = readerBookPageLabel(displayedBookPages,
                 displayedMenuSnapshot.chapterIndex, scrollPageIndex ?: displayedMenuSnapshot.pageIndex,
-                displayRightChapterIndex, displayRightPageIndex) ?: if (
-                    displayCurrentPage in 1..displayPageCount &&
-                    (!(nativeContinuousViewport || isBookLayoutContinuousScroll) || scrollPageIndex != null)
-                ) pendingBookIndexLabel else "… / …"
+                displayRightChapterIndex, displayRightPageIndex)
             val listeningTarget = listeningResumePrompt.takeIf { linkReturnLocation == null }
             val returnChapter = linkReturnLocation?.chapterIndex ?: listeningTarget?.chapterIndex
             val returnCharacter = linkReturnLocation?.characterOffset ?: listeningTarget?.characterOffset
@@ -5165,6 +5299,9 @@ private fun ReaderScreenContent(
                 ReaderTopBar(
                     title = bookTitle,
                     onBack = exitReader,
+                    customLayout = readerControlBinding?.let { readerControlSettings.textTop },
+                    customBottomLayout = readerControlSettings.textBottom,
+                    controlBinding = readerControlBinding,
                     sideRailItemSize = sideRailItemSize,
                     horizontalActions = menuLayout.horizontalTopActions,
                     bgColor = menuBgColor,
@@ -5212,28 +5349,7 @@ private fun ReaderScreenContent(
                     comicModeEnabled = uiState.comicModeEnabled,
                     onComicModeToggle = { viewModel.saveComicMode(!viewModel.uiState.value.comicModeEnabled) },
                     onSwitchComicReader = viewModel::requestEpubComicReader,
-                    onEditClick = {
-                        viewModel.hideMenu()
-                        val readerAnchor = readViewRef.value?.getCurrentPageTextAnchor()
-                        val chapterIndex = readerAnchor?.chapterIndex
-                            ?: uiState.currentChapterIndex
-                        val charOffset = viewModel.resolveTxtEditorCharOffset(
-                            chapterIndex = chapterIndex,
-                            readerOffset = readerAnchor?.characterOffset ?: 0
-                        )
-                        val intent = Intent(context, TxtEditorActivity::class.java).apply {
-                            putExtra(TxtEditorActivity.EXTRA_BOOK_ID, bookId)
-                            putExtra(TxtEditorActivity.EXTRA_CHAPTER_INDEX, chapterIndex)
-                            putExtra(TxtEditorActivity.EXTRA_CHAR_OFFSET, charOffset)
-                            putExtra(TxtEditorActivity.EXTRA_REVEAL_READING_POSITION, true)
-                        }
-                        runCatching {
-                            txtEditorLauncher.launch(intent)
-                        }.onFailure { error ->
-                            Log.w("ReaderScreen", "Failed to open TXT editor", error)
-                            Toast.makeText(context, R.string.error, Toast.LENGTH_SHORT).show()
-                        }
-                    },
+                    onEditClick = openTxtEditor,
                     onEncodingClick = {
                         viewModel.hideMenu()
                         showTxtEncodingDialog = true
@@ -5280,7 +5396,22 @@ private fun ReaderScreenContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             // 竖向工具栏布局底部只剩一行胶囊，遮罩随之变矮
-                            .height(if (useSideReaderMenu) 132.dp else 220.dp)
+                            .height(
+                                when {
+                                    readerControlBinding != null -> maxOf(
+                                        220.dp,
+                                        readerCustomBottomBarHeight(
+                                            placeReaderControls(
+                                                readerControlSettings.textBottom.visibleSlots(readerControlBinding),
+                                                readerControlSettings.textBottom.columns
+                                            ).rowCount,
+                                            rememberReaderBarCell(ReaderBar.BOTTOM)
+                                        )
+                                    )
+                                    useSideReaderMenu -> 132.dp
+                                    else -> 220.dp
+                                }
+                            )
                             .align(Alignment.BottomCenter)
                             .graphicsLayer { alpha = menuAlpha.value }
                             .then(
@@ -5316,6 +5447,7 @@ private fun ReaderScreenContent(
                         chapterTitle = chapterTitle,
                         chapterTitles = uiState.chapterTitles,
                         chapterCount = uiState.chapterCount,
+                        excludeLeadingCover = uiState.excludeLeadingCoverFromProgress,
                         bookProgressPercent = bookProgressPercent,
                         globalPageLabel = globalPageLabel,
                         currentPage = displayCurrentPage,
@@ -5334,52 +5466,8 @@ private fun ReaderScreenContent(
                             viewModel.hideMenu()
                             showToc = true
                         },
-                        onPreviousChapterClick = {
-                            val targetChapter = uiState.currentChapterIndex - 1
-                            if (targetChapter >= 0) beginManualReaderNavigation()
-                            when {
-                                targetChapter < 0 -> Unit
-                                isContinuousScrollMode -> jumpToContinuousChapter(targetChapter)
-                                isBookLayout -> navigateEpub(
-                                    EpubNavigationOrigin.CHAPTER_CONTROL,
-                                    targetChapter,
-                                    EpubNavigationDestination.ChapterStart,
-                                    true
-                                )
-                                !isBookLayout && uiState.useNewEngine -> {
-                                    val readView = readViewRef.value
-                                    if (readView != null) {
-                                        readView.jumpToChapter(targetChapter)
-                                    } else {
-                                        viewModel.setChapter(targetChapter)
-                                    }
-                                }
-                                else -> viewModel.setChapter(targetChapter)
-                            }
-                        },
-                        onNextChapterClick = {
-                            val targetChapter = uiState.currentChapterIndex + 1
-                            if (targetChapter < uiState.chapterCount) beginManualReaderNavigation()
-                            when {
-                                targetChapter >= uiState.chapterCount -> Unit
-                                isContinuousScrollMode -> jumpToContinuousChapter(targetChapter)
-                                isBookLayout -> navigateEpub(
-                                    EpubNavigationOrigin.CHAPTER_CONTROL,
-                                    targetChapter,
-                                    EpubNavigationDestination.ChapterStart,
-                                    true
-                                )
-                                !isBookLayout && uiState.useNewEngine -> {
-                                    val readView = readViewRef.value
-                                    if (readView != null) {
-                                        readView.jumpToChapter(targetChapter)
-                                    } else {
-                                        viewModel.setChapter(targetChapter)
-                                    }
-                                }
-                                else -> viewModel.setChapter(targetChapter)
-                            }
-                        },
+                        onPreviousChapterClick = { goToAdjacentChapter(-1) },
+                        onNextChapterClick = { goToAdjacentChapter(1) },
                         onBookmarkClick = {
                             viewModel.hideMenu()
                             showNotesList = true
@@ -5401,7 +5489,9 @@ private fun ReaderScreenContent(
                             if (isContinuousScrollMode) {
                                 val source = catalogDragReturnLocation
                                 beginManualReaderNavigation()
-                                mapGlobalProgress(finalProgress, uiState.chapterCount)?.let { target ->
+                                mapGlobalProgress(
+                                    finalProgress, uiState.chapterCount, uiState.excludeLeadingCoverFromProgress
+                                )?.let { target ->
                                     if (source != null) { linkReturnLocation = source; linkReturnToken++ }
                                     if (isMarkdownNative) {
                                         // The native Markdown surface maps this fraction directly
@@ -5425,7 +5515,9 @@ private fun ReaderScreenContent(
                                     }
                                 }
                             } else if (isBookLayout) {
-                                mapGlobalProgress(finalProgress, uiState.chapterCount)?.let { target ->
+                                mapGlobalProgress(
+                                    finalProgress, uiState.chapterCount, uiState.excludeLeadingCoverFromProgress
+                                )?.let { target ->
                                     val source = catalogDragReturnLocation
                                     val expectedPage = if (target.chapterIndex == uiState.currentChapterIndex) {
                                         pageIndexForChapterFraction(
@@ -5459,7 +5551,7 @@ private fun ReaderScreenContent(
                             } else {
                                 beginManualReaderNavigation()
                                 val readView = readViewRef.value
-                                readView?.jumpToGlobalProgress(finalProgress)
+                                readView?.jumpToGlobalProgress(finalProgress, uiState.excludeLeadingCoverFromProgress)
                                 val source = catalogDragReturnLocation
                                 val destination = readView?.getCurrentLocation()
                                     ?.let { captureReaderLocation(it.first, it.second) }
@@ -5474,6 +5566,12 @@ private fun ReaderScreenContent(
                             catalogDragReturnLocation = null
                         },
                         sideRailItemSize = sideRailItemSize,
+                        customLayout = readerControlBinding?.let { readerControlSettings.textBottom },
+                        controlBinding = readerControlBinding?.withInfo(
+                            progressPercent = bookProgressPercent,
+                            pageLabel = globalPageLabel,
+                            chapterTitle = chapterTitle
+                        ),
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
@@ -5596,6 +5694,8 @@ private fun ReaderScreenContent(
                     playbackState = ttsState.playbackState,
                     pauseDuration = ttsState.pauseDuration,
                     onPauseDurationChange = viewModel::setTtsPauseDuration,
+                    highlightStyle = ttsHighlightStyle,
+                    onHighlightStyleChange = viewModel::saveTtsReaderHighlightStyle,
                     speechRate = ttsState.speechRate,
                     speechRateMode = ttsState.speechRateMode,
                     pitch = ttsState.pitch,
@@ -6653,7 +6753,7 @@ internal fun formatReaderClock(context: Context, timestampMillis: Long): String 
 }
 
 @Composable
-private fun ReaderBatteryStatus(contentColor: Color, modifier: Modifier = Modifier) {
+internal fun ReaderBatteryStatus(contentColor: Color, modifier: Modifier = Modifier) {
     val batteryPercent = rememberBatteryPercentage()
     val batteryDescription = stringResource(R.string.reader_battery_level, batteryPercent)
     Row(
@@ -7128,6 +7228,9 @@ private fun TxtEncodingCapsule(
 internal fun ReaderTopBar(
     title: String,
     onBack: () -> Unit,
+    customLayout: ReaderBarLayout? = null,
+    customBottomLayout: ReaderBarLayout? = null,
+    controlBinding: ReaderControlBinding? = null,
     sideRailItemSize: DpSize? = null,
     horizontalActions: Boolean = false,
     bgColor: Color = Color.White,
@@ -7165,6 +7268,18 @@ internal fun ReaderTopBar(
         Color.Black.copy(alpha = 0.28f)
     } else {
         Color(0xFFF2F2F7).copy(alpha = 0.8f)
+    }
+    if (customLayout != null && customBottomLayout != null && controlBinding != null) {
+        ReaderCustomTopBar(
+            title = title,
+            onBack = onBack,
+            layout = customLayout,
+            bottomLayout = customBottomLayout,
+            binding = controlBinding,
+            style = ReaderControlStyle(controlBackground, contentColor, glassContentScrimColor, forceSolidButtons),
+            bgColor = bgColor
+        )
+        return
     }
     val menuHost = LocalLiquidGlassMenuHost.current
     val moreMenuId = remember { Any() }
@@ -7377,7 +7492,7 @@ private fun ReaderMoreMenu(
 }
 
 @Composable
-private fun ReaderTopBarButton(
+internal fun ReaderTopBarButton(
     icon: ImageVector,
     contentDescription: String,
     tint: Color,
@@ -7685,8 +7800,59 @@ internal fun FloatingReaderMenu(
     /** Landscape tablets share one capsule size with the top actions (null keeps the phone layout). */
     sideRailItemSize: DpSize? = null,
     onCatalogBoundsChanged: ((Rect) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    excludeLeadingCover: Boolean = false,
+    customLayout: ReaderBarLayout? = null,
+    controlBinding: ReaderControlBinding? = null
 ) {
+    if (customLayout != null && controlBinding != null) {
+        ReaderCustomBottomBar(
+            layout = customLayout,
+            binding = controlBinding,
+            style = ReaderControlStyle(capsuleBgColor, capsuleContentColor, glassContentScrimColor, forceSolidCapsules),
+            visible = visible,
+            catalogFull = {
+                CatalogCapsule(
+                    title = chapterTitle,
+                    chapterTitles = chapterTitles,
+                    chapterCount = chapterCount,
+                    excludeLeadingCover = excludeLeadingCover,
+                    progress = bookProgressPercent,
+                    bgColor = capsuleBgColor,
+                    contentColor = capsuleContentColor,
+                    progressColor = catalogProgressColor,
+                    glassContentScrimColor = glassContentScrimColor,
+                    forceSolid = forceSolidCapsules,
+                    enabled = visible,
+                    canGoToPreviousChapter = canGoToPreviousChapter,
+                    canGoToNextChapter = canGoToNextChapter,
+                    onClick = onCatalogClick,
+                    onPreviousChapterClick = onPreviousChapterClick,
+                    onNextChapterClick = onNextChapterClick,
+                    onProgressDragStart = onCatalogProgressDragStart,
+                    onProgressDragEnd = onCatalogProgressDragEnd,
+                    onProgressDragCancel = onCatalogProgressDragCancel
+                )
+            },
+            infoFull = {
+                ReaderMenuStatus(
+                    chapterTitle = chapterTitle,
+                    bookProgressPercent = bookProgressPercent,
+                    globalPageLabel = globalPageLabel,
+                    currentPage = currentPage,
+                    chapterPageCount = chapterPageCount,
+                    backgroundColor = capsuleBgColor,
+                    contentColor = capsuleContentColor,
+                    glassContentScrimColor = glassContentScrimColor,
+                    forceSolid = forceSolidCapsules,
+                    height = READER_BOTTOM_CAPSULE
+                )
+            },
+            modifier = modifier,
+            onBoundsChanged = onCatalogBoundsChanged
+        )
+        return
+    }
     val eInkMode = LocalEInkMode.current
     val alpha0 = remember { Animatable(0f) }
     val offset0 = remember { Animatable(40f) }
@@ -7783,6 +7949,7 @@ internal fun FloatingReaderMenu(
                         title = chapterTitle,
                         chapterTitles = chapterTitles,
                         chapterCount = chapterCount,
+                        excludeLeadingCover = excludeLeadingCover,
                         progress = bookProgressPercent,
                         bgColor = capsuleBgColor,
                         contentColor = capsuleContentColor,
@@ -7838,6 +8005,7 @@ internal fun FloatingReaderMenu(
                 title = chapterTitle,
                 chapterTitles = chapterTitles,
                 chapterCount = chapterCount,
+                excludeLeadingCover = excludeLeadingCover,
                 progress = bookProgressPercent,
                 bgColor = capsuleBgColor,
                 contentColor = capsuleContentColor,
@@ -7896,7 +8064,7 @@ internal fun FloatingReaderMenu(
 }
 
 @Composable
-private fun ReaderMenuStatus(
+internal fun ReaderMenuStatus(
     chapterTitle: String,
     bookProgressPercent: Float,
     globalPageLabel: String,
@@ -7959,10 +8127,11 @@ private fun ReaderMenuStatus(
 }
 
 @Composable
-private fun CatalogCapsule(
+internal fun CatalogCapsule(
     title: String,
     chapterTitles: List<String>,
     chapterCount: Int,
+    excludeLeadingCover: Boolean,
     progress: Float,
     bgColor: Color,
     contentColor: Color,
@@ -8003,7 +8172,7 @@ private fun CatalogCapsule(
     val latestOnDragCancel by rememberUpdatedState(onProgressDragCancel)
     val latestExternalProgress by rememberUpdatedState(progress)
 
-    val previewTarget = mapGlobalProgress(displayProgress, chapterCount)
+    val previewTarget = mapGlobalProgress(displayProgress, chapterCount, excludeLeadingCover)
     val previewChapterIndex = previewTarget?.chapterIndex ?: 0
     val previewFallbackTitle = if (previewTarget != null) {
         stringResource(R.string.reader_chapter_fallback, previewChapterIndex + 1)
@@ -8444,6 +8613,7 @@ internal fun ContinuousScrollReaderContent(
         com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle.DEFAULT,
     chineseMode: String = "original",
     ttsCurrentSentence: TtsSentencePosition? = null,
+    ttsHighlightStyle: TtsHighlightStyle = TtsHighlightStyle.TEXT,
     comicModeEnabled: Boolean = false,
     imageAdjustments: ReaderImageAdjustments = ReaderImageAdjustments(),
     onSelectionCleared: () -> Unit = {},
@@ -8468,10 +8638,12 @@ internal fun ContinuousScrollReaderContent(
 ) {
     val currentOnMenuToggle by rememberUpdatedState(onMenuToggle)
     val menuTapGate = remember { ContinuousMenuTapGate() }
+    // Last touch-down as fractions of the viewport, for customized tap zones.
+    val lastTapRatio = remember { floatArrayOf(0.5f, 0.5f) }
     val dispatchMenuToggle = remember(menuTapGate) {
         {
             menuTapGate.dispatch(android.os.SystemClock.uptimeMillis()) {
-                currentOnMenuToggle()
+                if (!ReaderTapZoneHook.dispatchRatio(lastTapRatio[0], lastTapRatio[1])) currentOnMenuToggle()
             }
             Unit
         }
@@ -9377,6 +9549,10 @@ internal fun ContinuousScrollReaderContent(
                             while (true) {
                                 val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 autoReadingTouchDown = event.changes.any { it.pressed }
+                                event.changes.firstOrNull { it.pressed && !it.previousPressed }?.let { down ->
+                                    lastTapRatio[0] = down.position.x / size.width.coerceAtLeast(1)
+                                    lastTapRatio[1] = down.position.y / size.height.coerceAtLeast(1)
+                                }
                             }
                         }
                     } finally {
@@ -9636,9 +9812,10 @@ internal fun ContinuousScrollReaderContent(
                         val chapterNotes = notes.filter { it.chapterIndex == chapterIndex }
                         val highlight = searchHighlight?.takeIf { it.chapterIndex == chapterIndex }
                         val sentence = ttsCurrentSentence?.takeIf { it.chapterIndex == chapterIndex }
-                        textView.updateReaderAnnotations(listOf(chapterNotes, highlight, searchHighlightAlpha.value, sentence, backgroundColor)) { liveText ->
+                        val appearance = sentence?.let { TtsHighlightAppearance.onPaper(backgroundColor, ttsHighlightStyle) }
+                        textView.updateReaderAnnotations(listOf(chapterNotes, highlight, searchHighlightAlpha.value, sentence, appearance)) { liveText ->
                             updateContinuousAnnotations(liveText, chapterNotes, highlight, searchHighlightAlpha.value,
-                                sentence, backgroundColor)
+                                sentence, appearance)
                         }
                         updateReaderImages(textView.text, imageAdjustments, chapterLoadScope) { textView.invalidate() }
                     },
@@ -9796,7 +9973,7 @@ internal fun updateContinuousAnnotations(
     searchHighlight: ContinuousSearchHighlight?,
     searchHighlightAlpha: Float,
     ttsCurrentSentence: TtsSentencePosition? = null,
-    backgroundColor: Int = 0xFFFBFBFC.toInt()
+    ttsHighlight: TtsHighlightAppearance? = null
 ) {
     content.getSpans(0, content.length, ReaderHighlightSpan::class.java).forEach(content::removeSpan)
     content.getSpans(0, content.length, WaveUnderlineSpan::class.java)
@@ -9837,9 +10014,8 @@ internal fun updateContinuousAnnotations(
         val start = sentence.startOffset.coerceIn(0, content.length)
         val end = sentence.endOffset.coerceIn(0, content.length)
         if (start < end) {
-            val ttsHighlightColor = TtsSentenceHighlightSpan.computeHighlightColor(backgroundColor)
             content.setSpan(
-                TtsSentenceHighlightSpan(ttsHighlightColor),
+                TtsSentenceHighlightSpan(ttsHighlight ?: TtsHighlightAppearance.onPaper(0xFFFBFBFC.toInt())),
                 start,
                 end,
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE

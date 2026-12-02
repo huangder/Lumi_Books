@@ -630,12 +630,6 @@
     <string name="bionic_reading_hint">Bold the first part of each word to guide your eyes and improve focus</string>
     <string name="reader_page_bottom_aligned">Align page bottoms</string>
     <string name="reader_page_bottom_aligned_hint">End every full page on the same bottom line by slightly widening line spacing</string>
-    <string name="reader_edge_tap_page_turn">Turn pages by tapping the edges</string>
-    <string name="reader_edge_tap_page_turn_hint">Choose what left and right edge taps do</string>
-    <string name="reader_edge_tap_left_previous_right_next">Previous / Next</string>
-    <string name="reader_edge_tap_left_next_right_previous">Next / Previous</string>
-    <string name="reader_edge_tap_both_previous">Previous / Previous</string>
-    <string name="reader_edge_tap_both_next">Next / Next</string>
     <string name="reader_page_layout">Reader page information</string>
     <string name="reader_page_layout_hint">Choose what appears in each corner</string>
     <string name="reader_corner_top_left">Top left</string>

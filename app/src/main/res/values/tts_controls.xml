@@ -20,4 +20,7 @@
     <string name="tts_pause_short">短</string>
     <string name="tts_pause_very_short">极短</string>
     <string name="tts_listening_more">更多</string>
+    <string name="tts_highlight_style">高亮样式</string>
+    <string name="tts_highlight_text">文字高亮</string>
+    <string name="tts_highlight_line_band">行带高亮</string>
 </resources>

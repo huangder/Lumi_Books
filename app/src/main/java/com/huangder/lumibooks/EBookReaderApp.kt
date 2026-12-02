@@ -91,7 +91,6 @@ class EBookReaderApp : Application(), Application.ActivityLifecycleCallbacks, Co
             "debuggable" to ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
         ))
         registerActivityLifecycleCallbacks(this)
-        registerActivityLifecycleCallbacks(com.huangder.lumibooks.ui.animation.PagePushTransitions)
         tracePerformance("Lumi.start.webdav_scheduler") { webdavAutoSyncScheduler.start() }
         applicationScope.launch(Dispatchers.IO) {
             dataStoreManager.launchThemeSnapshot.collectLatest { snapshot ->

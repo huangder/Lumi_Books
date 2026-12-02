@@ -20,4 +20,7 @@
     <string name="tts_pause_short">Short</string>
     <string name="tts_pause_very_short">Very short</string>
     <string name="tts_listening_more">More</string>
+    <string name="tts_highlight_style">Highlight style</string>
+    <string name="tts_highlight_text">Text highlight</string>
+    <string name="tts_highlight_line_band">Line band</string>
 </resources>

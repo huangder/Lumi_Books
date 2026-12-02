@@ -34,6 +34,7 @@ import com.huangder.lumibooks.ui.reader.mapGlobalProgress
 import com.huangder.lumibooks.ui.reader.pageIndexForChapterFraction
 import com.huangder.lumibooks.ui.layout.isLandscapeOrNearSquare
 import com.huangder.lumibooks.tts.TtsPageChangeOrigin
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.util.ChineseConverter
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -152,10 +153,11 @@ data class ReaderTextAnchor(
     val characterOffset: Int
 )
 
-data class TtsHighlightRange(
+internal data class TtsHighlightRange(
     val chapterIndex: Int,
     val start: Int,
-    val end: Int
+    val end: Int,
+    val style: TtsHighlightStyle
 )
 
 class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null) : FrameLayout(context) {
@@ -429,6 +431,12 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
      */
     private var rvSwipeTurnClaimed = false
     private var rvIsEdgeTouch = false
+    private var rvDownX = 0f
+    private var rvDownY = 0f
+
+    /** Customized tap zones get a plain tap after links, annotations and selections. */
+    private fun dispatchTapZone(x: Float, y: Float): Boolean =
+        com.huangder.lumibooks.ui.reader.ReaderTapZoneHook.dispatch(x, y, width, height)
     private var rvIsHandlingPageGesture = false
     // Track the actual stream before selection/guide routing can consume its
     // terminal event. Gesture ownership alone can otherwise outlive the pointer.
@@ -524,7 +532,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
     }
 
     /** 褰撳墠鍙ュ彞 TTS 楂樹寒鑼冨洿锛堝叏灞€绔犺妭鍐呭亸绉伙級锛屼负绌哄垯涓嶆樉绀?*/
-    var ttsHighlightRange: TtsHighlightRange? = null
+    internal var ttsHighlightRange: TtsHighlightRange? = null
         set(value) {
             if (field == value) return
             field = value
@@ -642,17 +650,21 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         }
 
         animationController.onTapLeft = {
-            performEdgeTap(effectiveEdgeTapAction(currentEdgeTapMode.leftAction))
+            if (!dispatchTapZone(rvDownX, rvDownY)) {
+                performEdgeTap(effectiveEdgeTapAction(currentEdgeTapMode.leftAction))
+            }
         }
         animationController.onTapCenter = centerTap@{
             // 滑动接管时旧触摸流会收到 CANCEL。即使某个动画控制器错误地把它
             // 当成点击，也不能让已认领的翻页手势再次打开中央菜单。
             if (rvSwipeTurnClaimed || rvIsHandlingPageGesture) return@centerTap
             clearCurrentSelection()
-            callbacks?.onMenuToggle()
+            if (!dispatchTapZone(rvDownX, rvDownY)) callbacks?.onMenuToggle()
         }
         animationController.onTapRight = {
-            performEdgeTap(effectiveEdgeTapAction(currentEdgeTapMode.rightAction))
+            if (!dispatchTapZone(rvDownX, rvDownY)) {
+                performEdgeTap(effectiveEdgeTapAction(currentEdgeTapMode.rightAction))
+            }
         }
 
         // 🔥 长按回调保留（边缘长按时触发），执行程序化选词
@@ -1505,9 +1517,9 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
      * 根据全书阅读进度百分比（0-100）跳转。
      * 按章节比例定位（不依赖全量页数缓存），若目标章节已布局则精确到页。
      */
-    fun jumpToGlobalProgress(progressPercent: Float) {
+    fun jumpToGlobalProgress(progressPercent: Float, excludeLeadingCover: Boolean = false) {
         val chapterCount = layoutEngine.getChapterCount().takeIf { it > 0 } ?: return
-        val target = mapGlobalProgress(progressPercent, chapterCount) ?: return
+        val target = mapGlobalProgress(progressPercent, chapterCount, excludeLeadingCover) ?: return
         val chapterLayout = layoutEngine.getChapterLayout(target.chapterIndex)
         val targetPage = if (chapterLayout != null && chapterLayout.totalPages > 0) {
             pageIndexForChapterFraction(target.chapterFraction, chapterLayout.totalPages)
@@ -2115,6 +2127,8 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
                 }
                 val w = width.toFloat()
                 rvIsEdgeTouch = w > 0 && (ev.x / w < 0.3f || ev.x / w > 0.7f)
+                rvDownX = ev.x
+                rvDownY = ev.y
                 return dispatchTouchToChildren(ev)
             }
 
@@ -2448,6 +2462,11 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
             }
             Log.d(TAG, "tap layout=reader transition=$currentPageTransition center=${!edgeTouch} " +
                 "image=${image != null} x=$x y=$y width=$width height=$height page=$location")
+            if (com.huangder.lumibooks.ui.reader.ReaderTapZoneHook.active && !(edgeTouch && image?.hasAction == true)) {
+                clearCurrentSelection()
+                dispatchTapZone(x, y)
+                return@tap
+            }
             if (!edgeTouch) {
                 clearCurrentSelection()
                 callbacks?.onMenuToggle()

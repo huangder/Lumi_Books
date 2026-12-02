@@ -38,14 +38,13 @@ class WelcomeScreenInstrumentedTest {
     }
 
     @Test
-    fun newInstallGoesThroughUpdatesWithoutThemeStep() {
+    fun newInstallWithoutThemeOptionsGoesDirectlyToSupport() {
         // The official build replaces the last page with the Hilt-backed trial invitation.
         assumeFalse(BuildConfig.PREMIUM_EDITION)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         showWelcome(isNewInstallation = true, startOnIntroduction = true)
 
         composeRule.onNodeWithText(context.getString(R.string.welcome_start_using)).performClick()
-        walkThroughStories(context)
         composeRule.onNodeWithText(context.getString(R.string.welcome_support_title)).assertIsDisplayed()
     }
 
@@ -57,7 +56,6 @@ class WelcomeScreenInstrumentedTest {
         showWelcome(isNewInstallation = false, startOnIntroduction = true)
 
         composeRule.onNodeWithText(context.getString(R.string.welcome_start_using)).performClick()
-        walkThroughStories(context)
         composeRule.onNodeWithText(context.getString(R.string.welcome_support_title)).assertIsDisplayed()
     }
 
@@ -74,15 +72,6 @@ class WelcomeScreenInstrumentedTest {
         composeRule.onNodeWithText("☕").assertDoesNotExist()
         composeRule.onNodeWithText("✨").assertDoesNotExist()
         composeRule.onNodeWithText("💗").assertDoesNotExist()
-    }
-
-    private fun walkThroughStories(context: android.content.Context) {
-        composeRule.onNodeWithText(context.getString(R.string.welcome_story_journal_title)).assertIsDisplayed()
-        composeRule.onNodeWithTag("welcome-story-next").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.welcome_story_listening_title)).assertIsDisplayed()
-        composeRule.onNodeWithTag("welcome-story-next").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.welcome_story_stats_title)).assertIsDisplayed()
-        composeRule.onNodeWithTag("welcome-story-next").performClick()
     }
 
     private fun showWelcome(

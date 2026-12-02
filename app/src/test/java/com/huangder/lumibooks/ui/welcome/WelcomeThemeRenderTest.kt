@@ -68,11 +68,6 @@ class WelcomeThemeRenderTest {
             }
         }
         compose.onNodeWithText(context.getString(R.string.welcome_start_using)).performClick()
-        compose.onNodeWithTag("welcome-story-next").performClick()
-        compose.onNodeWithTag("welcome-story-next").performClick()
-        compose.onNodeWithText(context.getString(R.string.welcome_story_stats_title)).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.welcome_continue)).assertIsDisplayed()
-        compose.onNodeWithTag("welcome-story-next").performClick()
         compose.onNodeWithText(context.getString(R.string.welcome_support_title)).assertIsDisplayed()
         val finish = compose.onNodeWithText(context.getString(R.string.welcome_start_using)).assertIsDisplayed()
         val bounds = finish.fetchSemanticsNode().boundsInRoot

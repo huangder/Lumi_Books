@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.huangder.lumibooks.ui.navigation
+
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -74,6 +76,8 @@ import kotlinx.coroutines.launch
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.ui.bookshelf.BookshelfScreen
 import com.huangder.lumibooks.ui.components.BookTransitionOverlay
+import com.huangder.lumibooks.ui.components.AmbientGlow
+import com.huangder.lumibooks.ui.components.rememberCoverColors
 import com.huangder.lumibooks.ui.components.FloatingTabBar
 import com.huangder.lumibooks.ui.components.Material3BottomNavigationBar
 import com.huangder.lumibooks.ui.components.LiquidGlassImportButton
@@ -1143,10 +1147,17 @@ fun MainNavGraph(
                 popExitTransition = { if (eInkMode) ExitTransition.None else null }
             ) { backStackEntry ->
                 val entrancePage by rememberSaveable(backStackEntry.id) { mutableIntStateOf(selectedTab) }
+                val homeListState = rememberLazyListState()
                 MainTabsPager(
                     state = mainPagerState,
                     selection = mainTabSelection,
                     precomposeInactivePages = shouldPrecomposeInactiveTabs,
+                    background = {
+                        AmbientGlow(rememberCoverColors(homeLastReadBook?.coverPath), scrollOffset = {
+                            if (homeListState.firstVisibleItemIndex > 0) Float.MAX_VALUE
+                            else homeListState.firstVisibleItemScrollOffset.toFloat()
+                        })
+                    },
                     userScrollEnabled = !showTransition &&
                         bookReaderTransition.phase == BookReaderTransitionPhase.Library &&
                         !homeGoalSheetVisible && !showImportActions &&
@@ -1201,7 +1212,8 @@ fun MainNavGraph(
                                         showReadingGoalSheet = homeGoalSheetVisible,
                                         onReadingGoalSheetVisibleChange = { visible -> homeGoalSheetVisible = visible },
                                         renderReadingGoalSheet = false,
-                                        viewModel = homeViewModel
+                                        viewModel = homeViewModel,
+                                        listState = homeListState
                                     )
                                 }
                                 1 -> {

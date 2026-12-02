@@ -299,6 +299,10 @@ class EpubRenderSession private constructor(
             readLogicalSource(chapterIndex)?.let(EpubDocumentTransformer::isMediaOnlyPage) == true
         }
 
+    internal fun hasLeadingProgressCover(): Boolean =
+        chapterCount > 1 && epubPackage.renditionLayout == EpubRenditionLayout.REFLOWABLE &&
+            pagePresentation(0).isCover && isMediaOnlyPage(0)
+
     override fun pageProgressionDirection(chapterIndex: Int): EpubPageProgressionDirection =
         epubPackage.pageProgressionDirection
 

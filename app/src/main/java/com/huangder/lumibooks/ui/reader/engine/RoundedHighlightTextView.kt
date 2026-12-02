@@ -41,7 +41,7 @@ internal class ReaderHighlightSpan(val color: Int, val outline: Boolean = false)
     override fun updateDrawState(textPaint: TextPaint) = Unit
 }
 
-internal class TtsSentenceHighlightSpan(val color: Int) : CharacterStyle(), UpdateAppearance {
+internal class TtsSentenceHighlightSpan(val appearance: TtsHighlightAppearance) : CharacterStyle(), UpdateAppearance {
     override fun updateDrawState(textPaint: TextPaint) = Unit
 
     companion object {
@@ -1321,7 +1321,11 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
             drawRoundedHighlight(canvas, spanned, textLayout, span, span.color)
         }
         spanned.getSpans(visibleStart, visibleEnd, TtsSentenceHighlightSpan::class.java).forEach { span ->
-            drawRoundedHighlight(canvas, spanned, textLayout, span, span.color)
+            val inset = 8f * resources.displayMetrics.density
+            readerHighlightPainter.drawTts(canvas, textLayout, spanned,
+                ReaderLineGeometry(textLayout, spanned, readerJustificationMode, readerForceLastLineJustification),
+                spanned.getSpanStart(span), spanned.getSpanEnd(span), span.appearance,
+                inset - totalPaddingLeft, width - inset - totalPaddingLeft)
         }
         canvas.restoreToCount(saveCount)
     }
@@ -1349,8 +1353,7 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
             end = spanEnd,
             color = color,
             outline = (span as? ReaderHighlightSpan)?.outline == true,
-            style = if (span is ReaderHighlightSpan) annotationStyle else ReaderAnnotationStyle.DEFAULT,
-            singleBlock = span is TtsSentenceHighlightSpan
+            style = if (span is ReaderHighlightSpan) annotationStyle else ReaderAnnotationStyle.DEFAULT
         )
     }
 }

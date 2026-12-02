@@ -160,12 +160,13 @@ internal enum class WelcomePage {
 internal fun welcomePages(
     shouldShowLanguageSetup: Boolean,
     isNewInstallation: Boolean,
-    isEInkMode: Boolean
+    isEInkMode: Boolean,
+    hasThemeOptions: Boolean = true
 ): List<WelcomePage> = buildList {
     if (shouldShowLanguageSetup) add(WelcomePage.LANGUAGE_SETUP)
     add(WelcomePage.INTRODUCTION)
-    // Everyone sees the release updates; only fresh installs choose an appearance.
-    add(WelcomePage.FEATURES)
+    // Only fresh installs outside e-ink mode choose an appearance; updates go straight on.
+    if (isNewInstallation && !isEInkMode && hasThemeOptions) add(WelcomePage.FEATURES)
     add(WelcomePage.SUPPORT)
 }
 
@@ -222,8 +223,9 @@ fun WelcomeScreen(
     val motionEnabled = LocalMotionEnabled.current
     // Only an explicit tap counts: new installs already default to Liquid Glass.
     var pickedTheme by rememberSaveable { mutableStateOf<String?>(null) }
-    val pages = remember(shouldShowLanguageSetup, isNewInstallation, isEInkMode) {
-        welcomePages(shouldShowLanguageSetup, isNewInstallation, isEInkMode)
+    val hasThemeOptions = appThemeOptions.isNotEmpty()
+    val pages = remember(shouldShowLanguageSetup, isNewInstallation, isEInkMode, hasThemeOptions) {
+        welcomePages(shouldShowLanguageSetup, isNewInstallation, isEInkMode, hasThemeOptions)
     }
     var currentPage by rememberSaveable {
         mutableStateOf(
@@ -316,14 +318,13 @@ fun WelcomeScreen(
             )
 
             WelcomePage.FEATURES -> WelcomeFeatureStoriesPage(
-                hasReadingJournal = com.huangder.lumibooks.edition.editionHasReadingJournal,
-                onContinue = { currentPage = pages[(pages.indexOf(page) + 1).coerceAtMost(pages.lastIndex)] },
-                themeOptions = if (isNewInstallation && !isEInkMode) appThemeOptions else emptyList(),
+                themeOptions = appThemeOptions,
                 selectedTheme = pickedTheme?.takeIf { it in appThemeOptions },
                 onSelectTheme = { theme ->
                     pickedTheme = theme
                     onSelectAppTheme(theme)
-                }
+                },
+                onContinue = { currentPage = pages[(pages.indexOf(page) + 1).coerceAtMost(pages.lastIndex)] }
             )
 
             // 官方版替换为会员试用引导；OSS 保留原赞助页。

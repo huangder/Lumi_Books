@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performTouchInput
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.domain.model.ReaderCornerContent
 import com.huangder.lumibooks.ui.reader.engine.RoundedHighlightTextView
+import com.huangder.lumibooks.ui.settings.DetailActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -191,6 +193,12 @@ class AdvancedSettingsSheetTest {
         compose.onNode(tabLabel(R.string.reader_settings_tab_appearance)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.reader_settings_text_spacing)).assertIsDisplayed()
         openTab(R.string.reader_settings_tab_controls)
+        compose.onNodeWithText("Turn pages by tapping the edges").assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.reader_custom_taps_title))
+            .performScrollTo().assertIsDisplayed().performClick()
+        val intent = shadowOf(context).nextStartedActivity
+        assertEquals(DetailActivity::class.java.name, intent?.component?.className)
+        assertEquals(ReaderCustomization.CATEGORY_TAPS, intent?.getStringExtra("category"))
         compose.onNodeWithText(context.getString(R.string.reset_reader_settings))
             .performScrollTo().assertIsDisplayed()
         // The text page is two pages away and no longer composed.

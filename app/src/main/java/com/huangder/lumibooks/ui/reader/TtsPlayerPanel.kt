@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.tts.TtsPlaybackState
 import com.huangder.lumibooks.tts.TtsPauseDuration
+import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.tts.TtsProsodyMode
 import com.huangder.lumibooks.ui.components.LiquidGlassSurface
 import com.huangder.lumibooks.ui.theme.AppColors
@@ -151,6 +152,8 @@ internal fun TtsPlayerPanel(
     readerMenuVisible: Boolean = false,
     pauseDuration: TtsPauseDuration = TtsPauseDuration.STANDARD,
     onPauseDurationChange: (TtsPauseDuration) -> Unit = {},
+    highlightStyle: TtsHighlightStyle = TtsHighlightStyle.TEXT,
+    onHighlightStyleChange: ((TtsHighlightStyle) -> Unit)? = null,
     readerBackgroundColor: Color,
     readerContentColor: Color,
     forceSolidSurface: Boolean = false,
@@ -174,6 +177,11 @@ internal fun TtsPlayerPanel(
     val moreId = remember { Any() }
     var capsuleBounds by remember { mutableStateOf(Rect.Zero) }
     val pauseMenu = ttsPauseDurationMenu(pauseDuration, onPauseDurationChange)
+    val highlightStyleLabel = stringResource(R.string.tts_highlight_style)
+    val highlightLabels = mapOf(
+        TtsHighlightStyle.TEXT to stringResource(R.string.tts_highlight_text),
+        TtsHighlightStyle.LINE_BAND to stringResource(R.string.tts_highlight_line_band)
+    )
     val followEngineLabel = stringResource(R.string.tts_follow_engine)
     val cancelTimerLabel = stringResource(R.string.tts_timer_cancel)
     val eInkMode = LocalEInkMode.current
@@ -266,6 +274,7 @@ internal fun TtsPlayerPanel(
         }
         menuHost?.show(LiquidGlassMenuSpec(
             anchorBounds = Rect.Zero, sourceId = moreId, width = 224.dp,
+            maxVisibleItems = 9,
             items = listOf(
                 LiquidGlassMenuItem(returnLabel, enabled = canReturnToProgress, onClick = onReturnToProgress),
                 LiquidGlassMenuItem(fromPageLabel, onClick = onStartFromCurrentPage),
@@ -281,7 +290,16 @@ internal fun TtsPlayerPanel(
                     subtitle = if (pitchMode == TtsProsodyMode.FOLLOW_ENGINE) followEngineLabel else formatPitch(pitch),
                     submenuItems = choices(TtsMenuKind.Pitch)),
                 pauseMenu
-            ),
+            ) + listOfNotNull(onHighlightStyleChange?.let { selectStyle ->
+                LiquidGlassMenuItem(
+                    label = highlightStyleLabel,
+                    subtitle = highlightLabels.getValue(highlightStyle),
+                    submenuItems = highlightLabels.map { (style, label) ->
+                        LiquidGlassMenuItem(label, selected = style == highlightStyle,
+                            onClick = { selectStyle(style) })
+                    }
+                )
+            }),
             passThroughBounds = { capsuleBounds },
             surfaceColor = panelFallbackColor, contentColor = panelContentColor,
             forceSolid = forceSolidSurface, keepAnchorVisible = true,

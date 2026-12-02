@@ -31,7 +31,7 @@ import com.huangder.lumibooks.ui.animation.finishWithPush
 /**
  * 授权文件夹管理 — 独立 Activity
  *
- * 过渡动画由 PagePushTransitions 统一配置为不透明窗口的横向推入/返回。
+ * 页面进出使用 Android 系统转场。
  */
 @AndroidEntryPoint
 class AuthorizedFoldersActivity : ComponentActivity() {
@@ -153,5 +153,4 @@ class AuthorizedFoldersActivity : ComponentActivity() {
         return (uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
 
-    // finish() 不覆写；窗口返回动画由 PagePushTransitions 统一配置。
 }

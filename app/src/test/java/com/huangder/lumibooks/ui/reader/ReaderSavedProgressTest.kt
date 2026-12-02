@@ -2,8 +2,52 @@ package com.huangder.lumibooks.ui.reader
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.json.JSONObject
 
 class ReaderSavedProgressTest {
+    @Test
+    fun `a standalone cover contributes no progress before a chapter of text`() {
+        assertEquals(0f, calculateBookProgressPercent(0, 2, 0, 1, excludeLeadingCover = true), 0f)
+        assertEquals(5f, calculateBookProgressPercent(1, 2, 0, 20, excludeLeadingCover = true), 0.001f)
+        assertEquals(100f, calculateBookProgressPercent(1, 2, 19, 20, excludeLeadingCover = true), 0f)
+
+        assertEquals(0f, paged(0, 2, 0, 1, excludeLeadingCover = true), 0f)
+        assertEquals(0.05f, paged(1, 2, 0, 20, excludeLeadingCover = true), 0.0001f)
+        assertEquals(1f, paged(0, 1, 0, 1, excludeLeadingCover = true), 0f)
+    }
+
+    @Test
+    fun `scrolling a one-page body has the same visible and saved progress`() {
+        val displayed = calculateBookProgressPercent(
+            1, 2, 0, 1, excludeLeadingCover = true, isContinuousScroll = true
+        )
+        val saved = calculateSavedReadingProgress(
+            1, 2, 0, 1, isContinuousScroll = true, excludeLeadingCover = true
+        )
+        assertEquals(100f, displayed, 0f)
+        assertEquals(1f, saved, 0f)
+    }
+
+    @Test
+    fun `cover and body positions restore with either generation of progress`() {
+        assertEquals(BookLayoutRestorePoint(0, 1f), bookLayoutRestorePoint(0.5f, 2))
+        assertEquals(
+            BookLayoutRestorePoint(0, 1f),
+            bookLayoutRestorePoint(0f, 2, locatorWithChapterBasedProgress(null, 0.5f))
+        )
+
+        val bodyLocator = locatorWithChapterBasedProgress("""{"href":"body.xhtml","textPosition":123}""", 0.75f)
+        assertEquals("body.xhtml", JSONObject(bodyLocator).getString("href"))
+        assertEquals(123, JSONObject(bodyLocator).getInt("textPosition"))
+        assertEquals(BookLayoutRestorePoint(1, 0.5f), bookLayoutRestorePoint(0.5f, 2, bodyLocator))
+    }
+
+    @Test
+    fun `scrolling at the start of the body falls back to the body without a text anchor`() {
+        val locator = locatorWithChapterBasedProgress(null, 0.5f, isContinuousScroll = true)
+        assertEquals(BookLayoutRestorePoint(1, 0f), bookLayoutRestorePoint(1f, 2, locator))
+    }
+
     @Test
     fun `paged progress includes the current page`() {
         assertEquals(0.125f, paged(chapter = 0, chapters = 2, page = 0, pages = 4), 0.0001f)
@@ -131,12 +175,13 @@ class ReaderSavedProgressTest {
         assertEquals(0f, paged(chapter = 0, chapters = 1, page = 0, pages = 0), 0f)
     }
 
-    private fun paged(chapter: Int, chapters: Int, page: Int, pages: Int): Float =
+    private fun paged(chapter: Int, chapters: Int, page: Int, pages: Int, excludeLeadingCover: Boolean = false): Float =
         calculateSavedReadingProgress(
             currentChapterIndex = chapter,
             chapterCount = chapters,
             currentPageIndex = page,
             totalPages = pages,
-            isContinuousScroll = false
+            isContinuousScroll = false,
+            excludeLeadingCover = excludeLeadingCover
         )
 }

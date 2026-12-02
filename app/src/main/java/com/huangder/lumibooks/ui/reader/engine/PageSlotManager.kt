@@ -860,8 +860,12 @@ class PageSlotManager(
         }
     }
 
-    fun updateTtsHighlight(range: TtsHighlightRange?) {
+    internal fun updateTtsHighlight(range: TtsHighlightRange?) {
         slots.forEach { slot ->
+            if (range != null) {
+                slot.contentView.ttsHighlightStyle = range.style
+                slot.rightContentView?.ttsHighlightStyle = range.style
+            }
             if (!slot.isLoaded) return@forEach
             val leftRange = range?.takeIf { it.chapterIndex == slot.chapterIndex }
             slot.contentView.updateTtsHighlight(leftRange?.start, leftRange?.end)

@@ -3475,6 +3475,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     state.nativePaging = config.nativePaging === true;
     state.edgeTapLeft = Number(config.edgeTapLeft) > 0 ? 1 : -1;
     state.edgeTapRight = Number(config.edgeTapRight) < 0 ? -1 : 1;
+    state.customTapZones = config.customTapZones === true;
     state.longPressSelectionRange = config.longPressSelectionRange || 'word';
     state.canTurnPrevious = config.canTurnPrevious !== false;
     state.canTurnNext = config.canTurnNext !== false;
@@ -4138,13 +4139,17 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
 // 单个 Kotlin 字符串常量超过 64KB 会被编译器拒绝（UTF8 string too large），
 // 阅读脚本因此拆成多段，运行时再拼接。
 private const val READER_SCRIPT_PART_3 = """
-  function appendHighlightRange(layer, range, color, extraClass, outlineColor, geometry, singleBlock) {
+  function appendHighlightRange(layer, range, color, extraClass, outlineColor, geometry, singleBlock, lineBand) {
     if (!range) return 0;
     var layerRect = layer.getBoundingClientRect();
     var scaleX = layer.offsetWidth > 0 ? layerRect.width / layer.offsetWidth : 1;
     var scaleY = layer.offsetHeight > 0 ? layerRect.height / layer.offsetHeight : scaleX;
     if (!isFinite(scaleX) || scaleX <= 0) scaleX = 1;
     if (!isFinite(scaleY) || scaleY <= 0) scaleY = scaleX;
+    var vertical = state.writingMode.indexOf('vertical') === 0 || state.writingMode.indexOf('sideways') === 0;
+    var pageWidth = state.fixed ? document.body.clientWidth : state.viewportWidth;
+    var pageHeight = state.fixed ? document.body.clientHeight : state.viewportHeight;
+    var paged = state.flow !== 'scrolled' && !state.fixed;
     var pageBounds = new Map();
     var rects = textRectsForRange(range).map(function (rect) {
       var bounds = {
@@ -4153,7 +4158,16 @@ private const val READER_SCRIPT_PART_3 = """
         right: (rect.right - layerRect.left) / scaleX,
         bottom: (rect.bottom - layerRect.top) / scaleY
       };
-      if (singleBlock) {
+      if (lineBand) {
+        if (vertical) {
+          bounds.top = 8;
+          bounds.bottom = pageHeight - 8;
+        } else {
+          var pageLeft = paged ? Math.floor((bounds.left + bounds.right) / 2 / pageWidth) * pageWidth : 0;
+          bounds.left = pageLeft + 8;
+          bounds.right = pageLeft + pageWidth - 8;
+        }
+      } else if (singleBlock) {
         // Paginated columns share the layer. Keep one block in each column the sentence crosses.
         var page = state.flow === 'scrolled' || state.fixed ? 0 :
           physicalPageForRect({ left: (rect.left + rect.right) / 2 });
@@ -4169,8 +4183,7 @@ private const val READER_SCRIPT_PART_3 = """
       }
       return bounds;
     });
-    var vertical = state.writingMode.indexOf('vertical') === 0 || state.writingMode.indexOf('sideways') === 0;
-    var merged = singleBlock
+    var merged = lineBand ? mergeHighlightRects(rects, vertical) : singleBlock
       ? Array.from(pageBounds.values(), function (bounds) {
           return shapeHighlightRects([bounds], vertical, geometry)[0];
         })
@@ -4183,12 +4196,16 @@ private const val READER_SCRIPT_PART_3 = """
       block.style.top = rect.top + 'px';
       block.style.width = (rect.right - rect.left) + 'px';
       block.style.height = (rect.bottom - rect.top) + 'px';
-      block.style.backgroundColor = outlineColor ? 'transparent' : color;
+      block.style.backgroundColor = outlineColor || lineBand ? 'transparent' : color;
       if (outlineColor) {
         block.style.border = '1px solid ' + outlineColor;
         block.style.boxSizing = 'border-box';
       }
-      block.style.borderRadius = Math.min(6, (rect.right - rect.left) / 2, (rect.bottom - rect.top) / 2) + 'px';
+      var radius = Math.min((rect.right - rect.left) / 2, (rect.bottom - rect.top) / 2);
+      block.style.borderRadius = (lineBand ? radius : Math.min(6, radius)) + 'px';
+      if (lineBand) {
+        block.style.boxShadow = 'inset 0 0 0 2px ' + color + ', inset 0 0 6px ' + color;
+      }
       layer.appendChild(block);
     });
     return merged.length;
@@ -4379,7 +4396,7 @@ private const val READER_SCRIPT_PART_3 = """
       var tts = state.ttsHighlight;
       var ttsRange = rangeAtOffsets(textIndex(), tts.start, tts.end);
       if (ttsRange) appendHighlightRange(
-        layer, ttsRange, tts.color, 'lumi-tts-highlight-block', null, null, true
+        layer, ttsRange, tts.color, 'lumi-tts-highlight-block', null, null, true, tts.lineBand
       );
     }
     if (state.searchHighlight && state.searchHighlight.exact) {
@@ -4558,7 +4575,7 @@ private const val READER_SCRIPT_PART_3 = """
     }, 100);
   }
 
-  function setTtsHighlight(start, end, color, follow) {
+  function setTtsHighlight(start, end, color, follow, lineBand) {
     if (start == null && end == null && !state.ttsHighlight) return true;
     var previousKey = JSON.stringify(state.ttsHighlight);
     var index = textIndex();
@@ -4574,7 +4591,8 @@ private const val READER_SCRIPT_PART_3 = """
       state.ttsHighlight = {
         start: Math.floor(normalizedStart),
         end: Math.floor(normalizedEnd),
-        color: normalizedColor
+        color: normalizedColor,
+        lineBand: lineBand === true
       };
     }
     if (previousKey === JSON.stringify(state.ttsHighlight)) {
@@ -5476,6 +5494,11 @@ private const val READER_SCRIPT_PART_3B = """
     if (isTap && (!window.getSelection || window.getSelection().isCollapsed)) {
       var ratio = tapRatio;
       state.suppressClickUntil = Date.now() + 450;
+      if (state.customTapZones) {
+        pageStageDurationOverride = 0;
+        post('tap', { zone: 'custom', x: ratio, y: touch.clientY / Math.max(1, window.innerHeight) });
+        return;
+      }
       if (state.flow === 'scrolled' && (ratio < 0.3 || ratio > 0.7)) return;
       if (ratio < 0.3) {
         if (state.nativePaging) post('tap', { zone: 'left' });
@@ -5595,6 +5618,10 @@ private const val READER_SCRIPT_PART_3B = """
       return;
     }
     var ratio = event.clientX / viewportWidth();
+    if (state.customTapZones) {
+      post('tap', { zone: 'custom', x: ratio, y: event.clientY / Math.max(1, window.innerHeight) });
+      return;
+    }
     if (state.flow === 'scrolled' && (ratio < 0.3 || ratio > 0.7)) return;
     if (ratio < 0.3) {
       if (state.nativePaging) post('tap', { zone: 'left' });

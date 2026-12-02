@@ -9,11 +9,20 @@ class ReaderBookPagesTest {
         assertEquals(3, pages.pageNumber(0, 2))
         assertNull(pages.pageNumber(2, 0))
         assertNull(pages.totalPages)
-        assertEquals("3 / …", readerBookPageLabel(pages, 0, 2))
-        assertNull(readerBookPageLabel(pages, 2, 0))
-        assertEquals("3 / …", readerBookPageLabel(pages, 0, 2, 1, 0))
-        assertEquals("2–3 / …", readerBookPageLabel(pages, 0, 1, 0, 2))
         assertEquals(6, pages.withChapter(1, 2).pageNumber(2, 0))
+    }
+
+    @Test fun globalLabelWaitsForBothCurrentPageAndBookTotal() {
+        val pages = ReaderBookPages(chapterCounts = listOf(3, null, 4))
+        assertEquals("… / …", readerBookPageLabel(pages, 0, 2))
+        assertEquals("… / …", readerBookPageLabel(pages, 2, 0))
+        assertEquals("… / …", readerBookPageLabel(pages, 0, 2, 1, 0))
+        assertEquals("… / …", readerBookPageLabel(pages, 0, 1, 0, 2))
+
+        val complete = pages.withChapter(1, 2)
+        assertEquals("3 / 9", readerBookPageLabel(complete, 0, 2))
+        assertEquals("3–4 / 9", readerBookPageLabel(complete, 0, 2, 1, 0))
+        assertEquals("… / …", readerBookPageLabel(complete, 0, 3))
     }
 
     @Test fun knownEmptyChaptersAndCrossChapterSpreadUseOneBasedBookNumbers() {

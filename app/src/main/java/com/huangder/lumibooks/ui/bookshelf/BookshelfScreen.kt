@@ -152,6 +152,7 @@ import com.huangder.lumibooks.ui.components.CloudAwareBookDeleteDialog
 import com.huangder.lumibooks.ui.components.ProvideLiquidGlassBackdrop
 import com.huangder.lumibooks.ui.animation.coverFlowEntranceItem
 import com.huangder.lumibooks.ui.components.LocalLiquidGlassBackdrop
+import com.huangder.lumibooks.ui.navigation.LocalMainTabBackground
 import com.huangder.lumibooks.ui.components.LiquidGlassAlertDialog
 import com.huangder.lumibooks.ui.components.LiquidGlassButton
 import com.huangder.lumibooks.ui.components.LiquidGlassIconButton
@@ -272,7 +273,11 @@ fun BookshelfScreen(
         else -> 24.dp
     }
     val density = LocalDensity.current
-    val bookshelfBackdrop = rememberLayerBackdrop()
+    val mainTabBackground = LocalMainTabBackground.current
+    val bookshelfContentBackdrop = rememberLayerBackdrop()
+    val bookshelfBackdrop = if (mainTabBackground != null && isLiquidGlass) {
+        rememberCombinedBackdrop(mainTabBackground.backdrop, bookshelfContentBackdrop)
+    } else bookshelfContentBackdrop
     val bookshelfTopBlurBackdrop = rememberLayerBackdrop()
     var bookshelfHeaderHeightPx by remember { mutableStateOf(0) }
     var isEditing by remember { mutableStateOf(false) }
@@ -924,11 +929,12 @@ fun BookshelfScreen(
         }
     }
 
+    val pageBackground = if (mainTabBackground == null) Modifier.background(AppColors.PageBg) else Modifier
     ProvideLiquidGlassBackdrop(bookshelfBackdrop.takeIf { isLiquidGlass }) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AppColors.PageBg)
+            .then(pageBackground)
             .semantics { testTagsAsResourceId = true }
             .testTag(BOOKSHELF_SCREEN_TAG)
     ) {
@@ -937,15 +943,17 @@ fun BookshelfScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (isLiquidGlass) Modifier.layerBackdrop(bookshelfBackdrop) else Modifier
+                    if (isLiquidGlass) Modifier.layerBackdrop(bookshelfContentBackdrop) else Modifier
                 )
                 .graphicsLayer { renderEffect = contentBlur.at(contentBlurRadius()) }
-                .background(AppColors.PageBg)
+                .then(pageBackground)
         ) {
-            val glowAccent = AppColors.Accent
-            com.huangder.lumibooks.ui.components.AmbientGlow(
-                remember(glowAccent) { listOf(glowAccent, glowAccent.shiftHue(32f), glowAccent.shiftHue(-28f)) },
-                intensity = .55f, height = 360.dp)
+            if (mainTabBackground == null) {
+                val glowAccent = AppColors.Accent
+                com.huangder.lumibooks.ui.components.AmbientGlow(
+                    remember(glowAccent) { listOf(glowAccent, glowAccent.shiftHue(32f), glowAccent.shiftHue(-28f)) },
+                    intensity = .55f, height = 360.dp)
+            }
             if (isLiquidGlass) {
                 OverscrollBounce(
                     modifier = Modifier.fillMaxSize(),
@@ -1238,8 +1246,12 @@ fun BookshelfScreen(
                 blurRadius = 38.dp,
                 solidFraction = 0.68f,
                 sampleBlurOverLiveContent = sampleHeaderBlur,
+                // The full-width blur band would carry a copy of the glow across the swipe.
+                visibility = mainTabBackground?.let { background ->
+                    { if (background.isTransitioning()) 0f else 1f }
+                },
             )
-            val controlsBackdrop = if (sampleHeaderBlur) {
+            val controlsBackdrop = if (sampleHeaderBlur || mainTabBackground != null) {
                 rememberCombinedBackdrop(bookshelfBackdrop, bookshelfTopBlurBackdrop)
             } else {
                 bookshelfTopBlurBackdrop
