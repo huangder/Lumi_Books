@@ -365,6 +365,9 @@ fun BookDetailsScreen(
             if (com.huangder.lumibooks.edition.editionHasReadingJournal) {
                 item { com.huangder.lumibooks.edition.EditionBookJournalEntry(book.id) }
             }
+            if (com.huangder.lumibooks.edition.editionHasForeignLanguageMode) {
+                item { com.huangder.lumibooks.edition.EditionBookVocabularyEntry(book.id) }
+            }
             item {
                 InfoCard(
                     book,

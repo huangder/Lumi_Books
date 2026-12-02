@@ -6,6 +6,7 @@ import com.huangder.lumibooks.data.local.DataStoreManager
 import com.huangder.lumibooks.data.local.database.AppDatabase
 import com.huangder.lumibooks.data.local.entity.BookEntity
 import com.huangder.lumibooks.data.local.entity.ReadingJournalEventEntity
+import com.huangder.lumibooks.data.local.entity.VocabularyWordEntity
 import com.huangder.lumibooks.data.local.entity.AnnotationTagEntity
 import com.huangder.lumibooks.domain.model.AnnotationTags
 import com.huangder.lumibooks.data.sync.SyncIdentityStore
@@ -175,7 +176,8 @@ class PortableSnapshotManager internal constructor(
                 bookHighlightRuleStates = database.highlightRuleDao().getAllBookStates(),
                 bookHighlightSettings = database.highlightRuleDao().getAllSettings(),
                 highlightRuleExclusions = database.highlightRuleDao().getAllExclusions(),
-                journalEvents = database.readingJournalDao().getAll()
+                journalEvents = database.readingJournalDao().getAll(),
+                vocabulary = database.vocabularyDao().getAll()
             ),
             assetSources = sources,
             originalPreferences = originalPreferences,
@@ -258,6 +260,7 @@ class PortableSnapshotManager internal constructor(
                     database.highlightRuleDao().clearAllExclusions()
                     database.highlightRuleDao().clearRules()
                     database.readingJournalDao().deleteAll()
+                    database.vocabularyDao().deleteAll()
                 }
                 if (restoredBooks.isNotEmpty()) bookDao.upsertBooks(restoredBooks)
                 val knownFolderIds = if (replace) emptySet() else existingFolders.mapTo(mutableSetOf()) { it.id }
@@ -332,6 +335,7 @@ class PortableSnapshotManager internal constructor(
                     database.highlightRuleDao().upsertExclusions(snapshot.highlightRuleExclusions)
                 }
                 applyJournalEvents(snapshot.journalEvents, replace)
+                applyVocabulary(snapshot.vocabulary, replace)
                 applyTombstones(snapshot)
             }
             if (expectedThemePreferences != null) {
@@ -585,6 +589,19 @@ class PortableSnapshotManager internal constructor(
             (cutoff == null || event.endedAt >= cutoff) &&
                 (existing[event.id]?.updatedAt ?: Long.MIN_VALUE) <= event.updatedAt
         }
+        if (accepted.isNotEmpty()) dao.upsertAll(accepted)
+    }
+
+    /**
+     * Words are identified by their normalized form: two devices may have created the same
+     * word under different ids. The newer copy wins; REPLACE drops the other row.
+     */
+    private suspend fun applyVocabulary(words: List<VocabularyWordEntity>, replace: Boolean) {
+        if (words.isEmpty()) return
+        val dao = database.vocabularyDao()
+        val existing = if (replace) emptyMap() else dao.getAll().associateBy { it.normalized }
+        val accepted = words.groupBy { it.normalized }.values.map { copies -> copies.maxBy { it.updatedAt } }
+            .filter { word -> (existing[word.normalized]?.updatedAt ?: Long.MIN_VALUE) <= word.updatedAt }
         if (accepted.isNotEmpty()) dao.upsertAll(accepted)
     }
 

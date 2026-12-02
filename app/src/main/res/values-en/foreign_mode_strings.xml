@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Foreign-language mode (interlinear glosses) and its reader / dictionary entry points. -->
+    <string name="foreign_mode_title">Foreign-language mode</string>
+    <string name="foreign_mode_summary">Wider line spacing with short glosses under words you have looked up; looked-up words are collected in your word book</string>
+    <string name="foreign_mode_unsupported">Foreign-language mode is not available in this layout</string>
+    <string name="foreign_mode_on">Foreign-language mode on</string>
+    <string name="foreign_mode_off">Foreign-language mode off</string>
+    <string name="reader_control_foreign_language_mode">Foreign language</string>
+    <string name="reader_control_vocabulary">Word book</string>
+    <string name="dictionary_vocabulary_added">Added to word book</string>
+    <string name="dictionary_vocabulary_add">Add to word book</string>
+    <string name="dictionary_vocabulary_undo">Undo</string>
+    <string name="dictionary_vocabulary_open">View</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Foreign-language mode (interlinear glosses) and its reader / dictionary entry points. -->
+    <string name="foreign_mode_title">외국어 모드</string>
+    <string name="foreign_mode_summary">줄 간격을 넓히고 찾아본 단어 아래에 짧은 뜻을 작게 표시합니다. 찾아본 단어는 단어장에 자동으로 모입니다</string>
+    <string name="foreign_mode_unsupported">이 레이아웃에서는 외국어 모드를 사용할 수 없습니다</string>
+    <string name="foreign_mode_on">외국어 모드를 켰습니다</string>
+    <string name="foreign_mode_off">외국어 모드를 껐습니다</string>
+    <string name="reader_control_foreign_language_mode">외국어 모드</string>
+    <string name="reader_control_vocabulary">단어장</string>
+    <string name="dictionary_vocabulary_added">단어장에 추가했습니다</string>
+    <string name="dictionary_vocabulary_add">단어장에 추가</string>
+    <string name="dictionary_vocabulary_undo">실행 취소</string>
+    <string name="dictionary_vocabulary_open">보기</string>
+</resources>

@@ -34,6 +34,10 @@ enum class ReaderControl(
     COMIC_MODE("comic_mode"),
     SWITCH_COMIC_READER("switch_comic_reader"),
     BIONIC_READING("bionic_reading"),
+    /** Premium: interlinear glosses under looked-up words (per book). */
+    FOREIGN_LANGUAGE_MODE("foreign_language_mode"),
+    /** Premium: opens the vocabulary book filtered to this book. */
+    VOCABULARY("vocabulary"),
     TXT_EDIT("txt_edit"),
     TXT_ENCODING("txt_encoding"),
     TXT_TOC_RULE("txt_toc_rule"),

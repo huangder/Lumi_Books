@@ -51,6 +51,9 @@ internal fun textReaderControlBinding(
                     ReaderControl.TXT_EDIT, ReaderControl.TXT_ENCODING, ReaderControl.TXT_TOC_RULE ->
                         formatName == "TXT"
                     ReaderControl.TOGGLE_NIGHT -> !eInkMode
+                    ReaderControl.FOREIGN_LANGUAGE_MODE, ReaderControl.VOCABULARY ->
+                        com.huangder.lumibooks.edition.editionHasForeignLanguageMode && supportsText &&
+                            formatName != "MARKDOWN"
                     else -> true
                 }
             }
@@ -63,6 +66,7 @@ internal fun textReaderControlBinding(
                 ReaderControl.AUTO_READING -> uiState.autoReadingActive
                 ReaderControl.COMIC_MODE -> uiState.comicModeEnabled
                 ReaderControl.BIONIC_READING -> uiState.bionicReadingEnabled
+                ReaderControl.FOREIGN_LANGUAGE_MODE -> uiState.foreignLanguageMode
                 ReaderControl.TOGGLE_NIGHT -> nightDisplay
                 else -> false
             }

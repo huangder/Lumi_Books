@@ -6,6 +6,7 @@ import com.huangder.lumibooks.data.local.entity.BookmarkEntity
 import com.huangder.lumibooks.data.local.entity.FolderEntity
 import com.huangder.lumibooks.data.local.entity.NoteEntity
 import com.huangder.lumibooks.data.local.entity.ReadingJournalEventEntity
+import com.huangder.lumibooks.data.local.entity.VocabularyWordEntity
 import com.huangder.lumibooks.data.local.entity.ReadingRecordEntity
 import com.huangder.lumibooks.data.local.entity.SyncTombstoneEntity
 import com.huangder.lumibooks.data.local.entity.TagEntity
@@ -80,7 +81,8 @@ data class PortableSnapshot(
     val hasTagGroups: Boolean = true,
     val bookTagsWithoutGroupId: Set<String> = emptySet(),
     val annotationTagsWithoutGroupId: Set<String> = emptySet(),
-    val journalEvents: List<ReadingJournalEventEntity> = emptyList()
+    val journalEvents: List<ReadingJournalEventEntity> = emptyList(),
+    val vocabulary: List<VocabularyWordEntity> = emptyList()
 ) {
     fun toJson(): String = JSONObject().apply {
         put("schemaVersion", schemaVersion)
@@ -113,6 +115,7 @@ data class PortableSnapshot(
         put("bookHighlightSettings", bookHighlightSettings.toJsonArray(::bookHighlightSettingsToJson))
         put("highlightRuleExclusions", highlightRuleExclusions.toJsonArray(::highlightRuleExclusionToJson))
         if (journalEvents.isNotEmpty()) put("journalEvents", journalEvents.toJsonArray(::journalEventToJson))
+        if (vocabulary.isNotEmpty()) put("vocabulary", vocabulary.toJsonArray(::vocabularyToJson))
     }.toString()
 
     companion object {
@@ -153,7 +156,8 @@ data class PortableSnapshot(
                 bookHighlightRuleStates = root.array("bookHighlightRuleStates").mapObjects(::bookHighlightRuleStateFromJson),
                 bookHighlightSettings = root.array("bookHighlightSettings").mapObjects(::bookHighlightSettingsFromJson),
                 highlightRuleExclusions = root.array("highlightRuleExclusions").mapObjects(::highlightRuleExclusionFromJson),
-                journalEvents = root.array("journalEvents").mapObjects(::journalEventFromJson)
+                journalEvents = root.array("journalEvents").mapObjects(::journalEventFromJson),
+                vocabulary = root.array("vocabulary").mapObjects(::vocabularyFromJson)
             ).flattenLegacyTagHierarchy()
         }
     }
@@ -381,6 +385,32 @@ private fun journalEventFromJson(json: JSONObject) = ReadingJournalEventEntity(
     endedAt = json.optLong("endedAt", json.optLong("startedAt")), durationMs = json.optLong("durationMs"),
     listening = json.optBoolean("listening"), sourceDeviceId = json.optString("sourceDeviceId"),
     updatedAt = json.optLong("updatedAt", json.optLong("endedAt"))
+)
+
+private fun vocabularyToJson(item: VocabularyWordEntity) = JSONObject().apply {
+    put("id", item.id); put("normalized", item.normalized); put("displayWord", item.displayWord)
+    put("headword", item.headword); put("pronunciation", item.pronunciation); put("language", item.language)
+    put("gloss", item.gloss); put("glossSource", item.glossSource); putNullable("customGloss", item.customGloss)
+    putNullable("entryJson", item.entryJson); putNullable("firstBookId", item.firstBookId)
+    putNullable("lastBookId", item.lastBookId); putNullable("contextSentence", item.contextSentence)
+    put("chapterIndex", item.chapterIndex); put("charOffset", item.charOffset)
+    putNullable("locatorJson", item.locatorJson); put("lookupCount", item.lookupCount)
+    put("mastered", item.mastered); put("createdAt", item.createdAt); put("updatedAt", item.updatedAt)
+    put("deleted", item.deleted)
+}
+
+private fun vocabularyFromJson(json: JSONObject) = VocabularyWordEntity(
+    id = json.getString("id"), normalized = json.getString("normalized"),
+    displayWord = json.optString("displayWord", json.getString("normalized")),
+    headword = json.optString("headword"), pronunciation = json.optString("pronunciation"),
+    language = json.optString("language"), gloss = json.optString("gloss"),
+    glossSource = json.optString("glossSource"), customGloss = json.nullableString("customGloss"),
+    entryJson = json.nullableString("entryJson"), firstBookId = json.nullableString("firstBookId"),
+    lastBookId = json.nullableString("lastBookId"), contextSentence = json.nullableString("contextSentence"),
+    chapterIndex = json.optInt("chapterIndex", -1), charOffset = json.optInt("charOffset", -1),
+    locatorJson = json.nullableString("locatorJson"), lookupCount = json.optInt("lookupCount", 1),
+    mastered = json.optBoolean("mastered"), createdAt = json.optLong("createdAt"),
+    updatedAt = json.optLong("updatedAt", json.optLong("createdAt")), deleted = json.optBoolean("deleted")
 )
 
 private fun tombstoneToJson(item: SyncTombstoneEntity) = JSONObject().apply {

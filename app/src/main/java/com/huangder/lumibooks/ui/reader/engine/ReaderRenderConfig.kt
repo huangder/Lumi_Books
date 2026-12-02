@@ -28,7 +28,9 @@ data class ReaderLayoutConfig(
     val twoPageSpread: Boolean,
     /** 整页正文对齐到同一条下边线（会微调行距）；不改变分页。 */
     val pageBottomAligned: Boolean = false,
-    val typographyPreviewActive: Boolean = false
+    val typographyPreviewActive: Boolean = false,
+    /** Foreign-language mode: height reserved under every line for glosses; affects pagination. */
+    val glossBandPx: Float = 0f
 )
 
 data class ReaderBackgroundConfig(
@@ -49,5 +51,7 @@ data class ReaderRenderConfig(
     val edgeTapMode: ReaderEdgeTapMode,
     val paginationContentIdentity: String = "",
     /** 笔记高亮/划线几何；只影响绘制，不参与分页。 */
-    val annotationStyle: ReaderAnnotationStyle = ReaderAnnotationStyle.DEFAULT
+    val annotationStyle: ReaderAnnotationStyle = ReaderAnnotationStyle.DEFAULT,
+    /** Gloss text appearance; display only (the band is [ReaderLayoutConfig.glossBandPx]). */
+    val glossStyle: ReaderGlossStyle = ReaderGlossStyle.NONE
 )

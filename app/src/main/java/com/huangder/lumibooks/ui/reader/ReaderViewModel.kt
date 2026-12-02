@@ -416,6 +416,7 @@ data class ReaderUiState(
     val epubComicError: String? = null,
     val lineGuideEnabled: Boolean = false,
     val lineGuideDimLevel: Int = 2,
+    val foreignLanguageMode: Boolean = false,
     val autoReadingSpeed: Float = 1f,
     val autoReadingActive: Boolean = false,
     val imageBrightness: Float = 0f,
@@ -1498,6 +1499,7 @@ class ReaderViewModel @Inject constructor(
             comicModeEnabled = preferences.comicModeEnabled,
             lineGuideEnabled = preferences.lineGuideEnabled,
             lineGuideDimLevel = preferences.lineGuideDimLevel,
+            foreignLanguageMode = preferences.foreignLanguageMode,
             autoReadingSpeed = preferences.autoReadingSpeed,
             imageBrightness = imageSettings.brightness,
             imageContrast = imageSettings.contrast,
@@ -4001,6 +4003,11 @@ class ReaderViewModel @Inject constructor(
     fun saveLineGuideEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(lineGuideEnabled = enabled)
         viewModelScope.launch { dataStoreManager.saveLineGuideEnabled(bookId, enabled) }
+    }
+
+    fun saveForeignLanguageMode(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(foreignLanguageMode = enabled)
+        viewModelScope.launch { dataStoreManager.saveForeignLanguageMode(bookId, enabled) }
     }
 
     fun saveLineGuideDimLevel(level: Int) {

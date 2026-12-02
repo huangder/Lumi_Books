@@ -60,3 +60,18 @@ internal fun EditionWelcomeFinalPage(
 
 @Composable
 internal fun EditionLaunchNotice() = Unit
+
+/** Foreign-language mode and the vocabulary book are Premium features; the base edition hides them. */
+internal const val editionHasForeignLanguageMode: Boolean = false
+
+/** Runs the action when foreign-language mode may be used. Never reached in the base edition. */
+@Composable
+internal fun rememberForeignLanguageModeGate(): ((() -> Unit) -> Unit) = { }
+
+@Composable
+internal fun EditionVocabularySettingsEntry() = Unit
+
+@Composable
+internal fun EditionBookVocabularyEntry(bookId: String) = Unit
+
+internal fun openEditionVocabulary(context: android.content.Context, bookId: String?) = Unit
