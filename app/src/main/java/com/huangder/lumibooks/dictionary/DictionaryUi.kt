@@ -19,11 +19,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.edition.EditionDictionaryImport
 import com.huangder.lumibooks.ui.components.LiquidGlassAlertDialog
+import com.huangder.lumibooks.ui.components.LiquidGlassButton
 import com.huangder.lumibooks.ui.components.LiquidGlassTextButton
 import com.huangder.lumibooks.ui.components.LiquidGlassSwitch
 import com.huangder.lumibooks.ui.components.lumiCardSurface
@@ -64,15 +66,19 @@ fun LocalDictionarySettings(viewModel: DictionaryViewModel = hiltViewModel()) {
     var remove by remember { mutableStateOf<DictionaryCatalogItem?>(null) }
     Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         DictionarySectionCard {
-        Text(stringResource(R.string.dictionary_management_intro), fontSize = AppType.BodySmall, color = AppColors.TextSecondary)
-        LiquidGlassTextButton(stringResource(R.string.translation_settings), {
-            com.huangder.lumibooks.translation.openTranslationSettings(context)
-        })
-        LiquidGlassTextButton(stringResource(R.string.dictionary_refresh), { viewModel.action { refreshCatalog() } }, enabled = !state.refreshing)
-        EditionDictionaryImport()
-        PersonalDictionarySettings(viewModel)
-        if (state.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-        (error ?: state.error)?.let { Text(it, color = AppColors.TextSecondary, fontSize = AppType.BodySmall) }
+            Text(stringResource(R.string.dictionary_management_intro),
+                fontSize = AppType.BodySmall, color = AppColors.TextSecondary)
+            EditionDictionaryImport { importButton ->
+                DictionaryManagementActions(
+                    refreshing = state.refreshing,
+                    onTranslation = { com.huangder.lumibooks.translation.openTranslationSettings(context) },
+                    onRefresh = { viewModel.action { refreshCatalog() } },
+                    importButton = importButton,
+                    personalButton = { modifier -> PersonalDictionarySettings(viewModel, modifier) }
+                )
+            }
+            if (state.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            (error ?: state.error)?.let { Text(it, color = AppColors.TextSecondary, fontSize = AppType.BodySmall) }
         }
         DictionarySectionCard {
         for ((index, item) in state.items.withIndex()) {
@@ -150,6 +156,42 @@ fun LocalDictionarySettings(viewModel: DictionaryViewModel = hiltViewModel()) {
             text = { Text(stringResource(R.string.dictionary_delete_message, item.descriptor.name)) },
             confirmButton = { LiquidGlassTextButton(stringResource(R.string.dictionary_delete), { remove = null; viewModel.action { delete(item.descriptor.id) } }) },
             dismissButton = { LiquidGlassTextButton(stringResource(R.string.cancel), { remove = null }) })
+    }
+}
+
+@Composable
+internal fun DictionaryManagementActions(
+    refreshing: Boolean,
+    onTranslation: () -> Unit,
+    onRefresh: () -> Unit,
+    importButton: (@Composable (Modifier) -> Unit)?,
+    personalButton: @Composable (Modifier) -> Unit
+) {
+    val row = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+    val gap = Arrangement.spacedBy(AppSpace.sm)
+    Column(verticalArrangement = gap) {
+        Row(row, horizontalArrangement = gap) {
+            val cell = Modifier.weight(1f).fillMaxHeight()
+            DictionaryManagementButton(stringResource(R.string.translation_settings), onTranslation, cell)
+            DictionaryManagementButton(stringResource(R.string.dictionary_refresh), onRefresh, cell, enabled = !refreshing)
+        }
+        Row(row, horizontalArrangement = gap) {
+            val cell = Modifier.weight(1f).fillMaxHeight()
+            importButton?.invoke(cell)
+            personalButton(cell)
+        }
+    }
+}
+
+@Composable
+internal fun DictionaryManagementButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean = true
+) {
+    LiquidGlassButton(onClick = onClick, modifier = modifier, enabled = enabled) {
+        Text(label, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 

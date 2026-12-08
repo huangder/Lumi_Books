@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="personal_dictionary_title">개인 사전</string>
+    <string name="personal_dictionary_add_entry">항목 추가</string>
     <string name="personal_dictionary_add">개인 사전 항목 추가</string>
     <string name="personal_dictionary_edit">개인 사전 항목 편집</string>
     <string name="personal_dictionary_delete">개인 사전 항목 삭제</string>

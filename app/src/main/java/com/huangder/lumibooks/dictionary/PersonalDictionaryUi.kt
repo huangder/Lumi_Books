@@ -48,9 +48,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun PersonalDictionarySettings(viewModel: DictionaryViewModel) {
+internal fun PersonalDictionarySettings(viewModel: DictionaryViewModel, modifier: Modifier) {
     var show by rememberSaveable { mutableStateOf(false) }
-    LiquidGlassTextButton(stringResource(R.string.personal_dictionary_title), { show = true })
+    DictionaryManagementButton(stringResource(R.string.personal_dictionary_title), { show = true }, modifier)
     if (show) PersonalDictionaryManager(viewModel, onDismiss = { show = false })
 }
 

@@ -17,11 +17,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import com.huangder.lumibooks.ui.reader.LocalDictionarySheetContent
 import com.huangder.lumibooks.ui.theme.*
+import com.huangder.lumibooks.R
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -43,7 +45,7 @@ class LocalDictionarySheetTest {
             listOf(DictionaryExample("The schedule offers flexibility.", "时间安排具有灵活性。")), listOf("adaptability"))), partiallyFiltered = true)
 
     private fun mount(result: DictionaryLookupResult?, dark: Boolean = false, fontScale: Float = 1f, eink: Boolean = false, glass: Boolean = false,
-        translation: TranslationState = TranslationState.Hidden, onRetry: () -> Unit = {}) {
+        translation: TranslationState = TranslationState.Hidden, onRetry: () -> Unit = {}, onEditPersonal: (() -> Unit)? = null) {
         sourceBackdropProvided = false
         compose.setContent {
             view = LocalView.current
@@ -53,7 +55,7 @@ class LocalDictionarySheetTest {
                 LocalDensity provides Density(density.density, fontScale)) {
                 Box(Modifier.fillMaxSize().background(AppColors.WindowBg)) {
                     LocalDictionarySheetContent("flexibility", result, null, !glass, { closed = true }, {}, {},
-                        translation = translation, onRetryTranslation = onRetry) { _, backdrop, _ ->
+                        translation = translation, onRetryTranslation = onRetry, editPersonalEntry = onEditPersonal) { _, backdrop, _ ->
                         sourceBackdropProvided = backdrop != null
                     }
                 }
@@ -189,5 +191,28 @@ class LocalDictionarySheetTest {
         assertEquals(1, clicks)
         compose.onNodeWithContentDescription("Translating…").assertDoesNotExist()
         save("translation-manual")
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h891dp-xxhdpi")
+    fun personalEntryCapsuleMatchesTheBackButtonHeight() {
+        val context = RuntimeEnvironment.getApplication()
+        val personal = dictionary.copy(id = PERSONAL_DICTIONARY_ID, name = "个人词典")
+        var edits = 0
+        mount(
+            DictionaryLookupResult(results = listOf(DictionaryResult(personal, listOf(entry))), queryBlocked = true),
+            onEditPersonal = { edits++ }
+        )
+        val add = compose.onNodeWithText("添加词条")
+        add.assertIsDisplayed().performClick()
+        compose.onNodeWithText(personal.name).performClick()
+        val back = compose.onNodeWithContentDescription(context.getString(R.string.dictionary_back_results))
+        val backBounds = back.getUnclippedBoundsInRoot()
+        val addBounds = add.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(backBounds.top, addBounds.top)
+        assertEquals(backBounds.bottom, addBounds.bottom)
+        assertTrue(backBounds.right < addBounds.left)
+        add.performClick()
+        assertEquals(2, edits)
     }
 }
