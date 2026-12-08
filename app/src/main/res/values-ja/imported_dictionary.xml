@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dictionary_imported_info">端末からインポート · %1$s</string>
+    <string name="dictionary_imported_source">端末上のファイル · %1$s</string>
+    <string name="dictionary_import_storage_error">空き容量が不足しているか、ファイルが 512 MB を超えています。</string>
+</resources>

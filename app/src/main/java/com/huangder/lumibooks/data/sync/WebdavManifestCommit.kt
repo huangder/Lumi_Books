@@ -4,6 +4,40 @@ internal data class ManifestVersion(val manifest: SyncManifest, val fingerprint:
 
 internal class ManifestConflict : IllegalStateException("WebDAV manifest changed during synchronization")
 
+internal suspend fun WebdavClient.downloadVersionedOrNull(
+    url: String,
+    username: String,
+    password: String
+): WebdavVersionedData? = try {
+    downloadVersioned(url, username, password)
+} catch (error: WebdavException) {
+    if (error.statusCode in setOf(404, 410)) null else throw error
+}
+
+internal suspend fun WebdavClient.commitVersionedJson(
+    url: String,
+    payload: ByteArray,
+    username: String,
+    password: String,
+    etag: String?,
+    expectedFingerprint: String?
+) {
+    val strongEtag = etag?.takeUnless { it.startsWith("W/") }
+    if (expectedFingerprint == null || strongEtag != null) {
+        try {
+            uploadConditional(url, payload, username, password, strongEtag, "application/json")
+            return
+        } catch (error: WebdavException) {
+            if (error.statusCode == 412) throw ManifestConflict()
+            if (error.statusCode !in setOf(400, 405, 501)) throw error
+        }
+    }
+    // A server without strong validators can still be checked for a change before writing.
+    val current = downloadVersionedOrNull(url, username, password)
+    if (current?.let { syncJsonFingerprint(it.data.toString(Charsets.UTF_8)) } != expectedFingerprint) throw ManifestConflict()
+    upload(url, payload, username, password, "application/json")
+}
+
 internal fun String.isSafeWebdavFileName(): Boolean = isNotBlank() && this != "." && this != ".." &&
     none { it == '/' || it == '\\' || it.isISOControl() }
 

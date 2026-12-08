@@ -5,6 +5,7 @@ import com.huangder.lumibooks.data.local.entity.BookTagCrossRefEntity
 import com.huangder.lumibooks.data.local.entity.BookmarkEntity
 import com.huangder.lumibooks.data.local.entity.FolderEntity
 import com.huangder.lumibooks.data.local.entity.NoteEntity
+import com.huangder.lumibooks.data.local.entity.PersonalDictionaryEntryEntity
 import com.huangder.lumibooks.data.local.entity.ReadingJournalEventEntity
 import com.huangder.lumibooks.data.local.entity.VocabularyWordEntity
 import com.huangder.lumibooks.data.local.entity.ReadingRecordEntity
@@ -82,7 +83,8 @@ data class PortableSnapshot(
     val bookTagsWithoutGroupId: Set<String> = emptySet(),
     val annotationTagsWithoutGroupId: Set<String> = emptySet(),
     val journalEvents: List<ReadingJournalEventEntity> = emptyList(),
-    val vocabulary: List<VocabularyWordEntity> = emptyList()
+    val vocabulary: List<VocabularyWordEntity> = emptyList(),
+    val personalDictionary: List<PersonalDictionaryEntryEntity>? = null
 ) {
     fun toJson(): String = JSONObject().apply {
         put("schemaVersion", schemaVersion)
@@ -116,6 +118,7 @@ data class PortableSnapshot(
         put("highlightRuleExclusions", highlightRuleExclusions.toJsonArray(::highlightRuleExclusionToJson))
         if (journalEvents.isNotEmpty()) put("journalEvents", journalEvents.toJsonArray(::journalEventToJson))
         if (vocabulary.isNotEmpty()) put("vocabulary", vocabulary.toJsonArray(::vocabularyToJson))
+        personalDictionary?.let { put("personalDictionary", personalDictionaryToJson(it)) }
     }.toString()
 
     companion object {
@@ -157,7 +160,10 @@ data class PortableSnapshot(
                 bookHighlightSettings = root.array("bookHighlightSettings").mapObjects(::bookHighlightSettingsFromJson),
                 highlightRuleExclusions = root.array("highlightRuleExclusions").mapObjects(::highlightRuleExclusionFromJson),
                 journalEvents = root.array("journalEvents").mapObjects(::journalEventFromJson),
-                vocabulary = root.array("vocabulary").mapObjects(::vocabularyFromJson)
+                vocabulary = root.array("vocabulary").mapObjects(::vocabularyFromJson),
+                personalDictionary = if (root.has("personalDictionary")) {
+                    personalDictionaryFromJson(root.getJSONArray("personalDictionary"))
+                } else null
             ).flattenLegacyTagHierarchy()
         }
     }

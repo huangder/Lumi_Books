@@ -9,6 +9,20 @@ data class DictionaryFilterRule(val id: String, val category: String, val text: 
 data class DictionaryQueryBlockRule(val text: String, val mode: String)
 data class FilteredDictionaryEntry(val entry: DictionaryEntry?, val filtered: Boolean)
 
+internal fun DictionaryFilterPolicy.applyToDictionary(
+    dictionary: DictionaryDescriptor,
+    entry: DictionaryEntry,
+    matchedKey: String = entry.headword
+): FilteredDictionaryEntry {
+    val result = apply(dictionary.id, entry)
+    if (!dictionary.isImported) return result
+    val blocked = result.filtered ||
+        matches(matchedKey, "headword", dictionary.id, entry.id) ||
+        (entry.aliases + entry.headword).any(::isQueryBlocked) ||
+        entry.senses.any { isQueryBlocked(it.definition) }
+    return if (blocked) FilteredDictionaryEntry(null, true) else result
+}
+
 /** Literal-only, deterministic policy shared with tools/dictionaries/build.py. No user regular expressions. */
 class DictionaryFilterPolicy(val version: Int, private val charMap: Map<Char, Char>,
     val rules: List<DictionaryFilterRule>, val queryBlockRules: List<DictionaryQueryBlockRule> = emptyList()) {

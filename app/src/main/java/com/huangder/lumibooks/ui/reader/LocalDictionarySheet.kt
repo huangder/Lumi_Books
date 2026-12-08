@@ -63,15 +63,28 @@ fun LocalDictionarySheet(query: String?, glassBackdrop: Backdrop?, forceSolid: B
     if (query == null) return
     val result by viewModel.lookup.collectAsState()
     val translation by viewModel.translation.collectAsState()
+    val personalEntries by viewModel.personalEntries.collectAsState(initial = emptyList())
+    val personalKey = remember(query) { personalDictionaryKey(query) }
+    val personalEntry = personalEntries.firstOrNull { it.normalized == personalKey }
+    var personalEditor by remember(query) { mutableStateOf<Pair<String, String?>?>(null) }
     LaunchedEffect(query) { viewModel.search(query) }
     DisposableEffect(Unit) { onDispose { viewModel.stopSearch() } }
     val vocabularyBar: (@Composable () -> Unit)? = vocabulary?.let { options ->
         rememberDictionaryVocabularyBar(query, result, translation, options)
     }
+    val editPersonalEntry = if (personalKey == null) null else {
+        {
+            personalEditor = (personalEntry?.headword ?: query.trim().replace(Regex("\\s+"), " ")) to personalEntry?.definition
+        }
+    }
     LocalDictionarySheetContent(query, result, glassBackdrop, forceSolid, onDismiss, onExternal, onWebSearch,
         translation = translation, onRetryTranslation = viewModel::retryTranslation,
-        vocabularyBar = vocabularyBar) { descriptors, popupBackdrop, dismiss ->
+        vocabularyBar = vocabularyBar, editPersonalEntry = editPersonalEntry,
+        hasPersonalEntry = personalEntry != null, showingPersonalEditor = personalEditor != null) { descriptors, popupBackdrop, dismiss ->
         DictionarySourceDialog(descriptors, viewModel.repository, backdrop = popupBackdrop ?: glassBackdrop, onDismiss = dismiss)
+    }
+    personalEditor?.let { (headword, definition) ->
+        PersonalDictionaryEditor(headword, definition, onDismiss = { personalEditor = null }, onSave = viewModel::savePersonalEntry)
     }
 }
 
@@ -90,7 +103,8 @@ private fun rememberDictionaryVocabularyBar(
     LaunchedEffect(query) { if (recordedQuery != query) vocabularyViewModel.clearReceipt() }
     LaunchedEffect(query, result, options.autoRecord) {
         val lookup = result ?: return@LaunchedEffect
-        if (options.autoRecord && key != null && recordedQuery != query && !lookup.queryBlocked) {
+        val hasPersonalResult = lookup.results.any { it.dictionary.id == PERSONAL_DICTIONARY_ID }
+        if (options.autoRecord && key != null && recordedQuery != query && (!lookup.queryBlocked || hasPersonalResult)) {
             recordedQuery = query
             vocabularyViewModel.record(query, lookup, options.lookupContext())
         }
@@ -140,6 +154,9 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
     translation: com.huangder.lumibooks.translation.TranslationState = com.huangder.lumibooks.translation.TranslationState.Hidden,
     onRetryTranslation: () -> Unit = {},
     vocabularyBar: (@Composable () -> Unit)? = null,
+    editPersonalEntry: (() -> Unit)? = null,
+    hasPersonalEntry: Boolean = false,
+    showingPersonalEditor: Boolean = false,
     sourceDialog: @Composable (List<DictionaryDescriptor>, Backdrop?, () -> Unit) -> Unit) {
     val context = LocalContext.current
     var detailId by remember(query) { mutableStateOf<String?>(null) }
@@ -160,7 +177,7 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
     // back keeps progress at 1 until its UI is removed; level two stays in the
     // same sheet, so the level-one container must receive a fresh progress value.
     val backProgress = key(detailId) {
-        ConfigurableBottomSheetBackHandler(enabled = !showSource) {
+        ConfigurableBottomSheetBackHandler(enabled = !showSource && !showingPersonalEditor) {
             if (detailId != null) detailId = null else closing = true
         }
     }
@@ -201,6 +218,13 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
                     Column(Modifier.fillMaxSize()) {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dictionary-results"),
                             state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (result != null && editPersonalEntry != null) item(key = "edit-personal-entry") {
+                                DictionaryAction(
+                                    stringResource(if (hasPersonalEntry) R.string.personal_dictionary_edit else R.string.personal_dictionary_add),
+                                    if (hasPersonalEntry) AppIcons.PencilSimple else AppIcons.Plus,
+                                    editPersonalEntry
+                                )
+                            }
                             items(result?.results.orEmpty(), key = { it.dictionary.id }) { hit ->
                                 val interaction = remember { MutableInteractionSource() }
                                 val pressed by interaction.collectIsPressedAsState()
@@ -243,14 +267,20 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
                 } else {
                     val selected = result?.results?.firstOrNull { it.dictionary.id == pageId }
                     LazyColumn(Modifier.fillMaxSize(), state = detailState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(selected?.entries.orEmpty(), key = { it.id }) { entry -> DictionaryEntryContent(entry) }
+                        val isPersonal = pageId == PERSONAL_DICTIONARY_ID
+                        items(selected?.entries.orEmpty(), key = { it.id }) { entry ->
+                            DictionaryEntryContent(entry, numberSenses = !isPersonal)
+                        }
+                        if (isPersonal && hasPersonalEntry && editPersonalEntry != null) item {
+                            DictionaryAction(stringResource(R.string.personal_dictionary_edit), AppIcons.PencilSimple, editPersonalEntry)
+                        }
                         if (selected?.partiallyFiltered == true && selected.entries.none { it.partiallyFiltered }) item {
                             Text(stringResource(R.string.dictionary_partial_filtered), fontSize = AppType.Caption, color = AppColors.TextSecondary)
                         }
                         if (result != null && selected == null) item {
                             Text(stringResource(R.string.dictionary_all_filtered), color = AppColors.TextSecondary)
                         }
-                        item { DictionaryDisclaimerFooter { showSource = true } }
+                        if (!isPersonal) item { DictionaryDisclaimerFooter { showSource = true } }
                     }
                 }
             }
@@ -258,7 +288,7 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
     }
     if (showSource) {
         val descriptors = detail?.let { listOf(it.dictionary) }
-            ?: result?.results?.map { it.dictionary }.orEmpty()
+            ?: result?.results?.map { it.dictionary }?.filter { it.id != PERSONAL_DICTIONARY_ID }.orEmpty()
         sourceDialog(descriptors, popupBackdrop.takeIf { capturePopupBackdrop }) { showSource = false }
     }
 }
@@ -288,7 +318,7 @@ private fun DictionaryAction(text: String, icon: ImageVector, action: () -> Unit
 }
 
 @Composable
-internal fun DictionaryEntryContent(entry: DictionaryEntry) {
+internal fun DictionaryEntryContent(entry: DictionaryEntry, numberSenses: Boolean = true) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(entry.headword, fontSize = AppType.Section, fontWeight = FontWeight.Bold, color = AppColors.TextPrimary)
@@ -296,7 +326,8 @@ internal fun DictionaryEntryContent(entry: DictionaryEntry) {
         if (entry.kind.isNotBlank()) Text(entry.kind, color = AppColors.TextSecondary, fontSize = AppType.Caption)
         entry.senses.forEachIndexed { index, sense ->
             if (sense.partOfSpeech.isNotBlank()) Text(sense.partOfSpeech, color = AppColors.TextSecondary, fontSize = AppType.BodySmall)
-            Text("${index + 1}. ${sense.definition}", color = AppColors.TextPrimary, fontSize = AppType.Body)
+            Text(if (numberSenses) "${index + 1}. ${sense.definition}" else sense.definition,
+                color = AppColors.TextPrimary, fontSize = AppType.Body)
             sense.examples.forEach { example ->
                 Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(example.text, color = AppColors.TextPrimary, fontSize = AppType.BodySmall)

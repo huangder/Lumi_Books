@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.dictionary
 
+import com.huangder.lumibooks.data.local.entity.PersonalDictionaryEntryEntity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -15,6 +16,22 @@ internal fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-2
 
 fun normalizeDictionaryKey(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
     .lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
+
+internal const val PERSONAL_DICTIONARY_ID = "personal-dictionary"
+internal const val IMPORTED_DICTIONARY_PREFIX = "local-mdx-"
+internal const val IMPORT_DISK_RESERVE = 32L * 1024 * 1024
+
+internal fun personalDictionaryKey(value: String): String? =
+    normalizeDictionaryKey(value).takeIf {
+        it.length in 1..PersonalDictionaryEntryEntity.MAX_HEADWORD_LENGTH
+    }
+
+internal fun PersonalDictionaryEntryEntity.asDictionaryEntry() = DictionaryEntry(
+    id = normalized, headword = headword, senses = listOf(DictionarySense(normalized, definition))
+)
+
+internal data class LocalDictionaryIndex(val name: String?, val entryCount: Long)
+internal class DictionaryImportStorageException : IllegalStateException()
 
 data class DictionaryExample(val text: String, val translation: String = "")
 data class DictionarySense(
@@ -74,6 +91,7 @@ data class DictionaryDescriptor(
     val entryCount: Long = 0,
     val optional: Boolean = false
 ) {
+    val isImported: Boolean get() = id.startsWith(IMPORTED_DICTIONARY_PREFIX)
     val available: Boolean get() = downloadUrl.isNotBlank() && sizeBytes > 0 && sha256.length == 64
     val confirmationKey: String get() = "$id|$version|$sha256|$disclaimerVersion"
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name)

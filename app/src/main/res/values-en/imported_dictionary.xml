@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dictionary_imported_info">Imported locally · %1$s</string>
+    <string name="dictionary_imported_source">Local file · %1$s</string>
+    <string name="dictionary_import_storage_error">The device is low on storage or the file exceeds 512 MB.</string>
+</resources>

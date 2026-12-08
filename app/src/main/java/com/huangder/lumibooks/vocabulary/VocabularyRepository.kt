@@ -3,6 +3,7 @@ package com.huangder.lumibooks.vocabulary
 import com.huangder.lumibooks.data.local.dao.VocabularyDao
 import com.huangder.lumibooks.data.local.entity.VocabularyWordEntity
 import com.huangder.lumibooks.dictionary.DictionaryLookupResult
+import com.huangder.lumibooks.dictionary.PERSONAL_DICTIONARY_ID
 import com.huangder.lumibooks.dictionary.normalizeDictionaryKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +88,8 @@ class VocabularyRepository @Inject constructor(private val dao: VocabularyDao) {
             )
         } else {
             val replacement = choice?.takeIf {
-                previous.gloss.isBlank() || previous.glossSource == GlossFormatter.AI_SOURCE || previous.deleted
+                it.source == PERSONAL_DICTIONARY_ID || previous.gloss.isBlank() ||
+                    previous.glossSource == GlossFormatter.AI_SOURCE || previous.deleted
             }
             previous.copy(
                 headword = replacement?.headword?.ifBlank { previous.headword } ?: previous.headword,

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="personal_dictionary_title">マイ辞書</string>
+    <string name="personal_dictionary_add">マイ辞書に追加</string>
+    <string name="personal_dictionary_edit">マイ辞書の項目を編集</string>
+    <string name="personal_dictionary_delete">マイ辞書の項目を削除</string>
+    <string name="personal_dictionary_delete_message">「%1$s」の自分の語義を削除しますか？</string>
+    <string name="personal_dictionary_search">見出し語を検索</string>
+    <string name="personal_dictionary_empty">リーダーで単語を調べたときに、マイ辞書に追加できます。</string>
+    <string name="personal_dictionary_no_match">該当する項目がありません</string>
+    <string name="personal_dictionary_definition">自分の語義</string>
+    <string name="personal_dictionary_definition_length">%1$d 文字以内で入力してください。</string>
+    <string name="personal_dictionary_save_failed">項目を保存できませんでした。もう一度お試しください。</string>
+    <string name="personal_dictionary_delete_failed">項目を削除できませんでした。もう一度お試しください。</string>
+    <string name="personal_dictionary_invalid_entry">有効な見出し語と語義を入力してください。</string>
+</resources>

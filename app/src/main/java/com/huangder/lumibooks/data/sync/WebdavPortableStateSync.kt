@@ -25,7 +25,8 @@ data class PortableStateSyncResult(
     val uploadedAssets: Int,
     val downloadedAssets: Int,
     val readerThemeDeferred: Boolean = false,
-    val remoteStateFingerprint: String? = null
+    val remoteStateFingerprint: String? = null,
+    val remotePersonalDictionaryFingerprint: String? = null
 )
 
 @Singleton
@@ -37,9 +38,12 @@ class WebdavPortableStateSync @Inject constructor(
     suspend fun localFingerprint(config: WebdavConfig): String {
         val local = snapshotManager.capture(
             includeBookFiles = false,
-            includePreferences = config.syncProfileAndSettings
+            includePreferences = config.syncProfileAndSettings,
+            includePersonalDictionary = false
         ).forWebdav(config).snapshot
-        return webdavStateFingerprint(selectForRemote(local, emptySnapshot(local.sourceDeviceId), local, config))
+        val stateFingerprint = webdavStateFingerprint(selectForRemote(local, emptySnapshot(local.sourceDeviceId), local, config))
+        if (!config.syncReadingDetails) return stateFingerprint
+        return syncFingerprint(stateFingerprint + personalDictionaryPayload(snapshotManager.capturePersonalDictionary()))
     }
 
     suspend fun sync(
@@ -57,7 +61,8 @@ class WebdavPortableStateSync @Inject constructor(
         client.ensureDirectory(serverUrl, config.username, password, "$root/assets")
         val captured = snapshotManager.capture(
             includeBookFiles = false,
-            includePreferences = config.syncProfileAndSettings
+            includePreferences = config.syncProfileAndSettings,
+            includePersonalDictionary = false
         ).forWebdav(config)
         // A legacy placeholder and a newly imported body may represent the same verified wire ID.
         // Keep every reference for merging, but use the physical book's descriptor only once.
@@ -252,12 +257,16 @@ class WebdavPortableStateSync @Inject constructor(
                 if (!themeDeferred && remotePayload.readerThemeAssetsOrNull() != null) {
                     cleanupUnreferencedAssets(serverUrl, root, config.username, password, remote, remotePayload)
                 }
-                if (config.syncReadingDetails) {
+                val personalDictionaryFingerprint = if (config.syncReadingDetails) {
+                    val dictionary = client.syncPersonalDictionary(config, password, snapshotManager.capturePersonalDictionary())
+                    snapshotManager.mergePersonalDictionary(dictionary.entries)
                     com.huangder.lumibooks.reading.journal.ReadingJournalSettings.recordBackup(context)
-                }
+                    dictionary.fingerprint
+                } else null
                 return PortableStateSyncResult(
                     uploadedAssets, downloadedAssets, themeDeferred,
-                    webdavStateFingerprint(remotePayload)
+                    webdavStateFingerprint(remotePayload),
+                    personalDictionaryFingerprint
                 )
             } finally {
                 workDir.deleteRecursively()

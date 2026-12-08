@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import com.huangder.lumibooks.data.local.DataStoreManager
 import com.huangder.lumibooks.data.local.database.AppDatabase
 import com.huangder.lumibooks.data.local.entity.BookEntity
+import com.huangder.lumibooks.data.local.entity.PersonalDictionaryEntryEntity
 import com.huangder.lumibooks.data.local.entity.ReadingJournalEventEntity
 import com.huangder.lumibooks.data.local.entity.VocabularyWordEntity
 import com.huangder.lumibooks.data.local.entity.AnnotationTagEntity
@@ -61,9 +62,16 @@ class PortableSnapshotManager internal constructor(
     ) : this(context, database, dataStoreManager, syncIdentityStore, mineruTokenStore,
         externalTtsTokenStore, translationTokenStore, beforeApply = activityObserver::prepare)
 
+    internal suspend fun capturePersonalDictionary() = database.personalDictionaryDao().getAll()
+
+    internal suspend fun mergePersonalDictionary(entries: List<PersonalDictionaryEntryEntity>) {
+        database.personalDictionaryDao().applySnapshot(entries, replace = false)
+    }
+
     suspend fun capture(
         includeBookFiles: Boolean = true,
-        includePreferences: Boolean = true
+        includePreferences: Boolean = true,
+        includePersonalDictionary: Boolean = true
     ): PortableSnapshotBundle = withContext(Dispatchers.IO) {
         val deviceId = syncIdentityStore.deviceId()
         val bookDao = database.bookDao()
@@ -177,7 +185,8 @@ class PortableSnapshotManager internal constructor(
                 bookHighlightSettings = database.highlightRuleDao().getAllSettings(),
                 highlightRuleExclusions = database.highlightRuleDao().getAllExclusions(),
                 journalEvents = database.readingJournalDao().getAll(),
-                vocabulary = database.vocabularyDao().getAll()
+                vocabulary = database.vocabularyDao().getAll(),
+                personalDictionary = if (includePersonalDictionary) database.personalDictionaryDao().getAll() else null
             ),
             assetSources = sources,
             originalPreferences = originalPreferences,
@@ -336,6 +345,9 @@ class PortableSnapshotManager internal constructor(
                 }
                 applyJournalEvents(snapshot.journalEvents, replace)
                 applyVocabulary(snapshot.vocabulary, replace)
+                snapshot.personalDictionary?.let {
+                    database.personalDictionaryDao().applySnapshot(it, replace)
+                }
                 applyTombstones(snapshot)
             }
             if (expectedThemePreferences != null) {

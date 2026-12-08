@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dictionary_imported_info">本機匯入 · %1$s</string>
+    <string name="dictionary_imported_source">本機檔案 · %1$s</string>
+    <string name="dictionary_import_storage_error">可用儲存空間不足，或檔案超過 512 MB。</string>
+</resources>

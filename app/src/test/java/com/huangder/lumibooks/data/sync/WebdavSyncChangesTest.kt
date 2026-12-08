@@ -89,6 +89,7 @@ class WebdavSyncChangesTest {
         changes.record(key, "local", manifest, webdavStateFingerprint(state))
         server.enqueue(MockResponse().setBody(manifest.toJson()))
         server.enqueue(MockResponse().setBody(state.copy(createdAt = 999, sourceDeviceId = "other").toJson()))
+        server.enqueue(MockResponse().setResponseCode(404))
         assertTrue(changes.unchanged(key, "local", config, "password"))
         server.enqueue(MockResponse().setBody(manifest.toJson()))
         server.enqueue(MockResponse().setResponseCode(404))

@@ -6,6 +6,7 @@ import com.huangder.lumibooks.data.local.dao.BookDao
 import com.huangder.lumibooks.data.local.dao.BookmarkDao
 import com.huangder.lumibooks.data.local.dao.FolderDao
 import com.huangder.lumibooks.data.local.dao.NoteDao
+import com.huangder.lumibooks.data.local.dao.PersonalDictionaryDao
 import com.huangder.lumibooks.data.local.dao.AnnotationTagDao
 import com.huangder.lumibooks.data.local.dao.ReadingRecordDao
 import com.huangder.lumibooks.data.local.dao.TagDao
@@ -18,6 +19,7 @@ import com.huangder.lumibooks.data.local.entity.BookmarkEntity
 import com.huangder.lumibooks.data.local.entity.BookFolderCrossRefEntity
 import com.huangder.lumibooks.data.local.entity.FolderEntity
 import com.huangder.lumibooks.data.local.entity.NoteEntity
+import com.huangder.lumibooks.data.local.entity.PersonalDictionaryEntryEntity
 import com.huangder.lumibooks.data.local.entity.AnnotationTagEntity
 import com.huangder.lumibooks.data.local.entity.ReadingRecordEntity
 import com.huangder.lumibooks.data.local.entity.TagEntity
@@ -52,9 +54,10 @@ import com.huangder.lumibooks.data.local.entity.VocabularyWordEntity
         BookHighlightSettingsEntity::class,
         HighlightRuleExclusionEntity::class,
         ReadingJournalEventEntity::class,
-        VocabularyWordEntity::class
+        VocabularyWordEntity::class,
+        PersonalDictionaryEntryEntity::class
     ],
-    version = 29,
+    version = 30,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -70,4 +73,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun highlightRuleDao(): HighlightRuleDao
     abstract fun readingJournalDao(): ReadingJournalDao
     abstract fun vocabularyDao(): VocabularyDao
+    abstract fun personalDictionaryDao(): PersonalDictionaryDao
 }
