@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="personal_dictionary_title">マイ辞書</string>
+    <string name="personal_dictionary_add_entry">項目を追加</string>
     <string name="personal_dictionary_add">マイ辞書に追加</string>
     <string name="personal_dictionary_edit">マイ辞書の項目を編集</string>
     <string name="personal_dictionary_delete">マイ辞書の項目を削除</string>

@@ -80,7 +80,7 @@ fun LocalDictionarySheet(query: String?, glassBackdrop: Backdrop?, forceSolid: B
     LocalDictionarySheetContent(query, result, glassBackdrop, forceSolid, onDismiss, onExternal, onWebSearch,
         translation = translation, onRetryTranslation = viewModel::retryTranslation,
         vocabularyBar = vocabularyBar, editPersonalEntry = editPersonalEntry,
-        hasPersonalEntry = personalEntry != null, showingPersonalEditor = personalEditor != null) { descriptors, popupBackdrop, dismiss ->
+        showingPersonalEditor = personalEditor != null) { descriptors, popupBackdrop, dismiss ->
         DictionarySourceDialog(descriptors, viewModel.repository, backdrop = popupBackdrop ?: glassBackdrop, onDismiss = dismiss)
     }
     personalEditor?.let { (headword, definition) ->
@@ -155,7 +155,6 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
     onRetryTranslation: () -> Unit = {},
     vocabularyBar: (@Composable () -> Unit)? = null,
     editPersonalEntry: (() -> Unit)? = null,
-    hasPersonalEntry: Boolean = false,
     showingPersonalEditor: Boolean = false,
     sourceDialog: @Composable (List<DictionaryDescriptor>, Backdrop?, () -> Unit) -> Unit) {
     val context = LocalContext.current
@@ -203,8 +202,25 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
                         onClose = { closing = true }, onBack = if (pageId != null) ({ detailId = null }) else null,
                         backContentDescription = stringResource(R.string.dictionary_back_results),
                         actions = {
-                            if (pageId != null) LiquidGlassIconButton(imageVector = AppIcons.X,
-                                contentDescription = stringResource(R.string.close), onClick = { closing = true }, size = 44.dp)
+                            if (result != null && editPersonalEntry != null &&
+                                (pageId == null || pageId == PERSONAL_DICTIONARY_ID)) {
+                                LiquidGlassButton(
+                                    onClick = editPersonalEntry,
+                                    modifier = Modifier.height(44.dp),
+                                    tintedColor = if (LocalAppTheme.current == "liquid_glass") null else AppColors.BgGray,
+                                    contentColor = AppColors.TextPrimary
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.personal_dictionary_add_entry),
+                                        fontSize = AppType.BodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            } else if (pageId != null) {
+                                LiquidGlassIconButton(imageVector = AppIcons.X, size = 44.dp,
+                                    contentDescription = stringResource(R.string.close), onClick = { closing = true })
+                            }
                         }
                     )
                 }
@@ -218,13 +234,6 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
                     Column(Modifier.fillMaxSize()) {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("dictionary-results"),
                             state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (result != null && editPersonalEntry != null) item(key = "edit-personal-entry") {
-                                DictionaryAction(
-                                    stringResource(if (hasPersonalEntry) R.string.personal_dictionary_edit else R.string.personal_dictionary_add),
-                                    if (hasPersonalEntry) AppIcons.PencilSimple else AppIcons.Plus,
-                                    editPersonalEntry
-                                )
-                            }
                             items(result?.results.orEmpty(), key = { it.dictionary.id }) { hit ->
                                 val interaction = remember { MutableInteractionSource() }
                                 val pressed by interaction.collectIsPressedAsState()
@@ -270,9 +279,6 @@ internal fun LocalDictionarySheetContent(query: String, result: DictionaryLookup
                         val isPersonal = pageId == PERSONAL_DICTIONARY_ID
                         items(selected?.entries.orEmpty(), key = { it.id }) { entry ->
                             DictionaryEntryContent(entry, numberSenses = !isPersonal)
-                        }
-                        if (isPersonal && hasPersonalEntry && editPersonalEntry != null) item {
-                            DictionaryAction(stringResource(R.string.personal_dictionary_edit), AppIcons.PencilSimple, editPersonalEntry)
                         }
                         if (selected?.partiallyFiltered == true && selected.entries.none { it.partiallyFiltered }) item {
                             Text(stringResource(R.string.dictionary_partial_filtered), fontSize = AppType.Caption, color = AppColors.TextSecondary)

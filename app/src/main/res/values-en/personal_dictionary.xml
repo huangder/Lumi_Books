@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="personal_dictionary_title">Personal dictionary</string>
+    <string name="personal_dictionary_add_entry">Add entry</string>
     <string name="personal_dictionary_add">Add personal entry</string>
     <string name="personal_dictionary_edit">Edit personal entry</string>
     <string name="personal_dictionary_delete">Delete personal entry</string>

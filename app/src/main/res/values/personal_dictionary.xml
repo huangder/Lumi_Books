@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="personal_dictionary_title">个人词典</string>
+    <string name="personal_dictionary_add_entry">添加词条</string>
     <string name="personal_dictionary_add">添加个人词条</string>
     <string name="personal_dictionary_edit">编辑个人词条</string>
     <string name="personal_dictionary_delete">删除个人词条</string>
