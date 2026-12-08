@@ -64,6 +64,22 @@ class DictionaryFilterPolicyTest {
     @Test fun buildTimeFilteredMarkerIsNotLostByNewPolicy() {
         assertTrue(policy().apply("book", entry().copy(partiallyFiltered = true)).filtered)
     }
+    @Test fun importedEntriesAreHiddenAsAWholeWhenAnySenseOrAliasIsBlocked() {
+        val descriptor = DictionaryDescriptor(
+            id = IMPORTED_DICTIONARY_PREFIX + "sample", name = "Imported", description = "",
+            version = "1", source = "sample.mdx", sourceUrl = "", license = "", attribution = "",
+            modifications = "", upstreamVersion = "", downloadUrl = "", sizeBytes = 0,
+            installedBytes = 0, sha256 = "", filterVersion = 2, disclaimerVersion = 1
+        )
+        val original = entry()
+        val affected = original.copy(senses = original.senses + DictionarySense("3", "contains BADWORD here"))
+        assertTrue(policy().applyToDictionary(descriptor, affected).filtered)
+        assertNull(policy().applyToDictionary(descriptor, affected).entry)
+        assertNull(policy().applyToDictionary(descriptor, original, matchedKey = "ＢＡＤＷＯＲＤ").entry)
+        assertNull(policy().applyToDictionary(descriptor, original.copy(headword = "臺灣"), matchedKey = "alias").entry)
+        assertEquals(original, policy().applyToDictionary(descriptor, original).entry)
+        assertEquals(2, policy().applyToDictionary(descriptor.copy(id = "book"), affected).entry!!.senses.size)
+    }
     @Test fun downloadHostsCannotBeChangedByCatalog() {
         assertTrue(isDictionaryDownloadUrl("https://github.com/huangder/Lumi_Books/releases/download/v1/book.zip"))
         assertFalse(isDictionaryDownloadUrl("https://github.com/another/repo/releases/download/v1/book.zip"))

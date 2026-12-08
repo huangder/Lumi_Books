@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="personal_dictionary_title">個人詞典</string>
+    <string name="personal_dictionary_add">新增個人詞條</string>
+    <string name="personal_dictionary_edit">編輯個人詞條</string>
+    <string name="personal_dictionary_delete">刪除個人詞條</string>
+    <string name="personal_dictionary_delete_message">要刪除「%1$s」的個人釋義嗎？</string>
+    <string name="personal_dictionary_search">搜尋詞頭</string>
+    <string name="personal_dictionary_empty">在閱讀器查詞時，可以新增個人詞條。</string>
+    <string name="personal_dictionary_no_match">沒有符合的個人詞條</string>
+    <string name="personal_dictionary_definition">個人釋義</string>
+    <string name="personal_dictionary_definition_length">釋義最多 %1$d 個字元</string>
+    <string name="personal_dictionary_save_failed">無法儲存個人詞條，請重試。</string>
+    <string name="personal_dictionary_delete_failed">無法刪除個人詞條，請重試。</string>
+    <string name="personal_dictionary_invalid_entry">請輸入有效的詞頭和釋義。</string>
+</resources>

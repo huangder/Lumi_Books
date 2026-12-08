@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.huangder.lumibooks.R
+import com.huangder.lumibooks.edition.EditionDictionaryImport
 import com.huangder.lumibooks.ui.components.LiquidGlassAlertDialog
 import com.huangder.lumibooks.ui.components.LiquidGlassTextButton
 import com.huangder.lumibooks.ui.components.LiquidGlassSwitch
@@ -68,6 +69,8 @@ fun LocalDictionarySettings(viewModel: DictionaryViewModel = hiltViewModel()) {
             com.huangder.lumibooks.translation.openTranslationSettings(context)
         })
         LiquidGlassTextButton(stringResource(R.string.dictionary_refresh), { viewModel.action { refreshCatalog() } }, enabled = !state.refreshing)
+        EditionDictionaryImport()
+        PersonalDictionarySettings(viewModel)
         if (state.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
         (error ?: state.error)?.let { Text(it, color = AppColors.TextSecondary, fontSize = AppType.BodySmall) }
         }
@@ -79,10 +82,15 @@ fun LocalDictionarySettings(viewModel: DictionaryViewModel = hiltViewModel()) {
                     Text(d.name, modifier = Modifier.weight(1f), fontSize = AppType.Section, color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
                     item.installed?.let { installed -> LiquidGlassSwitch(installed.enabled, { enabled -> viewModel.action { setEnabled(d.id, enabled) } }) }
                 }
-                Text(d.description, fontSize = AppType.BodySmall, color = AppColors.TextSecondary)
-                val sizes = if (d.available) "${Formatter.formatFileSize(context, d.sizeBytes)} / ${Formatter.formatFileSize(context, d.installedBytes)}" else stringResource(R.string.dictionary_not_published)
-                Text("${d.license} · ${d.version}\n${stringResource(R.string.dictionary_download_install_size)} $sizes", fontSize = AppType.Caption, color = AppColors.TextSecondary)
-                item.installed?.let { Text(stringResource(R.string.dictionary_installed_version, it.descriptor.version), fontSize = AppType.Caption, color = AppColors.TextSecondary) }
+                if (d.isImported) {
+                    Text(stringResource(R.string.dictionary_imported_info, Formatter.formatFileSize(context, d.installedBytes)),
+                        fontSize = AppType.Caption, color = AppColors.TextSecondary)
+                } else {
+                    Text(d.description, fontSize = AppType.BodySmall, color = AppColors.TextSecondary)
+                    val sizes = if (d.available) "${Formatter.formatFileSize(context, d.sizeBytes)} / ${Formatter.formatFileSize(context, d.installedBytes)}" else stringResource(R.string.dictionary_not_published)
+                    Text("${d.license} · ${d.version}\n${stringResource(R.string.dictionary_download_install_size)} $sizes", fontSize = AppType.Caption, color = AppColors.TextSecondary)
+                    item.installed?.let { Text(stringResource(R.string.dictionary_installed_version, it.descriptor.version), fontSize = AppType.Caption, color = AppColors.TextSecondary) }
+                }
                 item.download?.let { download ->
                     when (download.phase) {
                         DictionaryDownloadPhase.DOWNLOADING, DictionaryDownloadPhase.PAUSED -> {
@@ -178,11 +186,16 @@ fun DictionarySourceDialog(descriptors: List<DictionaryDescriptor>, repository: 
         text = { Column(Modifier.heightIn(max = dialogHeight).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             listed.forEach { d ->
                 Text(d.name, fontSize = AppType.Section, color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
-                Text("${d.source}\n${d.attribution}\n${d.license}\n${d.upstreamVersion}", fontSize = AppType.BodySmall)
-                Text(d.modifications, fontSize = AppType.BodySmall)
-                Text(d.sourceUrl, color = AppColors.TextSecondary, fontSize = AppType.Caption, modifier = Modifier.clickable {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(d.sourceUrl))) }
-                })
+                when {
+                    d.isImported -> Text(stringResource(R.string.dictionary_imported_source, d.source), fontSize = AppType.BodySmall)
+                    d.id != PERSONAL_DICTIONARY_ID -> {
+                        Text("${d.source}\n${d.attribution}\n${d.license}\n${d.upstreamVersion}", fontSize = AppType.BodySmall)
+                        Text(d.modifications, fontSize = AppType.BodySmall)
+                        Text(d.sourceUrl, color = AppColors.TextSecondary, fontSize = AppType.Caption, modifier = Modifier.clickable {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(d.sourceUrl))) }
+                        })
+                    }
+                }
                 licenses[d.id]?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = AppType.Caption) }
                 if (listed.size > 1) HorizontalDivider(color = AppColors.Divider)
             }

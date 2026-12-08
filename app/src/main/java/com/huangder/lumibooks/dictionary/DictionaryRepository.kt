@@ -3,12 +3,16 @@ package com.huangder.lumibooks.dictionary
 import android.app.DownloadManager
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteFullException
 import android.net.Uri
 import android.util.AtomicFile
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.huangder.lumibooks.R
+import com.huangder.lumibooks.data.local.dao.PersonalDictionaryDao
+import com.huangder.lumibooks.data.local.entity.PersonalDictionaryEntryEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -30,6 +34,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -38,12 +43,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DictionaryRepository @Inject constructor(@ApplicationContext private val context: Context) {
+class DictionaryRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val personalDao: PersonalDictionaryDao
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val root = File(context.noBackupFilesDir, "dictionaries")
     private val stateFile = AtomicFile(File(root, "state.json"))
     private val mutex = Mutex()
     private val refreshMutex = Mutex()
+    private val importMutex = Mutex()
     private val locks = ConcurrentHashMap<String, Mutex>()
     private val ready = CompletableDeferred<Unit>()
     private val started = AtomicBoolean(false)
@@ -53,6 +62,7 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
         .readTimeout(30, TimeUnit.SECONDS).followRedirects(false).build()
     private val _state = MutableStateFlow(DictionaryState())
     val state: StateFlow<DictionaryState> = _state.asStateFlow()
+    internal val personalEntries = personalDao.observeActive()
     private var catalog = emptyList<DictionaryDescriptor>()
     private val installed = linkedMapOf<String, InstalledDictionary>()
     private val tasks = linkedMapOf<String, Task>()
@@ -69,6 +79,7 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
         scope.launch {
             try {
                 root.mkdirs()
+                var installationStateReadable = true
                 policy = DictionaryFilterPolicy.fromJson(JSONObject(context.assets.open("dictionaries/filter-policy.json").bufferedReader().use { it.readText() }))
                 catalog = parseCatalog(context.assets.open("dictionaries/catalog.json").bufferedReader().use { it.readText() })
                 runCatching { parseCatalog(File(root, "catalog.json").readText()) }.getOrNull()?.let { catalog = it }
@@ -76,7 +87,10 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
                     .getOrNull()?.takeIf { it.version >= policy.version }?.let { policy = it }
                 if (stateFile.baseFile.exists()) {
                     val saved = runCatching { JSONObject(stateFile.openRead().bufferedReader().use { it.readText() }) }.getOrNull()
-                    if (saved == null) _state.value = _state.value.copy(error = "词典安装记录损坏，请重新下载词典或反馈")
+                    if (saved == null) {
+                        installationStateReadable = false
+                        _state.value = _state.value.copy(error = "词典安装记录损坏，请重新下载词典或反馈")
+                    }
                     saved?.optJSONArray("installed")?.objects()?.forEach { obj ->
                         runCatching {
                             val d = DictionaryDescriptor.fromJson(obj.getJSONObject("descriptor"))
@@ -95,6 +109,12 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
                         }
                     }
                 }
+                val installedDirectories = installed.values.mapTo(mutableSetOf()) { it.directory }
+                root.listFiles()?.filter { file ->
+                    file.isDirectory && (file.name.startsWith("import-stage-") ||
+                        (installationStateReadable && file.name.startsWith("import-installed-") &&
+                            file.name !in installedDirectories))
+                }?.forEach { it.deleteRecursively() }
                 mutex.withLock { publish() }
                 ready.complete(Unit)
             } catch (error: Exception) {
@@ -130,6 +150,7 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
         require(json.getInt("formatVersion") == 1)
         val entries = json.getJSONArray("dictionaries").objects().map(DictionaryDescriptor::fromJson)
         require(entries.size <= 30 && entries.map { it.id }.distinct().size == entries.size)
+        require(entries.none { it.isImported || it.id == PERSONAL_DICTIONARY_ID })
         return entries
     }
 
@@ -283,6 +304,10 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
         }
     }
     suspend fun clearAll() = withContext(Dispatchers.IO) {
+        importMutex.withLock { clearDownloadedAndImported() }
+    }
+
+    private suspend fun clearDownloadedAndImported() {
         ready.await()
         mutex.withLock { clearing = true }
         try {
@@ -304,9 +329,22 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
         ready.await()
         locks.getOrPut(id) { Mutex() }.withLock {
             val info = mutex.withLock { installed[id] } ?: return@withLock ""
-            File(root, "${info.directory}/licenses.txt").readText()
+            if (info.descriptor.isImported) "" else File(root, "${info.directory}/licenses.txt").readText()
         }
     }
+
+    internal suspend fun savePersonalEntry(headword: String, definition: String) {
+        val key = personalDictionaryKey(headword)
+        val word = headword.trim()
+        val text = definition.trim()
+        require(key != null && word.length <= PersonalDictionaryEntryEntity.MAX_HEADWORD_LENGTH &&
+            text.isNotEmpty() && text.length <= PersonalDictionaryEntryEntity.MAX_DEFINITION_LENGTH) {
+            context.getString(R.string.personal_dictionary_invalid_entry)
+        }
+        personalDao.save(key, word, text)
+    }
+
+    internal suspend fun deletePersonalEntry(normalized: String) = personalDao.delete(normalized)
 
     suspend fun lookup(query: String): DictionaryLookupResult = withContext(Dispatchers.IO) {
         ready.await()
@@ -314,14 +352,18 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
         if (key.isEmpty() || key.length > 256) return@withContext DictionaryLookupResult(filterVersion = policy.version)
         val activePolicy = policy
         val list = mutex.withLock { installed.values.filter { it.enabled }.sortedBy { it.order } }
+        val personal = personalDao.getByNormalized(key)?.takeUnless { it.deleted }?.let {
+            DictionaryResult(personalDescriptor(), listOf(it.asDictionaryEntry()))
+        }
         if (activePolicy.isQueryBlocked(key)) {
             return@withContext DictionaryLookupResult(
+                results = listOfNotNull(personal),
                 enabledCount = list.size,
                 filterVersion = activePolicy.version,
                 queryBlocked = true
             )
         }
-        val results = mutableListOf<DictionaryResult>()
+        val results = listOfNotNull(personal).toMutableList()
         val failures = mutableListOf<String>()
         var filtered = false
         for (info in list) {
@@ -337,7 +379,9 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
                         db.rawQuery("SELECT e.payload FROM aliases a JOIN entries e ON e.id=a.entry_id WHERE a.key=? ORDER BY e.id", arrayOf(key)).use { cursor ->
                             while (cursor.moveToNext()) {
                                 currentCoroutineContext().ensureActive()
-                                val result = activePolicy.apply(current.descriptor.id, DictionaryEntry.fromJson(JSONObject(cursor.getString(0))))
+                                val result = activePolicy.applyToDictionary(
+                                    current.descriptor, DictionaryEntry.fromJson(JSONObject(cursor.getString(0))), key
+                                )
                                 dictionaryFiltered = dictionaryFiltered || result.filtered
                                 result.entry?.let(entries::add)
                             }
@@ -356,13 +400,112 @@ class DictionaryRepository @Inject constructor(@ApplicationContext private val c
 
     suspend fun getEntry(dictionaryId: String, entryId: String): DictionaryEntry? = withContext(Dispatchers.IO) {
         ready.await()
+        if (dictionaryId == PERSONAL_DICTIONARY_ID) {
+            return@withContext personalDao.getByNormalized(entryId)?.takeUnless { it.deleted }?.asDictionaryEntry()
+        }
         locks.getOrPut(dictionaryId) { Mutex() }.withLock {
             val info = mutex.withLock { installed[dictionaryId] } ?: return@withLock null
             if (!info.enabled) return@withLock null
             SQLiteDatabase.openDatabase(File(root, "${info.directory}/dictionary.sqlite").path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
                 db.rawQuery("SELECT payload FROM entries WHERE id=?", arrayOf(entryId)).use { cursor ->
-                    if (!cursor.moveToFirst()) null else policy.apply(dictionaryId, DictionaryEntry.fromJson(JSONObject(cursor.getString(0)))).entry
+                    if (!cursor.moveToFirst()) null else policy.applyToDictionary(
+                        info.descriptor, DictionaryEntry.fromJson(JSONObject(cursor.getString(0)))
+                    ).entry
                 }
+            }
+        }
+    }
+
+    private fun personalDescriptor() = DictionaryDescriptor(
+        id = PERSONAL_DICTIONARY_ID,
+        name = context.getString(R.string.personal_dictionary_title),
+        description = "", version = "1", source = "", sourceUrl = "", license = "",
+        attribution = "", modifications = "", upstreamVersion = "", downloadUrl = "",
+        sizeBytes = 0, installedBytes = 0, sha256 = "", filterVersion = 1, disclaimerVersion = 1
+    )
+
+    internal suspend fun importLocalDictionary(
+        uri: Uri,
+        displayName: String,
+        consentVersion: Int,
+        checkAuthorized: () -> Unit,
+        buildIndex: suspend (input: File, stage: File, id: String) -> LocalDictionaryIndex
+    ): Boolean = withContext(Dispatchers.IO) {
+        ready.await()
+        importMutex.withLock {
+            checkAuthorized()
+            val token = UUID.randomUUID().toString()
+            val stage = File(root, "import-stage-$token")
+            if (root.usableSpace <= IMPORT_DISK_RESERVE || !stage.mkdir()) {
+                throw DictionaryImportStorageException()
+            }
+            try {
+                val input = File(stage, "source.mdx")
+                val checksum = MessageDigest.getInstance("SHA-256")
+                val source = checkNotNull(context.contentResolver.openInputStream(uri))
+                source.use { stream ->
+                    input.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        val limit = minOf(DictionaryDescriptor.MAX_PACKAGE_BYTES, root.usableSpace - IMPORT_DISK_RESERVE)
+                        var copied = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            checkAuthorized()
+                            val count = stream.read(buffer)
+                            if (count == -1) break
+                            copied += count
+                            if (copied > limit) throw DictionaryImportStorageException()
+                            checksum.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                val hash = checksum.digest().joinToString("") { "%02x".format(it) }
+                val id = IMPORTED_DICTIONARY_PREFIX + hash.take(64 - IMPORTED_DICTIONARY_PREFIX.length)
+                val duplicate = mutex.withLock {
+                    installed[id]?.let { existing ->
+                        check(existing.descriptor.sha256 == hash)
+                        true
+                    } ?: false
+                }
+                if (duplicate) return@withLock false
+                checkAuthorized()
+                val index = buildIndex(input, stage, id)
+                val sourceSize = input.length()
+                check(input.delete())
+                val db = File(stage, "dictionary.sqlite")
+                check(db.isFile && db.length() in 1..DictionaryDescriptor.MAX_INSTALLED_BYTES)
+                currentCoroutineContext().ensureActive()
+                mutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    checkAuthorized()
+                    val directory = "import-installed-$token"
+                    val destination = File(root, directory)
+                    val descriptor = DictionaryDescriptor(
+                        id = id,
+                        name = index.name?.takeIf { it.isNotBlank() } ?: displayName.substringBeforeLast('.'),
+                        description = "", version = "1", source = displayName, sourceUrl = "", license = "",
+                        attribution = "", modifications = "", upstreamVersion = "MDict 2.0", downloadUrl = "",
+                        sizeBytes = sourceSize, installedBytes = db.length(), sha256 = hash,
+                        filterVersion = policy.version, disclaimerVersion = consentVersion, entryCount = index.entryCount
+                    )
+                    check(stage.renameTo(destination))
+                    val order = (installed.values.maxOfOrNull { it.order } ?: -1) + 1
+                    installed[id] = InstalledDictionary(descriptor, enabled = true, order = order, directory = directory)
+                    try {
+                        persist()
+                    } catch (error: Exception) {
+                        installed.remove(id)
+                        destination.deleteRecursively()
+                        throw error
+                    }
+                    publish()
+                }
+                true
+            } catch (_: SQLiteFullException) {
+                throw DictionaryImportStorageException()
+            } finally {
+                stage.deleteRecursively()
             }
         }
     }

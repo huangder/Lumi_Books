@@ -657,7 +657,10 @@ class WebdavSyncManager @Inject constructor(
 
             if (booksFailed == 0 && dataFailed == 0 && coversComplete && !staleBodyDeferred &&
                 portableResult?.readerThemeDeferred != true) {
-                syncChanges.record(changeKey, localFingerprint, committedManifest, portableResult?.remoteStateFingerprint)
+                syncChanges.record(
+                    changeKey, localFingerprint, committedManifest,
+                    portableResult?.remoteStateFingerprint, portableResult?.remotePersonalDictionaryFingerprint
+                )
             }
 
             val now = System.currentTimeMillis()
@@ -1934,10 +1937,10 @@ class WebdavSyncManager @Inject constructor(
     ) {
         require(remoteFileName.isSafeWebdavFileName()) { "Invalid WebDAV reading data filename" }
         val target = WebdavUrl.append(serverUrl, syncPath, "data", remoteFileName)
-        val expected = downloadVersionedOrNull(target, username, password)
+        val expected = webdavClient.downloadVersionedOrNull(target, username, password)
         val source = if (sourceFileName != null && sourceFileName != remoteFileName) {
             require(sourceFileName.isSafeWebdavFileName()) { "Invalid WebDAV reading data filename" }
-            downloadVersionedOrNull(WebdavUrl.append(serverUrl, syncPath, "data", sourceFileName), username, password)
+            webdavClient.downloadVersionedOrNull(WebdavUrl.append(serverUrl, syncPath, "data", sourceFileName), username, password)
         } else null
         val existingJson = localBookState.transaction {
             val inputs = listOfNotNull(source, expected).map {
@@ -1951,7 +1954,7 @@ class WebdavSyncManager @Inject constructor(
         val json = JSONObject(buildBookDataJson(bookId, config, existingJson))
             .put("bookId", remoteBookId).toString()
         if (expected != null && syncJsonFingerprint(json) == syncJsonFingerprint(expected.data.toString(Charsets.UTF_8))) return
-        commitVersionedJson(target, json.toByteArray(Charsets.UTF_8), username, password, expected?.etag,
+        webdavClient.commitVersionedJson(target, json.toByteArray(Charsets.UTF_8), username, password, expected?.etag,
             expected?.let { syncJsonFingerprint(it.data.toString(Charsets.UTF_8)) })
     }
 
@@ -2220,37 +2223,9 @@ class WebdavSyncManager @Inject constructor(
         syncPath: String,
         expected: ManifestVersion?
     ) {
-        commitVersionedJson(WebdavUrl.append(serverUrl, syncPath, "manifest.json"),
+        webdavClient.commitVersionedJson(WebdavUrl.append(serverUrl, syncPath, "manifest.json"),
             manifest.copy(version = SyncManifest.CURRENT_VERSION).toJson().toByteArray(Charsets.UTF_8),
             username, password, expected?.etag, expected?.fingerprint)
-    }
-
-    private suspend fun downloadVersionedOrNull(url: String, username: String, password: String): WebdavVersionedData? =
-        try {
-            webdavClient.downloadVersioned(url, username, password)
-        } catch (error: WebdavException) {
-            if (error.statusCode in setOf(404, 410)) null else throw error
-        }
-
-    private suspend fun commitVersionedJson(
-        url: String, payload: ByteArray, username: String, password: String,
-        etag: String?, expectedFingerprint: String?
-    ) {
-        val strongEtag = etag?.takeUnless { it.startsWith("W/") }
-        if (expectedFingerprint == null || strongEtag != null) {
-            try {
-                webdavClient.uploadConditional(url, payload, username, password, strongEtag, "application/json")
-                return
-            } catch (error: WebdavException) {
-                if (error.statusCode == 412) throw ManifestConflict()
-                if (error.statusCode !in setOf(400, 405, 501)) throw error
-            }
-        }
-        // Older servers may not provide a strong validator. Refuse a stale write when
-        // detectable, but keep those servers usable (this is not a compare-and-swap).
-        val current = downloadVersionedOrNull(url, username, password)
-        if (current?.let { syncJsonFingerprint(it.data.toString(Charsets.UTF_8)) } != expectedFingerprint) throw ManifestConflict()
-        webdavClient.upload(url, payload, username, password, "application/json")
     }
 
     private suspend fun enrichDownloadedBook(

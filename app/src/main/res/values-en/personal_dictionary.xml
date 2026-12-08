@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="personal_dictionary_title">Personal dictionary</string>
+    <string name="personal_dictionary_add">Add personal entry</string>
+    <string name="personal_dictionary_edit">Edit personal entry</string>
+    <string name="personal_dictionary_delete">Delete personal entry</string>
+    <string name="personal_dictionary_delete_message">Delete your definition for “%1$s”?</string>
+    <string name="personal_dictionary_search">Search headwords</string>
+    <string name="personal_dictionary_empty">Add a personal entry when you look up a word in the reader.</string>
+    <string name="personal_dictionary_no_match">No matching personal entries</string>
+    <string name="personal_dictionary_definition">Your definition</string>
+    <string name="personal_dictionary_definition_length">Use %1$d characters or fewer.</string>
+    <string name="personal_dictionary_save_failed">Could not save the personal entry. Try again.</string>
+    <string name="personal_dictionary_delete_failed">Could not delete the personal entry. Try again.</string>
+    <string name="personal_dictionary_invalid_entry">Enter a valid headword and definition.</string>
+</resources>

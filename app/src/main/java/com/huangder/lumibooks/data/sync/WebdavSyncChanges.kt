@@ -18,24 +18,29 @@ class WebdavSyncChanges @Inject constructor(
     private val preferences = context.getSharedPreferences("webdav_change_baselines", Context.MODE_PRIVATE)
 
     fun key(config: WebdavConfig): String = syncFingerprint(
-        "body-reconciliation-v2:" + config.normalized().copy(lastSyncTime = 0)
+        "body-reconciliation-v3:" + config.normalized().copy(lastSyncTime = 0)
     )
 
     suspend fun unchanged(key: String, local: String, config: WebdavConfig, password: String): Boolean {
         if (preferences.getString("$key.local", null) != local) return false
         val manifest = remoteFingerprint(key, "manifest.json", config, password)
+        if (preferences.getString("$key.manifest", null) != manifest) return false
         val state = if (config.usesPortableState()) {
             remoteFingerprint(key, "state-v1/state.json", config, password)
         } else MISSING
-        return preferences.getString("$key.manifest", null) == manifest &&
-            preferences.getString("$key.state", null) == state
+        if (preferences.getString("$key.state", null) != state) return false
+        val personalDictionary = if (config.syncReadingDetails) {
+            remoteFingerprint(key, PERSONAL_DICTIONARY_WEBDAV_PATH, config, password)
+        } else MISSING
+        return preferences.getString("$key.personalDictionary", null) == personalDictionary
     }
 
-    fun record(key: String, local: String, manifest: SyncManifest, state: String?) {
+    fun record(key: String, local: String, manifest: SyncManifest, state: String?, personalDictionary: String? = null) {
         preferences.edit()
             .putString("$key.local", local)
             .putString("$key.manifest", syncJsonFingerprint(manifest.toJson()))
             .putString("$key.state", state ?: MISSING)
+            .putString("$key.personalDictionary", personalDictionary ?: MISSING)
             .apply()
     }
 
@@ -60,7 +65,7 @@ class WebdavSyncChanges @Inject constructor(
                 .putString("$cacheKey.fingerprint", fingerprint).apply()
             fingerprint
         } catch (error: WebdavException) {
-            if (error.statusCode != 404) throw error
+            if (error.statusCode != 404 && !(path == PERSONAL_DICTIONARY_WEBDAV_PATH && error.statusCode == 410)) throw error
             preferences.edit().remove("$cacheKey.etag").remove("$cacheKey.fingerprint").apply()
             MISSING
         }

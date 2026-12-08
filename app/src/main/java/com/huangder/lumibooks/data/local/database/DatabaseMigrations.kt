@@ -5,6 +5,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.huangder.lumibooks.domain.model.AnnotationTags
 
 object DatabaseMigrations {
+    val MIGRATION_29_30 = object : Migration(29, 30) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS personal_dictionary_entries (" +
+                    "normalized TEXT NOT NULL PRIMARY KEY, headword TEXT NOT NULL, definition TEXT NOT NULL, " +
+                    "updatedAt INTEGER NOT NULL, deleted INTEGER NOT NULL)"
+            )
+        }
+    }
+
     /** Foreign-language mode: the global vocabulary book. */
     val MIGRATION_28_29 = object : Migration(28, 29) {
         override fun migrate(db: SupportSQLiteDatabase) {

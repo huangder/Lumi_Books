@@ -2,6 +2,7 @@ package com.huangder.lumibooks.vocabulary
 
 import com.huangder.lumibooks.dictionary.DictionaryEntry
 import com.huangder.lumibooks.dictionary.DictionaryLookupResult
+import com.huangder.lumibooks.dictionary.PERSONAL_DICTIONARY_ID
 import com.huangder.lumibooks.dictionary.normalizeDictionaryKey
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,8 +22,7 @@ data class GlossChoice(
  * without a dictionary database.
  */
 object GlossFormatter {
-    /** Bilingual first, then the English monolingual dictionary, then anything else installed. */
-    private val dictionaryPriority = listOf("wiki-en-zh", "wordnet")
+    private val dictionaryPriority = listOf(PERSONAL_DICTIONARY_ID, "wiki-en-zh", "wordnet")
     private const val MAX_PARTS = 4
     private const val MAX_WIDE_CHARS = 12
     private const val MAX_NARROW_CHARS = 24
