@@ -4,6 +4,11 @@ import android.os.Build
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.SpringSpec
 import com.huangder.lumibooks.ui.animation.VisualMotion.spring
@@ -12,6 +17,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -105,6 +112,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -112,6 +120,7 @@ import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
 import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
+import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
 import com.huangder.lumibooks.ui.theme.LocalLiquidGlassCapability
 import com.huangder.lumibooks.ui.theme.LocalLiquidGlassTransparency
 import com.huangder.lumibooks.ui.theme.LocalLumiBackgroundBackdrop
@@ -239,7 +248,10 @@ data class LiquidGlassMenuSpec(
      * Called when a [LiquidMenuCloseStyle.Vanish] close has finished, before the trigger is
      * released, so the caller can remove the trigger without it flashing back for a frame.
      */
-    val onVanished: (() -> Unit)? = null
+    val onVanished: (() -> Unit)? = null,
+    val rowPositioned: ((Int, LayoutCoordinates) -> Unit)? = null,
+    val highlightedRow: (() -> Int)? = null,
+    val matchAnchorCapsule: Boolean = false
 )
 
 /**
@@ -319,6 +331,13 @@ internal object LiquidGlassMenuMorph {
 
     /** Radius of a trigger that has no explicit shape: a capsule. */
     fun capsuleCornerRadiusPx(anchor: Rect): Float = min(anchor.width, anchor.height) / 2f
+
+    fun capsuleBounds(source: Rect, target: Rect, phase: Float): Rect {
+        val growth = easeBetween(0.07f, 1f, phase)
+        val squeeze = easeBetween(0f, 0.20f, phase) * (1f - easeBetween(0.20f, 0.7f, phase))
+        val inset = target.width * squeeze * 0.045f
+        return Rect(target.left + inset, lerp(source.top, target.top, growth), target.right - inset, target.bottom)
+    }
 
     fun targetRect(
         anchor: Rect,
@@ -438,6 +457,20 @@ internal object LiquidGlassMenuMorph {
     }
 
     /** [growthProgress] drives the radius, so the squashing button keeps its own. */
+    private fun easeBetween(start: Float, end: Float, phase: Float): Float {
+        val fraction = ((phase - start) / (end - start)).coerceIn(0f, 1f)
+        return fraction * fraction * (3f - 2f * fraction)
+    }
+
+    fun capsuleTabsAlpha(phase: Float): Float = 1f - easeBetween(0.06f, 0.57f, phase)
+
+    fun capsuleRowsAlpha(phase: Float): Float = easeBetween(0.24f, 0.88f, phase)
+
+    fun capsuleRowReveal(phase: Float, index: Int, count: Int): Float {
+        val stagger = (count - 1 - index).coerceAtLeast(0) * 0.06f
+        return easeBetween(0.22f + stagger, 0.86f + stagger, phase)
+    }
+
     fun cornerRadiusPx(sourceRadiusPx: Float, targetRadiusPx: Float, growthProgress: Float): Float =
         lerp(sourceRadiusPx, targetRadiusPx, growthProgress.coerceIn(0f, 1f + MaxOvershoot))
 
@@ -552,6 +585,7 @@ class LiquidGlassMenuHostState {
 val LocalLiquidGlassMenuHost = staticCompositionLocalOf<LiquidGlassMenuHostState?> { null }
 
 private val MenuItemRowHeight = 44.dp
+private val TabShortcutRowHeight = 52.dp
 private val MenuContentPadding = 8.dp
 private val MenuScreenMargin = 12.dp
 private val WideSourceMenuMaxWidth = 220.dp
@@ -628,6 +662,20 @@ fun LiquidGlassMenuHost(
             menu.sourceId == null -> LiquidGlassMenuMotion.Legacy
             else -> menu.motion
         }
+        suspend fun animateCapsuleTo(target: Float, durationMillis: Int, easing: Easing) {
+            val start = progress.value
+            if (start == target) return
+            val duration = durationMillis * abs(target - start)
+            var elapsed = 0f
+            var last = withFrameNanos { it }
+            while (elapsed < duration) {
+                val frame = withFrameNanos { it }
+                // Keep the intervening shapes visible when rendering misses a frame.
+                elapsed += ((frame - last) / 1_000_000f).coerceIn(0f, 26f)
+                last = frame
+                progress.snapTo(lerp(start, target, easing.transform((elapsed / duration).coerceAtMost(1f))))
+            }
+        }
         suspend fun closeDisplayed() {
             val closing = hostState.displayedMenu ?: return
             val motion = motionFor(closing)
@@ -639,6 +687,8 @@ fun LiquidGlassMenuHost(
                 animationVelocity = 0f
             } else if (motionEnabled && displayedStyle == MenuAnimationStyle.NORMAL) {
                 fade.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
+            } else if (motionEnabled && closing.matchAnchorCapsule) {
+                animateCapsuleTo(0f, 275, CubicBezierEasing(0.32f, 0f, 0.66f, 1f))
             } else if (motionEnabled) {
                 coroutineScope {
                     // From the settled panel both paths coincide, so switch at once.
@@ -666,12 +716,13 @@ fun LiquidGlassMenuHost(
             closeDisplayed()
             return@LaunchedEffect
         }
+        val requestedStyle = if (requested.matchAnchorCapsule) MenuAnimationStyle.LIQUID else currentMenuStyle
         val current = hostState.displayedMenu
         val resume = hostState.sameSource(current, requested) && current != null &&
-            displayedStyle == currentMenuStyle
+            displayedStyle == requestedStyle
         if (!resume) {
             closeDisplayed()
-            displayedStyle = currentMenuStyle
+            displayedStyle = requestedStyle
             progress.snapTo(0f)
             closeMix.snapTo(0f)
             animationVelocity = 0f
@@ -699,6 +750,13 @@ fun LiquidGlassMenuHost(
             progress.snapTo(1f)
             animationVelocity = 0f
             fade.animateTo(1f, tween(190, easing = FastOutSlowInEasing))
+        } else if (motionEnabled && requested.matchAnchorCapsule) {
+            val source = hostState.source(requested)
+            withFrameNanos { }
+            if (source?.recorded == false) withFrameNanos { }
+            if (source?.recorded == true) hostState.drawingSourceId = source.id
+            fade.snapTo(1f)
+            animateCapsuleTo(1f, 355, LinearEasing)
         } else if (motionEnabled) {
             hostState.source(requested)?.takeIf { it.recorded }?.let {
                 hostState.drawingSourceId = it.id
@@ -766,7 +824,7 @@ fun LiquidGlassMenuHost(
                                 }
                             } else null,
                             onDismiss = { position ->
-                                if (hostState.activeMenu == null && sourceRect.contains(position)) {
+                                if (menu.keepTriggerInteractive && hostState.activeMenu == null && sourceRect.contains(position)) {
                                     hostState.show(menu)
                                 } else hostState.dismiss(menu.outsideDismissStyle)
                             }
@@ -856,26 +914,33 @@ private fun LiquidGlassMenuRow(
     motionEnabled: Boolean,
     textColor: Color,
     modifier: Modifier = Modifier,
+    tabShortcut: Boolean = false,
     onClick: () -> Unit
 ) {
     val itemSelected = item.isSelected()
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
     val itemColor = when {
         item.destructive -> AppColors.Destructive
         !isLiquidGlass && itemSelected -> AppColors.Accent
         else -> textColor
     }.copy(alpha = if (item.enabled) 1f else 0.38f)
     Row(
-        modifier.fillMaxWidth().heightIn(min = MenuItemRowHeight)
+        modifier.fillMaxWidth().heightIn(min = if (tabShortcut) TabShortcutRowHeight else MenuItemRowHeight)
             .then(if (hasSelection) Modifier.semantics { selected = itemSelected } else Modifier)
-            .clip(AppRoundedCornerShape(MenuItemCornerRadius))
-            .then(if (expanded) Modifier.background(textColor.copy(alpha = 0.10f)) else Modifier)
+            .clip(if (tabShortcut) CircleShape else AppRoundedCornerShape(MenuItemCornerRadius))
+            .drawBehind {
+                if (expanded || (tabShortcut && pressed)) {
+                    drawRect(textColor.copy(alpha = if (tabShortcut) 0.085f else 0.10f))
+                }
+            }
             .clickable(
                 enabled = enabled && item.enabled,
                 indication = null,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactions,
                 onClick = onClick
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = if (tabShortcut) 16.dp else 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (hasSelection) {
@@ -884,15 +949,20 @@ private fun LiquidGlassMenuRow(
             }
         }
         item.icon?.let {
-            Icon(it, null, tint = itemColor, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Icon(it, null, tint = itemColor, modifier = Modifier.size(if (tabShortcut) 24.dp else 16.dp))
+            Spacer(Modifier.width(if (tabShortcut) 12.dp else 6.dp))
         }
         if (hasIcons && item.icon == null) Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 item.label, color = itemColor,
-                fontSize = if (com.huangder.lumibooks.ui.theme.LocalAppTheme.current == "material3") 13.sp else com.huangder.lumibooks.ui.theme.AppType.BodySmall,
-                lineHeight = 20.sp,
+                fontSize = when {
+                    tabShortcut -> 17.sp
+                    LocalUseMaterial3Theme.current -> 13.sp
+                    else -> AppType.BodySmall
+                },
+                fontWeight = if (tabShortcut) FontWeight.Medium else null,
+                lineHeight = if (tabShortcut) 24.sp else 20.sp,
                 textAlign = if (!isLiquidGlass && item.icon == null) androidx.compose.ui.text.style.TextAlign.Center
                     else androidx.compose.ui.text.style.TextAlign.Start
             )
@@ -943,6 +1013,7 @@ private fun MenuFallbackSurface(
     isDark: Boolean,
     isLiquidGlass: Boolean,
     forceSolid: Boolean,
+    matchAnchorCapsule: Boolean,
     modifier: Modifier
 ) {
     if (forceSolid && LocalAppTheme.current == "liquid_glass") {
@@ -959,6 +1030,14 @@ private fun MenuFallbackSurface(
     }
     val frameShape = remember(shape) { DrawTimeShape(shape) }
     val outlineColor = AppColors.TextPrimary.copy(alpha = if (isDark) 0.14f else 0.08f)
+    val shadow = when {
+        matchAnchorCapsule -> Modifier.softNavigationShadow(shape, isDark)
+        isLiquidGlass -> Modifier
+        else -> Modifier.graphicsLayer {
+            this.shape = shape()
+            shadowElevation = 8.dp.toPx()
+        }
+    }
     LiquidGlassSurface(
         shape = frameShape,
         shapeProvider = shape,
@@ -969,10 +1048,7 @@ private fun MenuFallbackSurface(
         forceFallback = forceSolid,
         blurBoostProvider = blurBoost,
         fallbackBlurRadius = com.huangder.lumibooks.ui.theme.AppPresentation.OverlayFallbackBlur,
-        decorationModifier = if (isLiquidGlass) null else Modifier.graphicsLayer {
-            this.shape = shape()
-            shadowElevation = 8.dp.toPx()
-        }.drawWithContent {
+        decorationModifier = if (isLiquidGlass) shadow else shadow.drawWithContent {
             drawContent()
             // Resolve the live outline while drawing so the hairline follows the
             // liquid morph as well as the settled primary and secondary cards.
@@ -1040,6 +1116,7 @@ private class MenuMorphGeometry(
     private val droplet: Boolean,
     private val panel: Boolean,
     private val continuousCorners: Boolean,
+    private val matchAnchorCapsule: Boolean,
     private val density: Density
 ) {
     private var latest: MenuMorphSnapshot? = null
@@ -1074,13 +1151,15 @@ private class MenuMorphGeometry(
     ): MenuMorphSnapshot {
         val growth = LiquidGlassMenuMorph.growthProgress(phase, continuous)
         val staged = droplet && !legacy
+        val capsuleBounds = if (matchAnchorCapsule) LiquidGlassMenuMorph.capsuleBounds(source, target, phase) else null
         val dropletFrame = when {
-            !droplet -> null
+            !droplet || matchAnchorCapsule -> null
             legacy -> LiquidMenuGeometry.legacyFrame(source, target, phase, sourceRadius, targetRadius)
             else -> LiquidMenuGeometry.frame(source, target, phase, sourceRadius, targetRadius, style, mix)
         }
         val bounds = when {
             !animated -> target
+            capsuleBounds != null -> capsuleBounds
             dropletFrame != null -> dropletFrame.bounds
             else -> LiquidGlassMenuMorph.morphRect(source, target, phase, continuous)
         }
@@ -1092,24 +1171,27 @@ private class MenuMorphGeometry(
             else -> AppShapes.rounded(cornerRadius, continuousCorners)
         }
         val reveal = when {
+            matchAnchorCapsule -> 1f
             staged -> LiquidMenuGeometry.contentAlpha(phase, mix)
             droplet -> LiquidMenuGeometry.legacyContentAlpha(phase)
             continuous -> LiquidGlassMenuMorph.contentProgress(growth)
             else -> ((growth - 0.68f) / 0.32f).coerceIn(0f, 1f)
         }
         val handoff = when {
+            matchAnchorCapsule -> LiquidGlassMenuMorph.capsuleTabsAlpha(phase)
             staged -> LiquidMenuGeometry.squeezedSourceAlpha(phase, style, mix)
             droplet -> LiquidMenuGeometry.legacySourceAlpha(phase)
             else -> LiquidGlassMenuMorph.sourceAlpha(phase)
         }
         val smear = when {
+            matchAnchorCapsule -> (4f * handoff * (1f - handoff))
             !staged -> 0f
             style == LiquidMenuCloseStyle.Vanish -> LiquidMenuGeometry.sourceSmear(phase) * (1f - mix)
             else -> LiquidMenuGeometry.sourceSmear(phase)
         }
         return MenuMorphSnapshot(
             phase, growth, bounds, cornerRadius, dropletFrame, shape, reveal, handoff,
-            smear = smear, staged = staged
+            smear = smear, staged = staged && !matchAnchorCapsule
         )
     }
 
@@ -1169,8 +1251,10 @@ private fun AnchoredLiquidGlassMenu(
     // A menu grown from a wide capsule or field stays a compact card instead of spanning the
     // whole control, as in the reference.
     val wideSource = !isSubmenu && !spec.fadeOnlyPanel && sourceRect.width > sourceRect.height * 2.5f
-    val widthPx = with(density) { spec.width.toPx().let { if (wideSource) min(it, WideSourceMenuMaxWidth.toPx()) else it } }
-        .coerceIn(1f, (hostWidthPx - 2f * margin).coerceAtLeast(1f))
+    val desiredWidthPx = if (spec.matchAnchorCapsule) sourceRect.width else with(density) {
+        spec.width.toPx().let { if (wideSource) min(it, WideSourceMenuMaxWidth.toPx()) else it }
+    }
+    val widthPx = desiredWidthPx.coerceIn(1f, (hostWidthPx - 2f * margin).coerceAtLeast(1f))
     val menuWidth = with(density) { widthPx.toDp() }
     val aboveHeight = (sourceRect.top - safeTop - margin - gap).coerceAtLeast(1f)
     val belowHeight = (hostHeightPx - safeBottom - sourceRect.bottom - margin - gap).coerceAtLeast(1f)
@@ -1188,7 +1272,8 @@ private fun AnchoredLiquidGlassMenu(
     val overflowsRowCap = spec.content == null && spec.items.size > spec.maxVisibleItems.coerceAtLeast(1)
     val rowCapPx = with(density) {
         val rows = spec.maxVisibleItems.coerceAtLeast(1).toFloat().let { if (overflowsRowCap) it - 0.5f else it }
-        (MenuItemRowHeight * rows * density.fontScale.coerceAtLeast(1f) +
+        val rowHeight = if (spec.matchAnchorCapsule) TabShortcutRowHeight else MenuItemRowHeight
+        (rowHeight * rows * density.fontScale.coerceAtLeast(1f) +
             MenuContentPadding * (if (overflowsRowCap) 1 else 2)).toPx()
     }
     val maxContentHeight = with(density) { (if (fadeOnlyPanel) maxHeightPx else min(maxHeightPx, rowCapPx)).toDp() }
@@ -1212,15 +1297,15 @@ private fun AnchoredLiquidGlassMenu(
     ).translate(Offset(0f, safeTop))
     val sourceRadius = with(density) { (spec.anchorCornerRadius ?: source?.cornerRadius)?.toPx() }
         ?: LiquidGlassMenuMorph.capsuleCornerRadiusPx(sourceRect)
-    val targetRadius = LiquidGlassMenuMorph.TargetCornerRadiusDp * density.density
-    val continuousCorners = AppShapes.usesContinuousCorners(LocalAppTheme.current)
+    val targetRadius = if (spec.matchAnchorCapsule) sourceRadius else LiquidGlassMenuMorph.TargetCornerRadiusDp * density.density
+    val continuousCorners = !spec.matchAnchorCapsule && AppShapes.usesContinuousCorners(LocalAppTheme.current)
     val sourceProvider = liveSource ?: remember(sourceRect) { { sourceRect } }
     val targetProvider = if (placeSubmenu != null) remember(placeSubmenu, widthPx, measuredHeightPx) {
         { placeSubmenu(widthPx, measuredHeightPx.coerceAtLeast(1f)) }
     } else remember(targetRect) { { targetRect } }
     val geometry = remember(
         progress, closeMix, sourceProvider, targetProvider, sourceRadius, targetRadius, animated,
-        motionEnabled, continuous, droplet, legacyDroplet, fadeOnlyPanel, continuousCorners, density
+        motionEnabled, continuous, droplet, legacyDroplet, fadeOnlyPanel, continuousCorners, spec.matchAnchorCapsule, density
     ) {
         MenuMorphGeometry(
             progress = progress,
@@ -1231,7 +1316,7 @@ private fun AnchoredLiquidGlassMenu(
             sourceRadius = sourceRadius, targetRadius = targetRadius,
             animated = animated, motionEnabled = motionEnabled, continuous = continuous,
             droplet = droplet, panel = fadeOnlyPanel, continuousCorners = continuousCorners,
-            density = density
+            matchAnchorCapsule = spec.matchAnchorCapsule, density = density
         )
     }
     val childReturnProgress = remember { Animatable(1f) }
@@ -1332,7 +1417,8 @@ private fun AnchoredLiquidGlassMenu(
             else -> LiquidGlassMenuMorph.containerAlpha(geometry.current().phase)
         }
     }
-    val alignment = LiquidGlassMenuMorph.nearAlignment(sourceRect, targetRect)
+    val alignment = if (spec.matchAnchorCapsule) Alignment.BottomCenter
+    else LiquidGlassMenuMorph.nearAlignment(sourceRect, targetRect)
     val reduceTransparency = LocalReduceTransparency.current
     val contentOptics = if (droplet && glassSurface) rememberMenuOptics() else null
     val panelContentBackdrop = rememberLayerBackdrop()
@@ -1346,7 +1432,9 @@ private fun AnchoredLiquidGlassMenu(
     val blurContent = Build.VERSION.SDK_INT >= 31 && animated && !reduceTransparency
     val densityScale = density.density
     // The squeezed trigger replaces the glass at both ends of the exchange.
-    val surfaceAlpha = Modifier.graphicsLayer { alpha = 1f - handoffAlpha(geometry.current()) }
+    val surfaceAlpha = Modifier.graphicsLayer {
+        alpha = if (spec.matchAnchorCapsule && ownsSource()) 1f else 1f - handoffAlpha(geometry.current())
+    }
     val smearPx = with(density) { 5.dp.toPx() }
     // The extra frosting only clears up while opening. A closing droplet keeps a steady blur,
     // so the backdrop effect is not rebuilt with a new radius on every frame of the return.
@@ -1376,12 +1464,22 @@ private fun AnchoredLiquidGlassMenu(
                 detectTapGestures { position ->
                     // Tapping the trigger while the menu is on its way out reopens it.
                     val inHost = position + currentGeometry.current().bounds.topLeft
-                    val reopen = hostState.activeMenu == null && currentSourceRect.contains(inHost)
+                    val reopen = currentSpec.keepTriggerInteractive && hostState.activeMenu == null && currentSourceRect.contains(inHost)
                     if (reopen) hostState.show(currentSpec) else hostState.dismiss()
                 }
             }
     ) {
-        if (glassSurface) {
+        if (glassSurface && spec.matchAnchorCapsule) {
+            NavigationLiquidMenuSurface(
+                shape = { geometry.current().shape },
+                menuSize = DpSize(menuWidth, with(density) { measuredHeightPx.coerceAtLeast(1f).toDp() }),
+                backdrop = menuBackdrop,
+                baseColor = color,
+                isDark = isDark,
+                transparency = transparency,
+                modifier = Modifier.matchParentSize().then(surfaceAlpha)
+            )
+        } else if (glassSurface) {
             LiquidMenuSurface(
                 // Animation style changes motion only; ordinary and unanchored
                 // menus retain the same settled glass lens as the liquid morph.
@@ -1403,21 +1501,24 @@ private fun AnchoredLiquidGlassMenu(
                 isDark = isDark,
                 isLiquidGlass = isLiquidGlass,
                 forceSolid = spec.forceSolid,
+                matchAnchorCapsule = spec.matchAnchorCapsule,
                 modifier = Modifier.matchParentSize()
                     .then(if (fadeOnlyPanel) Modifier.layerBackdrop(panelContentBackdrop) else Modifier)
                     .then(surfaceAlpha)
             )
         }
         if (source != null) {
-            // Opening: the whole trigger is squeezed into the droplet and smeared, so a wide
+            // Navigation records the tab content only, so it fades above a single glass surface.
+            // Other triggers are squeezed into the droplet and smeared, so a wide
             // capsule visibly contracts instead of a corner of it sliding away.
             Box(
                 Modifier.matchParentSize()
                     .graphicsLayer {
                         val morph = geometry.current()
                         alpha = handoffAlpha(morph)
-                        val blurPx = if (blurContent && morph.staged) morph.smear * smearPx else 0f
-                        renderEffect = if (blurPx > 0.5f) BlurEffect(blurPx, blurPx * 0.35f, TileMode.Decal) else null
+                        val blurPx = if (blurContent && (morph.staged || spec.matchAnchorCapsule)) morph.smear * smearPx else 0f
+                        renderEffect = if (spec.matchAnchorCapsule) contentBlur.at(blurPx)
+                        else if (blurPx > 0.5f) BlurEffect(blurPx, blurPx * 0.35f, TileMode.Decal) else null
                     }
                     .clearAndSetSemantics {}
                     .drawWithContent {
@@ -1426,18 +1527,20 @@ private fun AnchoredLiquidGlassMenu(
                         // (the layer alpha hides it). A RenderNode that no drawn parent references
                         // loses its display list, and the return would then replay an empty layer.
                         if (!source.recorded) return@drawWithContent
-                        val layerSize = source.layer.size
+                        val layer = source.handoffLayer
+                        val layerSize = layer.size
                         if (layerSize.width <= 0 || layerSize.height <= 0) return@drawWithContent
                         if (morph.staged) {
                             scale(size.width / layerSize.width, size.height / layerSize.height, Offset.Zero) {
-                                drawLayer(source.layer)
+                                drawLayer(layer)
                             }
                             return@drawWithContent
                         }
                         val sourceScale = min(size.width / layerSize.width, size.height / layerSize.height).coerceAtMost(1f)
                         val x = if (LiquidGlassMenuMorph.nearEdgeBiasX(sourceRect, targetRect) > 0f) size.width - layerSize.width * sourceScale else 0f
-                        val y = if (LiquidGlassMenuMorph.nearEdgeBiasY(sourceRect, targetRect) > 0f) size.height - layerSize.height * sourceScale else 0f
-                        translate(x, y) { scale(sourceScale, sourceScale, Offset.Zero) { drawLayer(source.layer) } }
+                        val growsUp = spec.matchAnchorCapsule || LiquidGlassMenuMorph.nearEdgeBiasY(sourceRect, targetRect) > 0f
+                        val y = if (growsUp) size.height - layerSize.height * sourceScale else 0f
+                        translate(x, y) { scale(sourceScale, sourceScale, Offset.Zero) { drawLayer(layer) } }
                     }
             )
         }
@@ -1487,7 +1590,10 @@ private fun AnchoredLiquidGlassMenu(
                 Modifier.wrapContentSize(alignment, unbounded = true)
                     .requiredSize(with(density) { hostWidthPx.toDp() }, maxContentHeight)
             } else {
-                Modifier.requiredWidth(menuWidth).wrapContentHeight(align = Alignment.Top, unbounded = true)
+                Modifier.requiredWidth(menuWidth).wrapContentHeight(
+                    align = if (spec.matchAnchorCapsule) Alignment.Bottom else Alignment.Top,
+                    unbounded = true
+                )
             }
             val menuScrollState = rememberScrollState()
             val lazyMenuState = rememberLazyListState()
@@ -1503,7 +1609,9 @@ private fun AnchoredLiquidGlassMenu(
                     .graphicsLayer {
                         val reveal = geometry.current().reveal
                         // Rows that have faded out are skipped instead of blurred every frame.
-                        val blurPx = if (blurContent && reveal > 0.01f) LiquidGlassMenuMorph.contentBlurDp(reveal).dp.toPx() else 0f
+                        val blurPx = if (blurContent && spec.matchAnchorCapsule) {
+                            (1f - LiquidGlassMenuMorph.capsuleRowsAlpha(geometry.current().phase)) * 5.dp.toPx()
+                        } else if (blurContent && reveal > 0.01f) LiquidGlassMenuMorph.contentBlurDp(reveal).dp.toPx() else 0f
                         val blurring = blurPx > 0.1.dp.toPx()
                         renderEffect = if (blurring) contentBlur.at(blurPx) else null
                         // Bounded like Modifier.blur while the effect is active. Blur is linear,
@@ -1560,9 +1668,18 @@ private fun AnchoredLiquidGlassMenu(
                         LiquidGlassMenuRow(
                             item = item, enabled = enabled, isLiquidGlass = isLiquidGlass,
                             hasSelection = hasSelection, hasIcons = hasIcons,
-                            expanded = !isSubmenu && displayedChild == index,
+                            expanded = !isSubmenu && (displayedChild == index || spec.highlightedRow?.invoke() == index),
+                            tabShortcut = spec.matchAnchorCapsule,
                             motionEnabled = motionEnabled, textColor = textColor,
-                            modifier = Modifier.onGloballyPositioned { coordinates ->
+                            modifier = Modifier.then(
+                                if (spec.matchAnchorCapsule && animated) Modifier.graphicsLayer {
+                                    val shown = LiquidGlassMenuMorph.capsuleRowReveal(geometry.current().phase, index, spec.items.size)
+                                    alpha = shown
+                                    translationY = (1f - shown) * 12.dp.toPx()
+                                    // The row group shares one blur effect during the handoff.
+                                } else Modifier
+                            ).onGloballyPositioned { coordinates ->
+                                spec.rowPositioned?.invoke(index, coordinates)
                                 val viewportCoordinates = contentCoordinates
                                 if (viewportCoordinates?.isAttached == true && coordinates.isAttached) {
                                     rowRects[index] = viewportCoordinates.localBoundingBoxOf(coordinates, clipBounds = false)

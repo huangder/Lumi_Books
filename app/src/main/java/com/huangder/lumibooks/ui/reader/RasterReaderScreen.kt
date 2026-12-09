@@ -139,6 +139,7 @@ import androidx.core.content.ContextCompat
 import com.huangder.lumibooks.tts.TtsPlaybackState
 import com.huangder.lumibooks.ui.animation.AppEasing
 import com.huangder.lumibooks.ui.animation.cardPressEffect
+import com.huangder.lumibooks.ui.components.AppLoadingIndicator
 import com.huangder.lumibooks.ui.components.ConfigurableBottomSheetBackHandler
 import com.huangder.lumibooks.ui.components.ConfigurableBackHandler
 import com.huangder.lumibooks.ui.components.LiquidGlassSurface
@@ -150,9 +151,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import com.huangder.lumibooks.ui.components.animateBottomSheetIn
 import com.huangder.lumibooks.ui.components.animateBottomSheetOut
 import com.huangder.lumibooks.ui.components.LiquidGlassColumnSheetContainer
+import com.huangder.lumibooks.ui.components.LiquidGlassSegmentedControl
 import com.huangder.lumibooks.ui.components.materialBottomSheetMotion
 import com.huangder.lumibooks.ui.components.adaptiveSheetFrame
 import com.huangder.lumibooks.ui.components.ReaderSystemBarStyle
+import com.huangder.lumibooks.ui.components.readerStatusBarPadding
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.AppType
 import com.huangder.lumibooks.ui.theme.KaiTi
@@ -173,6 +176,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.huangder.lumibooks.MainActivity
 import com.huangder.lumibooks.domain.model.ReaderVolumeKeyAction
+import com.huangder.lumibooks.domain.model.CatalogProgressScope
 import com.huangder.lumibooks.domain.model.Bookmark
 import com.huangder.lumibooks.domain.model.BookFormat
 import com.huangder.lumibooks.domain.model.ReaderBarLayout
@@ -470,6 +474,7 @@ fun RasterReaderScreen(
     onOpenBook: (String) -> Unit,
     onFirstContentDrawn: () -> Unit = {},
     readerActive: Boolean = true,
+    consumeListeningResume: (() -> Boolean)? = null,
     viewModel: ReaderViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -554,7 +559,7 @@ fun RasterReaderScreen(
                 } else onNavigateBack()
             }
             if (keepListening) viewModel.continueTtsOutsideReader(finishExit) else {
-                viewModel.stopTts()
+                if (viewModel.isListeningToThisBook()) viewModel.stopTts()
                 finishExit()
             }
         }
@@ -563,7 +568,6 @@ fun RasterReaderScreen(
         viewModel.requestTtsReaderExit(onAsk = { showTtsExitDialog = true }, onExit = completeReaderExit)
     }
     val openBookFromReader: (String) -> Unit = { targetBookId ->
-        viewModel.stopTts()
         onOpenBook(targetBookId)
     }
     val isAnySheetOpen = tagEditorTarget != null || showPdfToc || showPdfBookmarks || pendingBookmarkRemarkId != null || conversionSheet != null || showImageAdjustments || pdfText?.editing == true || pdfText?.showNotes == true || pdfText?.actionSheetOpen == true || pdfText?.selection != null
@@ -661,7 +665,7 @@ fun RasterReaderScreen(
             Modifier.fillMaxSize().background(rasterBackgroundColor),
             Alignment.Center
         ) {
-            CircularProgressIndicator(color = AppColors.TextSecondary)
+            AppLoadingIndicator(background = rasterBackgroundColor)
         }
         return
     }
@@ -670,6 +674,25 @@ fun RasterReaderScreen(
     // CBZ keeps the ZIP index open, so rapid scrolling never pays for per-page setup.
     val bookFormat = book?.format
     val contentRevision = uiState.contentRevision
+    val catalogScope by viewModel.catalogProgressScope.collectAsState()
+    val chapterCatalog = catalogScope == CatalogProgressScope.CHAPTER
+    var pdfOutline by remember(filePath, bookFormat, contentRevision) {
+        mutableStateOf<List<PdfOutlineEntry>?>(if (bookFormat == BookFormat.PDF) null else emptyList())
+    }
+    val needsPdfOutline = bookFormat == BookFormat.PDF && (showPdfToc || chapterCatalog)
+    LaunchedEffect(filePath, contentRevision, needsPdfOutline) {
+        if (needsPdfOutline && pdfOutline == null) {
+            pdfOutline = loadPdfOutline(context, filePath)
+        }
+    }
+    val comicChapterGroups = remember(comicIndex, uiState.comicChapterEntries) {
+        comicIndex?.let { index ->
+            index.pages.mapIndexedNotNull { pageIndex, page ->
+                if (index.pages.getOrNull(pageIndex - 1)?.chapterIndex == page.chapterIndex) null
+                else index.chapterTitles.getOrNull(page.chapterIndex).orEmpty() to pageIndex
+            }
+        } ?: uiState.comicChapterEntries.map { it.title to it.chapterIndex }
+    }
     var pageSource by remember(filePath, bookFormat, contentRevision) {
         mutableStateOf<BitmapPageSource?>(null)
     }
@@ -1164,6 +1187,10 @@ fun RasterReaderScreen(
     val startTtsWithPermission = rememberTtsStartWithNotificationPermission(bookId) { restore ->
         viewModel.startPdfTts(filePath, currentPage, pageCount, restoreSavedPosition = restore)
     }
+    val listeningResumeReady = readerActive && firstPagePrepared && !uiState.isLoading && !isComic
+    LaunchedEffect(consumeListeningResume != null, listeningResumeReady) {
+        if (listeningResumeReady && consumeListeningResume?.invoke() == true) startTtsWithPermission(true)
+    }
     val requestTtsStart: () -> Unit = {
         ttsRevealKey++
         showMenu = false
@@ -1312,14 +1339,14 @@ fun RasterReaderScreen(
         }
     }
 
-    // Customizable reader menu (debug builds only); null keeps the built-in PDF and comic menus.
+    // Customizable reader menu; null keeps the built-in PDF and comic menus.
     val readerControlSettings = uiState.readerControlSettings
     val rasterControlBinding: ReaderControlBinding? = if (ReaderCustomization.enabled) {
         ReaderControlBinding(
             kind = ReaderKind.RASTER,
             isAvailable = { control ->
                 control.supports(ReaderKind.RASTER) && when (control) {
-                    ReaderControl.LISTEN -> !isComic
+                    ReaderControl.LISTEN, ReaderControl.TTS_PLAY_PAUSE -> !isComic
                     ReaderControl.READING_DIRECTION -> isComic
                     ReaderControl.TWO_PAGE_SPREAD -> isComic && isHorizontal
                     ReaderControl.NOTES -> !isComic && pdfText != null
@@ -1358,6 +1385,7 @@ fun RasterReaderScreen(
                         showMenu = false
                     }
                     ReaderControl.LISTEN -> requestTtsStart()
+                    ReaderControl.TTS_PLAY_PAUSE -> viewModel.playOrPauseTts(requestTtsStart)
                     ReaderControl.BOOKMARK -> toggleRasterBookmark()
                     ReaderControl.PAGE_MODE -> toggleRasterPageMode()
                     ReaderControl.ZOOM_LOCK -> viewModel.setRasterZoomLocked(!uiState.rasterZoomLocked, scale)
@@ -1450,8 +1478,9 @@ fun RasterReaderScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { readerViewportOrigin = it.boundsInWindow().topLeft }
             .background(rasterBackgroundColor)
+            .readerStatusBarPadding()
+            .onGloballyPositioned { readerViewportOrigin = it.boundsInWindow().topLeft }
     ) {
         // PDF 页面（上下连续滚动 / 上下分页 / 相册式左右分页）
         Box(
@@ -1999,6 +2028,21 @@ fun RasterReaderScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             Box(Modifier.fillMaxSize().onGloballyPositioned { menuViewportCoordinates = it }) {
+                val chapterStarts = remember(pdfOutline, comicChapterGroups) {
+                    pdfOutline.orEmpty().mapNotNull { it.pageIndex } + comicChapterGroups.map { it.second }
+                }
+                val catalogPages = when {
+                    !chapterCatalog -> 0 until pageCount
+                    pdfOutline == null -> null
+                    else -> rasterCatalogChapterRange(currentPage, pageCount, chapterStarts)
+                }
+                val catalogProgress = when {
+                    catalogPages == null || pageCount <= 0 -> 0f
+                    chapterCatalog -> catalogPageProgressPercent(
+                        currentPage - catalogPages.first, catalogPages.last - catalogPages.first + 1
+                    )
+                    else -> ((currentPage + 1).toFloat() / pageCount * 100f).coerceIn(0f, 100f)
+                }
                 PdfBottomMenu(
                     onCatalogBoundsChanged = { bounds ->
                         val origin = menuViewportCoordinates?.takeIf { it.isAttached }?.boundsInWindow(clipBounds = false)?.topLeft
@@ -2011,13 +2055,9 @@ fun RasterReaderScreen(
                     } else {
                         book?.title ?: ""
                     },
-                    chapterProgress = if (pageCount > 0) {
-                        ((currentPage + 1).toFloat() / pageCount * 100f).coerceIn(0f, 100f)
-                    } else {
-                        0f
-                    },
+                    chapterProgress = catalogProgress,
                     pageSource = pageSource,
-                    pdfPageCount = pageCount,
+                    catalogPages = catalogPages,
                     conversionState = conversionState,
                     glassContentScrimColor = pdfGlassContentScrim,
                     isComic = isComic,
@@ -2046,8 +2086,7 @@ fun RasterReaderScreen(
                          catalogSeekJob.value?.cancel()
                          catalogSeekJob.value = scope.launch { scrollToPdfPage(page, animate = false) }
                      },
-                     onCatalogProgressDragEnd = { finalProgress ->
-                         val targetPage = pdfPageIndexForProgress(finalProgress, pageCount)
+                     onCatalogProgressDragEnd = { targetPage ->
                          isCatalogScrubbing = false
                          lastSavedPage = targetPage
                          viewModel.saveProgressDirect(
@@ -2201,6 +2240,7 @@ fun RasterReaderScreen(
             }
             RasterImageAdjustmentSheet(
                 settings = uiState.imageAdjustments,
+                onShowReaderStatusBarChange = viewModel::saveShowReaderStatusBar,
                 eInk = eInkMode,
                 cropMode = if (manualCropEnabled) 2 else if (uiState.rasterHorizontalCropEnabled) 1 else 0,
                 manualCrop = manualCrop,
@@ -2234,13 +2274,19 @@ fun RasterReaderScreen(
 
         // ── PDF 目录缩略图 Sheet ──
         pdfText?.let { controller ->
+            var annotationJumpJob by remember(controller) { mutableStateOf<Job?>(null) }
             PdfTextAnnotationOverlays(controller, viewModel, uiState.selectionMenuItems, availableAnnotationTags,
                 pdfGlassBackdrop.takeIf { capturePdfBackdrop }, pageCount = pageCount,
+                showSearchNavigation = readerActive && openingComplete && !showMenu && !isAnySheetOpen && !annotationMode,
+                searchNavigationModifier = Modifier.align(Alignment.BottomCenter),
+                solidSearchNavigation = eInkMode,
                 onEditTags = { tagEditorTarget = it.syncId to false },
                 onJump = { note ->
                     controller.showNotes = false
                     controller.clear()
-                    scope.launch {
+                    controller.flash = null
+                    annotationJumpJob?.cancel()
+                    annotationJumpJob = scope.launch {
                         scale = 1f
                         offsetX = 0f
                         offsetY = 0f
@@ -2272,13 +2318,8 @@ fun RasterReaderScreen(
             pageCount = pageCount,
             currentPage = currentPage,
             bookmarkedPages = bookmarkedPages,
-            chapterGroups = (comicIndex?.let { index ->
-                index.pages.map { it.chapterIndex }.distinct().map { chapter ->
-                    com.huangder.lumibooks.util.parser.TocEntry(index.chapterTitles.getOrNull(chapter).orEmpty(), 1, index.pageForChapter(chapter))
-                }
-            } ?: uiState.comicChapterEntries).map { entry ->
-                entry.title to entry.chapterIndex
-            },
+            outline = pdfOutline,
+            chapterGroups = comicChapterGroups,
             onPageSelected = { page ->
                 scope.launch {
                     scrollToPdfPage(page)
@@ -3027,7 +3068,7 @@ private fun PdfBottomMenu(
     chapterTitle: String,
     chapterProgress: Float,
     pageSource: BitmapPageSource?,
-    pdfPageCount: Int,
+    catalogPages: IntRange?,
     conversionState: PdfConversionState,
     glassContentScrimColor: Color,
     isComic: Boolean = false,
@@ -3042,7 +3083,7 @@ private fun PdfBottomMenu(
     onCatalogClick: () -> Unit,
     onCatalogProgressDragStart: (() -> Unit)? = null,
     onCatalogProgressPageChange: ((Int) -> Unit)? = null,
-    onCatalogProgressDragEnd: ((Float) -> Unit)? = null,
+    onCatalogProgressDragEnd: ((Int) -> Unit)? = null,
     onAnnotationClick: () -> Unit,
     onNotesClick: (() -> Unit)? = null,
     onBookmarksClick: () -> Unit,
@@ -3079,7 +3120,7 @@ private fun PdfBottomMenu(
                         title = chapterTitle,
                         progress = chapterProgress,
                         pageSource = pageSource,
-                        pageCount = pdfPageCount,
+                        pages = catalogPages,
                         glassContentScrimColor = glassContentScrimColor,
                         onClick = onCatalogClick,
                         onProgressDragStart = onCatalogProgressDragStart,
@@ -3143,7 +3184,7 @@ private fun PdfBottomMenu(
                 title = chapterTitle,
                 progress = chapterProgress,
                 pageSource = pageSource,
-                pageCount = pdfPageCount,
+                pages = catalogPages,
                 glassContentScrimColor = glassContentScrimColor,
                 onClick = onCatalogClick,
                 onProgressDragStart = onCatalogProgressDragStart,
@@ -3710,17 +3751,18 @@ private fun PdfCatalogCapsule(
     title: String,
     progress: Float,
     pageSource: BitmapPageSource?,
-    pageCount: Int,
+    pages: IntRange?,
     glassContentScrimColor: Color,
     onClick: () -> Unit,
     onProgressDragStart: (() -> Unit)? = null,
     onProgressPageChange: ((Int) -> Unit)? = null,
-    onProgressDragEnd: ((Float) -> Unit)? = null
+    onProgressDragEnd: ((Int) -> Unit)? = null
 ) {
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     var dragProgress by remember { mutableFloatStateOf(progress) }
     var isDragging by remember { mutableStateOf(false) }
+    var dragPages by remember { mutableStateOf<IntRange?>(null) }
     var previewBitmap by remember(pageSource) { mutableStateOf<Bitmap?>(null) }
     val dragSession = remember { CatalogProgressDragSession() }
     val scrubTracker = remember { CatalogProgressScrubTracker() }
@@ -3729,14 +3771,16 @@ private fun PdfCatalogCapsule(
     val latestOnPageChange = rememberUpdatedState(onProgressPageChange)
     val latestOnDragEnd = rememberUpdatedState(onProgressDragEnd)
     val latestExternalProgress = rememberUpdatedState(progress)
-    val latestPageCount = rememberUpdatedState(pageCount)
+    val latestPages = rememberUpdatedState(pages)
 
     LaunchedEffect(progress) {
         if (!isDragging) dragProgress = progress
     }
 
     val displayProgress = if (isDragging) dragProgress else progress
-    val previewPage = pdfPageIndexForProgress(displayProgress, pageCount)
+    val previewPage = dragPages?.let {
+        it.first + pdfPageIndexForProgress(displayProgress, it.last - it.first + 1)
+    }
     val previewWidth = (LocalConfiguration.current.screenWidthDp - 120)
         .coerceIn(224, 248)
         .dp
@@ -3748,7 +3792,7 @@ private fun PdfCatalogCapsule(
 
     // Render a reasonably dense bitmap once, then let Compose scale it into the large card.
     LaunchedEffect(pageSource, previewPage, isDragging) {
-        if (pageCount <= 0 || !isDragging) {
+        if (previewPage == null || !isDragging) {
             previewBitmap = null
             return@LaunchedEffect
         }
@@ -3760,7 +3804,7 @@ private fun PdfCatalogCapsule(
             .fillMaxWidth()
             .height(48.dp)
     ) {
-        if (isDragging) {
+        if (isDragging && previewPage != null) {
             LiquidGlassSurface(
                 shape = AppRoundedCornerShape(16.dp),
                 fallbackColor = AppColors.CardBg,
@@ -3872,13 +3916,15 @@ private fun PdfCatalogCapsule(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(onProgressDragEnd != null) {
-                    if (latestOnDragEnd.value == null) {
+                .pointerInput(onProgressDragEnd != null && pages?.isEmpty() == false) {
+                    if (latestOnDragEnd.value == null || latestPages.value?.isEmpty() != false) {
                         detectTapGestures(onTap = { latestOnClick.value() })
                         return@pointerInput
                     }
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        val targetPages = latestPages.value ?: return@awaitEachGesture
+                        val targetPageCount = targetPages.last - targetPages.first + 1
                         var cumulativeDrag = 0f
                         var dragging = false
                         var committed = false
@@ -3889,8 +3935,14 @@ private fun PdfCatalogCapsule(
                             val nextProgress = dragSession.dragBy(dragDp * 0.25f)
                             dragProgress = nextProgress
                             scrubTracker
-                                .nextSeek(nextProgress, latestPageCount.value)
-                                ?.let { page -> latestOnPageChange.value?.invoke(page) }
+                                .nextSeek(nextProgress, targetPageCount)
+                                ?.let { page -> latestOnPageChange.value?.invoke(targetPages.first + page) }
+                        }
+                        fun finishDrag() {
+                            dragSession.finish { percent ->
+                                val page = pdfPageIndexForProgress(percent, targetPageCount)
+                                latestOnDragEnd.value?.invoke(targetPages.first + page)
+                            }
                         }
                         try {
                             while (true) {
@@ -3902,6 +3954,7 @@ private fun PdfCatalogCapsule(
                                     if (kotlin.math.abs(cumulativeDrag) >= viewConfiguration.touchSlop) {
                                         dragging = true
                                         isDragging = true
+                                        dragPages = targetPages
                                         dragSession.begin(latestExternalProgress.value)
                                         scrubTracker.reset()
                                         latestOnDragStart.value?.invoke()
@@ -3918,7 +3971,7 @@ private fun PdfCatalogCapsule(
                                         latestOnClick.value()
                                     } else {
                                         committed = true
-                                        dragSession.finish { latestOnDragEnd.value?.invoke(it) }
+                                        finishDrag()
                                     }
                                     break
                                 }
@@ -3928,9 +3981,10 @@ private fun PdfCatalogCapsule(
                             if (dragging && !committed) {
                                 // 手势被系统抢占打断时，阅读位置在拖动中已经跟着走了，
                                 // 这里仍然按当前进度收尾，避免停留在"跳到一半"的状态。
-                                dragSession.finish { latestOnDragEnd.value?.invoke(it) }
+                                finishDrag()
                             }
                             isDragging = false
+                            dragPages = null
                         }
                     }
                 }
@@ -4764,7 +4818,7 @@ private fun distanceToSegmentSquared(point: PdfInkPoint, start: PdfInkPoint, end
     )
 }
 
-// ── PDF 目录缩略图 Sheet ──
+// ── PDF 目录与缩略图 Sheet ──
 
 @Composable
 private fun PdfTocSheet(
@@ -4773,6 +4827,7 @@ private fun PdfTocSheet(
     pageCount: Int,
     currentPage: Int,
     bookmarkedPages: Set<Int>,
+    outline: List<PdfOutlineEntry>?,
     /** 漫画的"话"分组（分组标题 → 首页页号）；为空时退化为纯页缩略图网格。 */
     chapterGroups: List<Pair<String, Int>> = emptyList(),
     onPageSelected: (Int) -> Unit,
@@ -4786,12 +4841,16 @@ private fun PdfTocSheet(
     val sheetOffset = remember { Animatable(1f) }
     var isClosing by remember { mutableStateOf(false) }
     var pendingPage by remember { mutableStateOf<Int?>(null) }
+    var thumbnailsSelected by remember { mutableStateOf(false) }
+    val showTabs = outline == null || outline.isNotEmpty()
+    val showOutline = showTabs && !thumbnailsSelected
     val gridState = rememberLazyGridState()
+    val outlineState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val predictiveBackProgress = ConfigurableBottomSheetBackHandler { isClosing = true }
 
-    val gridEntries = remember(pageCount, chapterGroups) {
-        buildList {
+    val gridEntries = remember(pageCount, chapterGroups, showOutline) {
+        if (showOutline) emptyList() else buildList {
             val groupLabelsByPage = chapterGroups
                 .filter { (_, firstPage) -> firstPage in 0 until pageCount }
                 .associate { (label, firstPage) -> firstPage to label }
@@ -4807,8 +4866,8 @@ private fun PdfTocSheet(
         gridEntries.indexOfFirst { it is PdfTocGridEntry.Page && it.pageIndex == currentPage }
     }
 
-    LaunchedEffect(visible, currentGridIndex) {
-        if (!visible || currentGridIndex < 0) return@LaunchedEffect
+    LaunchedEffect(currentGridIndex) {
+        if (currentGridIndex < 0) return@LaunchedEffect
         androidx.compose.runtime.snapshotFlow { gridState.layoutInfo.viewportSize.height }
             .first { it > 0 }
         gridState.scrollToItem(currentGridIndex)
@@ -4870,6 +4929,43 @@ private fun PdfTocSheet(
 
             Spacer(Modifier.height(16.dp))
 
+            if (showTabs) {
+                LiquidGlassSegmentedControl(
+                    itemCount = 2,
+                    selectedIndex = if (showOutline) 0 else 1,
+                    onSelected = { thumbnailsSelected = it == 1 },
+                    modifier = Modifier.fillMaxWidth()
+                ) { index, selected ->
+                    Text(
+                        text = stringResource(if (index == 0) R.string.pdf_toc else R.string.pdf_toc_thumbnails),
+                        fontSize = AppType.BodySmall,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            if (showOutline) {
+                if (outline == null) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        AppLoadingIndicator(background = AppColors.CardBg)
+                    }
+                } else {
+                    PdfOutlineList(
+                        entries = outline,
+                        currentPage = currentPage,
+                        listState = outlineState,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        onPageSelected = { page ->
+                            pendingPage = page
+                            isClosing = true
+                        }
+                    )
+                }
+                return@LiquidGlassColumnSheetContainer
+            }
+
             // 缩略图网格（3 列）
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 LazyVerticalGrid(
@@ -4925,6 +5021,74 @@ private fun PdfTocSheet(
                         }
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PdfOutlineList(
+    entries: List<PdfOutlineEntry>,
+    currentPage: Int,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    modifier: Modifier,
+    onPageSelected: (Int) -> Unit
+) {
+    val activeIndex = remember(entries, currentPage) {
+        var bestPage = -1
+        var bestIndex = -1
+        entries.forEachIndexed { index, entry ->
+            val page = entry.pageIndex
+            if (page != null && page in bestPage..currentPage) {
+                bestPage = page
+                bestIndex = index
+            }
+        }
+        bestIndex
+    }
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0) listState.scrollToItem(activeIndex)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        items(entries.size) { index ->
+            val entry = entries[index]
+            val page = entry.pageIndex
+            val active = index == activeIndex
+            val titleColor = when {
+                active -> AppColors.Accent
+                page == null -> AppColors.TextSecondary
+                else -> AppColors.TextPrimary
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(AppRoundedCornerShape(8.dp))
+                    .background(if (active) AppColors.Accent.copy(alpha = 0.12f) else Color.Transparent)
+                    .then(if (page != null) Modifier.clickable { onPageSelected(page) } else Modifier)
+                    .heightIn(min = 48.dp)
+                    .padding(start = (8 + 14 * entry.depth.coerceAtMost(5)).dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = entry.title,
+                    modifier = Modifier.weight(1f),
+                    fontSize = AppType.BodySmall,
+                    fontWeight = if (active || page == null) FontWeight.SemiBold else FontWeight.Normal,
+                    color = titleColor
+                )
+                if (page != null) {
+                    Text(
+                        text = stringResource(R.string.pdf_page_desc, page + 1),
+                        fontSize = AppType.Footnote,
+                        color = titleColor
+                    )
+                }
             }
         }
     }

@@ -17,11 +17,11 @@ class EpubDirectNavigationHostInstrumentedTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val host = EpubPageTurnHost(context)
+            val staged = host.nextWebView
             host.layout(0, 0, 1080, 1920)
             host.allWebViews().forEach { it.layout(0, 0, 1080, 1920) }
 
             val originalActive = host.activeWebView
-            val staged = host.nextWebView
             val source = EpubPageTarget(chapterIndex = 2, pageIndex = 4)
             val target = EpubPageTarget(chapterIndex = 7, pageIndex = 1)
             host.setCurrentPage(source.chapterIndex, source.pageIndex, pageCount = 9)

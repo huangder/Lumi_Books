@@ -52,16 +52,17 @@ internal class LiquidGlassTabMotionState(
     private val animationScope: CoroutineScope,
     initialValue: Float,
     private val valueRange: ClosedFloatingPointRange<Float>,
-    private val motionEnabled: Boolean
+    private val motionEnabled: Boolean,
+    expressive: Boolean = false
 ) {
     private val visibilityThreshold = 0.001f
     private val initialScale = 1f
     private val pressedScale = if (motionEnabled) 78f / 56f else initialScale
 
-    private val valueAnimationSpec = if (motionEnabled) {
-        spring(1f, 1000f, visibilityThreshold)
-    } else {
-        snap()
+    private val valueAnimationSpec = when {
+        !motionEnabled -> snap()
+        expressive -> spring(0.68f, 600f, visibilityThreshold)
+        else -> spring(1f, 1000f, visibilityThreshold)
     }
     private val velocityAnimationSpec = if (motionEnabled) {
         spring(0.5f, 300f, visibilityThreshold * 10f)
@@ -172,7 +173,16 @@ internal class LiquidGlassTabMotionState(
         release()
     }
 
-    private fun moveTo(value: Float, trackVelocity: Boolean) {
+    fun slideToValue(value: Float) {
+        pressed = false
+        moveJob?.cancel()
+        pressJob?.cancel()
+        releaseJob?.cancel()
+        velocityJob?.cancel()
+        moveTo(value, trackVelocity = false, resetDeformation = true)
+    }
+
+    private fun moveTo(value: Float, trackVelocity: Boolean, resetDeformation: Boolean = false) {
         val target = value.coerceIn(valueRange)
         // Publish the requested destination before scheduling the animation, so
         // rapid pointer events accumulate against the latest request.
@@ -180,6 +190,12 @@ internal class LiquidGlassTabMotionState(
         val generation = ++moveGeneration
         moveJob = animationScope.launch {
             if (generation != moveGeneration) return@launch
+            if (resetDeformation) {
+                pressProgressAnimation.snapTo(0f)
+                scaleXAnimation.snapTo(initialScale)
+                scaleYAnimation.snapTo(initialScale)
+                velocityAnimation.snapTo(0f)
+            }
             // Let Animatable replace its own running mutation: cancelling it first
             // would discard the current velocity/frame time on every drag sample.
             valueAnimation.animateTo(target, valueAnimationSpec) {
@@ -270,8 +286,9 @@ internal class LiquidGlassTabInteractiveHighlight(
         drawContent()
     }
 
-    val gestureModifier: Modifier = Modifier.pointerInput(animationScope) {
+    fun gestureModifier(deferPress: () -> Boolean): Modifier = Modifier.pointerInput(animationScope) {
         inspectTabDragGestures(
+            deferPress = deferPress,
             onDragStart = { down ->
                 startPosition = down.position
                 animationScope.launch {
@@ -296,6 +313,7 @@ internal class LiquidGlassTabInteractiveHighlight(
 
 internal fun Modifier.liquidGlassTabDrag(
     state: LiquidGlassTabMotionState,
+    deferPress: () -> Boolean = { false },
     onDragStart: () -> Unit = {},
     onDrag: (size: IntSize, dragAmount: Offset) -> Unit,
     onDragEnd: () -> Unit,
@@ -303,6 +321,7 @@ internal fun Modifier.liquidGlassTabDrag(
 ): Modifier = pointerInput(state) {
     try {
         inspectTabDragGestures(
+            deferPress = deferPress,
             onDragStart = {
                 onDragStart()
                 state.press()
@@ -324,6 +343,7 @@ internal fun Modifier.liquidGlassTabDrag(
 }
 
 private suspend fun PointerInputScope.inspectTabDragGestures(
+    deferPress: () -> Boolean,
     onDragStart: (down: PointerInputChange) -> Unit = {},
     onDragEnd: (change: PointerInputChange) -> Unit = {},
     onDragCancel: () -> Unit = {},
@@ -332,10 +352,28 @@ private suspend fun PointerInputScope.inspectTabDragGestures(
     awaitEachGesture {
         val initialDown = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val down = awaitFirstDown(requireUnconsumed = false)
-        onDragStart(down)
-        onDrag(initialDown, Offset.Zero)
-        val upEvent = dragUntilUp(initialDown.id) { onDrag(it, it.positionChange()) }
-        if (upEvent == null) onDragCancel() else onDragEnd(upEvent)
+        var started = !deferPress()
+        var travel = Offset.Zero
+        if (started) {
+            onDragStart(down)
+            onDrag(initialDown, Offset.Zero)
+        }
+        val upEvent = dragUntilUp(initialDown.id) { change ->
+            val delta = change.positionChange()
+            if (started) {
+                onDrag(change, delta)
+            } else {
+                travel += delta
+                if (travel.getDistance() > viewConfiguration.touchSlop) {
+                    started = true
+                    onDragStart(down)
+                    onDrag(change, travel)
+                }
+            }
+        }
+        if (started) {
+            if (upEvent == null) onDragCancel() else onDragEnd(upEvent)
+        }
     }
 }
 

@@ -2,12 +2,15 @@ package com.huangder.lumibooks.ui.settings
 
 import android.app.Application
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import com.huangder.lumibooks.R
 import com.huangder.lumibooks.ui.theme.EBookReaderTheme
 import com.huangder.lumibooks.ui.theme.MotionPreference
 import org.junit.Assert.*
@@ -78,5 +81,25 @@ class SettingsNavigationTest {
         assertEquals(afterScroll, compose.onNodeWithTag("settings-section-destination").getUnclippedBoundsInRoot().top)
         restoration.emulateSavedInstanceStateRestore()
         assertEquals(afterScroll, compose.onNodeWithTag("settings-section-destination").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test fun searchDestinationPositionsTheExactRow() {
+        compose.setContent {
+            EBookReaderTheme(appTheme = "lumi", motionPreference = MotionPreference.REDUCED) {
+                val target = settingsSearchRowKey(LocalContext.current, R.string.label_app_font_size)
+                CompositionLocalProvider(LocalSettingsTargetSection provides target) {
+                    CollapsingSettingsScaffold("Display", {}) {
+                        Spacer(Modifier.height(900.dp))
+                        SettingsSectionTitle("Fonts", "display_fonts")
+                        Spacer(Modifier.height(180.dp))
+                        Text("App text size", Modifier.settingsSearchAnchor(R.string.label_app_font_size))
+                        Spacer(Modifier.height(900.dp))
+                    }
+                }
+            }
+        }
+        val row = compose.onNodeWithTag("settings-row-label_app_font_size").assertIsDisplayed()
+        val toolbarBottom = compose.onNodeWithTag("settings-toolbar").fetchSemanticsNode().boundsInRoot.bottom
+        assertEquals(toolbarBottom, row.fetchSemanticsNode().boundsInRoot.top, 2f)
     }
 }

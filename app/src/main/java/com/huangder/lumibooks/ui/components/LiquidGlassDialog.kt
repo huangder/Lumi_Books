@@ -2,6 +2,8 @@ package com.huangder.lumibooks.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import com.huangder.lumibooks.ui.animation.VisualMotion.spring
@@ -49,6 +51,7 @@ import com.huangder.lumibooks.ui.theme.AppType
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +70,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
@@ -100,6 +106,7 @@ class LiquidGlassDialogHostState internal constructor(
 ) {
     private var clearJob: Job? = null
     private var revealJob: Job? = null
+    private var closingId: Any? = null
     internal var dialogs by mutableStateOf<List<LiquidGlassDialogSpec>>(emptyList())
         private set
     internal val spec: LiquidGlassDialogSpec?
@@ -109,12 +116,7 @@ class LiquidGlassDialogHostState internal constructor(
 
     internal fun show(dialogSpec: LiquidGlassDialogSpec) {
         clearJob?.cancel()
-        // If the outgoing top dialog has already started hiding, replacing it must
-        // remove that stale entry. Otherwise cancelling its clear job leaves it
-        // underneath the new dialog and it reappears when the new dialog closes.
-        if (!visible && dialogs.isNotEmpty()) {
-            dialogs = dialogs.dropLast(1)
-        }
+        closingId?.let(::removeClosedDialog)
         val wasEmpty = dialogs.isEmpty()
         val existingIndex = dialogs.indexOfFirst { it.id === dialogSpec.id }
         dialogs = if (existingIndex >= 0) {
@@ -130,7 +132,15 @@ class LiquidGlassDialogHostState internal constructor(
                 if (dialogs.any { it.id === dialogSpec.id }) visible = true
             }
         } else {
+            revealJob?.cancel()
             visible = true
+        }
+    }
+
+    internal fun update(dialogSpec: LiquidGlassDialogSpec) {
+        val index = dialogs.indexOfFirst { it.id === dialogSpec.id }
+        if (index >= 0 && closingId !== dialogSpec.id && dialogs[index] != dialogSpec) {
+            dialogs = dialogs.toMutableList().also { it[index] = dialogSpec }
         }
     }
 
@@ -144,14 +154,24 @@ class LiquidGlassDialogHostState internal constructor(
 
         revealJob?.cancel()
         visible = false
+        closingId = id
         clearJob?.cancel()
         clearJob = scope.launch {
             delay(delayMillis(260L))
-            if (!visible && dialogs.lastOrNull()?.id === id) {
-                dialogs = dialogs.dropLast(1)
-                visible = dialogs.isNotEmpty()
-            }
+            if (closingId === id) removeClosedDialog(id)
         }
+    }
+
+    internal fun finishInterruptedDismissal() {
+        val id = closingId ?: return
+        clearJob?.cancel()
+        removeClosedDialog(id)
+    }
+
+    private fun removeClosedDialog(id: Any) {
+        dialogs = dialogs.filterNot { it.id === id }
+        closingId = null
+        visible = dialogs.isNotEmpty()
     }
 }
 
@@ -170,6 +190,14 @@ fun LiquidGlassDialogHost(
     val inheritedBackdrop = LocalLiquidGlassBackdrop.current
     val scope = rememberCoroutineScope()
     val state = remember(scope) { LiquidGlassDialogHostState(scope) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, state) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) state.finishInterruptedDismissal()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val currentSpec = state.spec
     val providedBackdrop = backdrop ?: inheritedBackdrop
     val needsSnapshot = isLiquidGlass && (snapshotContent || providedBackdrop == null)
@@ -267,14 +295,17 @@ fun LiquidGlassDialogHost(
                             animationSpec = tween(150)
                         ) + fadeOut(tween(140))
                     }
+                    val containerVisibility = remember { MutableTransitionState(false) }
+                    containerVisibility.targetState = state.visible
                     AnimatedVisibility(
-                        visible = state.visible,
+                        visibleState = containerVisibility,
                         enter = containerEnter,
                         exit = containerExit,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         AnimatedContent(
                             targetState = currentSpec,
+                            contentKey = { it?.id },
                             transitionSpec = {
                                 if (!motionEnabled) {
                                     fadeIn(tween(120)) togetherWith fadeOut(tween(140))
@@ -296,6 +327,7 @@ fun LiquidGlassDialogHost(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .imePadding()
                                         // Cards sit mid-screen, so keep them clear of system bars.
                                         .then(
                                             if (targetSpec.alignment != Alignment.BottomCenter) {
@@ -365,6 +397,8 @@ fun LiquidGlassDialog(
     transparencyOverride: Float? = null,
     properties: DialogProperties = DialogProperties(),
     maxWidth: Dp = AppPresentation.SheetMaxWidth,
+    /** Use the in-window transition for this dialog in every edition theme. */
+    animateInHost: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass"
@@ -387,42 +421,30 @@ fun LiquidGlassDialog(
         enabled = host == null && isLiquidGlass, identity = id
     )
 
-    if (host != null && isLiquidGlass) {
-        DisposableEffect(
-            host,
-            id,
-            sourceBackdrop,
-            shape,
-            modifier,
-            effectiveAlignment,
-            cardSheet,
-            contentScrimColor,
-            backgroundScrimColor,
-            fallbackBlurRadius,
-            transparencyOverride,
-            properties,
-            maxWidth
-        ) {
-            host.show(
-                LiquidGlassDialogSpec(
-                    id = id,
-                    onDismissRequest = { latestDismiss() },
-                    backdrop = sourceBackdrop,
-                    shape = shape,
-                    modifier = modifier,
-                    alignment = effectiveAlignment,
-                    contentScrimColor = contentScrimColor,
-                    backgroundScrimColor = backgroundScrimColor,
-                    fallbackBlurRadius = fallbackBlurRadius,
-                    transparencyOverride = transparencyOverride,
-                    properties = properties,
-                    maxWidth = maxWidth,
-                    cardSheet = cardSheet,
-                    content = { latestContent() }
-                )
-            )
+    if (host != null && (isLiquidGlass || animateInHost)) {
+        val dismiss = remember(id) { { latestDismiss() } }
+        val dialogContent: @Composable BoxScope.() -> Unit = remember(id) { { latestContent() } }
+        val spec = LiquidGlassDialogSpec(
+            id = id,
+            onDismissRequest = dismiss,
+            backdrop = sourceBackdrop,
+            shape = shape,
+            modifier = modifier,
+            alignment = effectiveAlignment,
+            contentScrimColor = contentScrimColor,
+            backgroundScrimColor = backgroundScrimColor,
+            fallbackBlurRadius = fallbackBlurRadius,
+            transparencyOverride = transparencyOverride,
+            properties = properties,
+            maxWidth = maxWidth,
+            cardSheet = cardSheet,
+            content = dialogContent
+        )
+        DisposableEffect(host, id) {
+            host.show(spec)
             onDispose { host.hide(id) }
         }
+        SideEffect { host.update(spec) }
     } else if (isLiquidGlass) {
         // Without a host, record pixels before opening the independent Dialog window.
         // Passing a live LayerBackdrop across windows can build a cyclic native graph.

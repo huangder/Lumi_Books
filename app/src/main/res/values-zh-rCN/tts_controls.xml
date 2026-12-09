@@ -3,4 +3,6 @@
     <string name="tts_highlight_style">高亮样式</string>
     <string name="tts_highlight_text">文字高亮</string>
     <string name="tts_highlight_line_band">行带高亮</string>
+    <string name="home_bar_expand">展开导航栏</string>
+    <string name="listening_mini_player_desc">正在听书：%1$s</string>
 </resources>

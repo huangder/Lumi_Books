@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
 import com.huangder.lumibooks.ui.theme.toAppPath
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1502,15 +1501,13 @@ internal fun BookHeroWindowOverlay(
         }
 
         if (rememberBookLoadingIndicatorVisible(transition)) {
-            CircularProgressIndicator(
+            com.huangder.lumibooks.ui.components.AppLoadingIndicator(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(16.dp)
                     .graphicsLayer {
                         alpha = 0.72f * (1f - transition.readerRevealSnapshot.value.coerceIn(0f, 1f))
                     },
-                color = AppColors.Accent,
-                strokeWidth = 2.dp
+                size = 28.dp
             )
         }
     }

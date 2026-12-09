@@ -6,6 +6,8 @@ import com.huangder.lumibooks.dictionary.PERSONAL_DICTIONARY_ID
 import com.huangder.lumibooks.dictionary.normalizeDictionaryKey
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONException
+import java.util.Locale
 
 /** The compact interlinear gloss chosen for one looked-up word. */
 data class GlossChoice(
@@ -26,6 +28,9 @@ object GlossFormatter {
     private const val MAX_PARTS = 4
     private const val MAX_WIDE_CHARS = 12
     private const val MAX_NARROW_CHARS = 24
+    private val affixTypes = setOf("prefix", "suffix", "affix", "infix", "circumfix",
+        "pref", "pref.", "suf", "suf.", "前缀", "前綴", "后缀", "後綴", "词缀", "詞綴")
+    private val leadingLabel = Regex("""^(?:\([^)]*\)|（[^）]*）|\[[^\]]*\]|［[^］]*］|【[^】]*】)\s*""")
     const val AI_SOURCE = "ai"
 
     fun fromLookup(query: String, lookup: DictionaryLookupResult?): GlossChoice? {
@@ -35,11 +40,11 @@ object GlossFormatter {
             dictionaryPriority.indexOf(result.dictionary.id).let { if (it < 0) dictionaryPriority.size else it }
         }
         for (result in ordered) {
-            val entry = result.entries.firstOrNull { normalizeDictionaryKey(it.headword) == key }
-                ?: result.entries.first()
-            val gloss = glossFor(entry)
-            if (gloss.isNotBlank()) {
-                return GlossChoice(gloss, result.dictionary.id, entry, entry.headword, entry.pronunciation)
+            for (entry in result.entries.sortedBy { normalizeDictionaryKey(it.headword) != key }) {
+                val gloss = glossFor(entry)
+                if (gloss.isNotBlank()) {
+                    return GlossChoice(gloss, result.dictionary.id, entry, entry.headword, entry.pronunciation)
+                }
             }
         }
         return null
@@ -48,6 +53,7 @@ object GlossFormatter {
     fun glossFor(entry: DictionaryEntry): String {
         val firstByPos = LinkedHashMap<String, String>()
         for (sense in entry.senses) {
+            if (normalizeDictionaryKey(sense.partOfSpeech) in affixTypes) continue
             val pos = abbreviatePartOfSpeech(sense.partOfSpeech)
             if (pos in firstByPos) continue
             val text = shortenDefinition(sense.definition)
@@ -55,6 +61,16 @@ object GlossFormatter {
             if (firstByPos.size >= MAX_PARTS) break
         }
         return firstByPos.entries.joinToString(" ") { (pos, text) -> pos + text }
+    }
+
+    /** Rebuild existing dictionary glosses from the full entry, when available. */
+    internal fun fromSavedEntry(entryJson: String?, fallback: String): String {
+        if (entryJson.isNullOrBlank()) return fallback
+        return try {
+            glossFor(DictionaryEntry.fromJson(JSONObject(entryJson)))
+        } catch (_: JSONException) {
+            fallback
+        }
     }
 
     /** AI answers are free text ("跑；奔跑。指……"); keep the first clause of the first line. */
@@ -65,7 +81,7 @@ object GlossFormatter {
     }
 
     internal fun abbreviatePartOfSpeech(raw: String): String {
-        val value = raw.trim().lowercase()
+        val value = raw.trim().lowercase(Locale.ROOT)
         if (value.isEmpty()) return ""
         val abbreviation = when (value) {
             "noun", "n", "n.", "名词", "名詞", "proper noun", "专有名词", "專有名詞" -> "n."
@@ -80,8 +96,6 @@ object GlossFormatter {
             "numeral", "num", "数词", "數詞" -> "num."
             "article", "冠词", "冠詞" -> "art."
             "phrase", "短语", "短語", "词组", "詞組" -> "phr."
-            "prefix", "前缀", "前綴" -> "pref."
-            "suffix", "后缀", "後綴" -> "suf."
             "abbreviation", "缩写", "縮寫" -> "abbr."
             else -> null
         }
@@ -92,8 +106,7 @@ object GlossFormatter {
         var text = raw.trim()
         // Leading usage labels such as "(informal)" or "（口语）" carry no meaning on their own.
         while (true) {
-            val match = Regex("^[(（\\[【][^)）\\]】]{0,24}[)）\\]】]\\s*").find(text) ?: break
-            if (match.value.length >= text.length) break
+            val match = leadingLabel.find(text) ?: break
             text = text.substring(match.value.length)
         }
         val cut = text.indexOfFirst { it in "；;，,。(（" }

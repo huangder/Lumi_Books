@@ -124,6 +124,33 @@ class LiquidGlassTabMotionStateTest {
         compose.runOnIdle { assertEquals(2f, state.value, .001f) }
     }
 
+    @Test fun tapSelectionOnlyMovesThePrismEvenWhileADragIsReleasing() {
+        setup()
+        compose.runOnIdle { state.press(); state.updateValue(1f) }
+        advance(160)
+        var start = 0f
+        compose.runOnIdle {
+            assertTrue(state.pressProgress > 0f)
+            start = state.value
+            state.release()
+            state.slideToValue(2f)
+        }
+        repeat(8) {
+            advance(16)
+            assertResting()
+        }
+        compose.runOnIdle {
+            assertTrue(state.value > start)
+            state.slideToValue(0f)
+        }
+        repeat(8) {
+            advance(16)
+            assertResting()
+        }
+        advance(600)
+        compose.runOnIdle { assertEquals(0f, state.value, .001f) }
+    }
+
     @Test fun stoppedDragRelaxesVelocityWhileTheFingerRemainsDown() {
         setup()
         compose.runOnIdle { state.press(); state.updateValue(1.7f) }

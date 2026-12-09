@@ -41,6 +41,33 @@ class FolderPreviewPlannerTest {
     }
 
     @Test
+    fun batchedPreviewsMatchEachFoldersOriginalSelection() {
+        val deep = folder("deep", "Deep", child.id)
+        val tree = folders + deep
+        val books = (1..8).map { book("book-$it") }
+        val links = books.mapIndexed { index, book ->
+            BookFolderLink(book.id, listOf(root.id, child.id, deep.id, "unknown")[index % 4])
+        }
+        val expected = tree.associate { folder ->
+            folder.id to FolderPreviewPlanner.selectBookIds(books, tree, links, folder.id)
+        }
+
+        assertEquals(expected, FolderPreviewPlanner.selectBookIdsByFolder(books, tree, links))
+    }
+
+    @Test
+    fun preparesOnlyRequestedFoldersWhileIncludingBooksFromTheirDescendants() {
+        val books = (1..6).map { book("book-$it") }
+        val links = books.map { BookFolderLink(it.id, child.id) }
+
+        val preview = FolderPreviewPlanner.selectBookIdsByFolder(
+            books, listOf(root), links, LibraryFolderAncestry(folders)
+        )
+
+        assertEquals(mapOf(root.id to books.take(4).map { it.id }), preview)
+    }
+
+    @Test
     fun slotsPreserveMissingBooksInsteadOfRefillingFromOtherBooks() {
         val first = book("book-1")
         val third = book("book-3")

@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.text.Layout
 import android.text.TextPaint
+import androidx.core.graphics.withScale
 import com.huangder.lumibooks.vocabulary.GlossIndex
 import com.huangder.lumibooks.vocabulary.GlossRange
 import com.huangder.lumibooks.vocabulary.WordMatcher
@@ -33,7 +34,7 @@ data class ReaderGlossStyle(
 internal data class GlossSlot(val left: Float, val wordRight: Float, val text: String)
 
 /** A gloss placed on a line: drawn starting at [x]. */
-internal data class PlacedGloss(val x: Float, val text: String)
+internal data class PlacedGloss(val x: Float, val text: String, val scaleX: Float = 1f)
 
 private const val ELLIPSIS = "…"
 /** Splits `n.跑步 v.跑` into its part-of-speech groups so whole senses are dropped before any is cut. */
@@ -58,8 +59,12 @@ internal fun layoutGlossLine(
         val next = sorted.getOrNull(index + 1)
         var limit = if (next != null) next.left - gap else rightLimit
         limit = maxOf(limit, slot.wordRight).coerceAtMost(rightLimit)
-        val text = fitGloss(slot.text, limit - slot.left, measure)
-        if (text.isNotEmpty()) placed += PlacedGloss(slot.left, text)
+        val available = limit - slot.left
+        val text = fitGloss(slot.text, available, measure)
+        if (text.isEmpty()) continue
+        val width = measure(text)
+        val scaleX = if (width > available) available / width else 1f
+        placed += PlacedGloss(slot.left, text, scaleX)
     }
     return placed
 }
@@ -72,17 +77,18 @@ internal fun fitGloss(text: String, available: Float, measure: (String) -> Float
         val candidate = parts.take(count).joinToString(" ")
         if (measure(candidate) <= available) return candidate
     }
-    val first = parts.first()
+    val first = parts.first().ifEmpty { text }
     var low = 0
     var high = first.length
     while (low < high) {
         val mid = (low + high + 1) / 2
         if (measure(first.substring(0, mid) + ELLIPSIS) <= available) low = mid else high = mid - 1
     }
-    if (low == 0) return ""
     // Do not split a surrogate pair.
-    val end = if (Character.isHighSurrogate(first[low - 1])) low - 1 else low
-    return if (end <= 0) "" else first.substring(0, end).trimEnd() + ELLIPSIS
+    val end = if (low > 0 && Character.isHighSurrogate(first[low - 1])) low - 1 else low
+    if (end > 0) return first.substring(0, end).trimEnd() + ELLIPSIS
+    // The caller can scale one character to keep it visible in the narrowest slots.
+    return first.substring(0, Character.charCount(first.codePointAt(0)))
 }
 
 /**
@@ -155,7 +161,13 @@ internal class ReaderGlossPainter {
         for ((line, slots) in byLine) {
             val y = layout.getLineBaseline(line) + bodyDescent + style.gapPx + ascent
             for (placed in layoutGlossLine(slots, rightLimit, style.gapPx * 2f, measure)) {
-                canvas.drawText(placed.text, placed.x, y, paint)
+                if (placed.scaleX < 1f) {
+                    canvas.withScale(placed.scaleX, 1f, placed.x, y) {
+                        drawText(placed.text, placed.x, y, paint)
+                    }
+                } else {
+                    canvas.drawText(placed.text, placed.x, y, paint)
+                }
             }
         }
     }

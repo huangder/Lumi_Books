@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.home.remote
 
+import com.huangder.lumibooks.ui.components.AppLoadingIndicator
 import com.huangder.lumibooks.ui.components.progressiveBlurEnabled
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
 import com.huangder.lumibooks.ui.theme.LocalLiquidGlassCapability
@@ -37,7 +38,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -502,11 +502,7 @@ internal fun RemoteSourceFormScreen(
                 onClick = ::submit,
                 leading = if (testing) {
                     {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = AppColors.TextSecondary,
-                            strokeWidth = 2.dp
-                        )
+                        AppLoadingIndicator(size = 24.dp, background = AppColors.BgGray)
                     }
                 } else null
             )

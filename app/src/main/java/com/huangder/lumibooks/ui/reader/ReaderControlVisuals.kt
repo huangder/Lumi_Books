@@ -57,6 +57,7 @@ internal fun ReaderControl.labelRes(): Int = when (this) {
     ReaderControl.TITLE -> R.string.reader_control_title
     ReaderControl.MORE -> R.string.reader_control_more
     ReaderControl.MENU -> R.string.reader_control_menu
+    ReaderControl.TTS_PLAY_PAUSE -> R.string.volume_action_toggle_tts_play_pause
     ReaderControl.NONE -> R.string.reader_control_none
 }
 
@@ -107,6 +108,7 @@ internal fun ReaderControl.icon(active: Boolean = false): ImageVector = when (th
     ReaderControl.TITLE -> AppIcons.BookOpen
     ReaderControl.MORE -> AppIcons.DotsThreeVertical
     ReaderControl.MENU -> AppIcons.SquaresFour
+    ReaderControl.TTS_PLAY_PAUSE -> AppIcons.Play
     ReaderControl.NONE -> AppIcons.X
 }
 
@@ -115,6 +117,7 @@ internal val ReaderControl.isToggle: Boolean
     get() = when (this) {
         ReaderControl.LISTEN, ReaderControl.BOOKMARK, ReaderControl.LINE_GUIDE,
         ReaderControl.AUTO_READING, ReaderControl.COMIC_MODE, ReaderControl.BIONIC_READING,
+        ReaderControl.FOREIGN_LANGUAGE_MODE,
         ReaderControl.TOGGLE_NIGHT, ReaderControl.ZOOM_LOCK, ReaderControl.TWO_PAGE_SPREAD -> true
         else -> false
     }
@@ -124,6 +127,7 @@ private val TEXT_MORE_ORDER = listOf(
     ReaderControl.LISTEN, ReaderControl.BOOKMARK, ReaderControl.CATALOG, ReaderControl.NOTES,
     ReaderControl.SEARCH, ReaderControl.THEME, ReaderControl.HIGHLIGHT_RULES,
     ReaderControl.REPLACEMENT_RULES, ReaderControl.LINE_GUIDE, ReaderControl.AUTO_READING,
+    ReaderControl.FOREIGN_LANGUAGE_MODE,
     ReaderControl.COMIC_MODE, ReaderControl.SWITCH_COMIC_READER, ReaderControl.BIONIC_READING,
     ReaderControl.TOGGLE_NIGHT, ReaderControl.TXT_EDIT, ReaderControl.TXT_ENCODING,
     ReaderControl.TXT_TOC_RULE
@@ -260,7 +264,7 @@ internal fun readerControlPickerGroups(
 ): List<Pair<ReaderControlGroup, List<ReaderControl>>> {
     val candidates = ReaderControl.entries.filter { control ->
         if (bar == null) {
-            control.fitsTapZone && control != ReaderControl.MENU
+            control.fitsTapZone
         } else {
             control != ReaderControl.MORE && control.fits(bar, kind)
         }

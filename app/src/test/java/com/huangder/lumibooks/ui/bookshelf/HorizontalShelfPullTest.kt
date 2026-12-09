@@ -19,7 +19,6 @@ import com.huangder.lumibooks.ui.animation.OverscrollBounce
 import com.huangder.lumibooks.ui.animation.OverscrollBounceState
 import com.huangder.lumibooks.ui.bookshelf.spine.SpineBookshelf
 import com.huangder.lumibooks.ui.bookshelf.spine.SpineShelfParams
-import com.huangder.lumibooks.ui.bookshelf.spine.SpineShelfSession
 import com.huangder.lumibooks.ui.privacy.HiddenLibraryPullState
 import com.huangder.lumibooks.ui.theme.EBookReaderTheme
 import org.junit.Assert.assertEquals
@@ -47,7 +46,6 @@ class HorizontalShelfPullTest {
 
     private fun content(spine: Boolean, capture: Boolean = true) {
         flow.updateBooks(books.map { it.id })
-        SpineShelfSession.markDropPlayed("pull-test")
         compose.setContent {
             EBookReaderTheme(darkTheme = false, eInkMode = true) {
                 OverscrollBounce(
@@ -60,7 +58,7 @@ class HorizontalShelfPullTest {
                     if (spine) {
                         SpineBookshelf(SpineShelfParams(
                             books = books, folders = emptyList(), folderBookCounts = emptyMap(),
-                            isLoading = false, isEditing = false, selectedBookIds = emptySet(),
+                            isEditing = false, selectedBookIds = emptySet(),
                             deletingBookIds = emptySet(), topPadding = 0.dp, bottomPadding = 0.dp,
                             enabled = true, sceneKey = "pull-test",
                             actions = CoverFlowBookActions(

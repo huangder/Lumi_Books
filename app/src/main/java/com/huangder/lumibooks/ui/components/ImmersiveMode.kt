@@ -6,6 +6,15 @@ import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -31,18 +40,18 @@ internal fun Window.applyTransparentNavigationBar() {
  * 使用 BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE 实现平滑过渡
  */
 @Composable
-fun ImmersiveMode() {
+fun ImmersiveMode(showStatusBar: Boolean = false) {
     val view = LocalView.current
-    val isDarkTheme = LocalIsDarkTheme.current
+    val isDarkTheme = rememberUpdatedState(LocalIsDarkTheme.current)
     if (view.isInEditMode) return
 
-    DisposableEffect(Unit) {
+    DisposableEffect(view) {
         val window = (view.context as? Activity)?.window ?: return@DisposableEffect onDispose {}
         window.applyTransparentNavigationBar()
         val controller = WindowCompat.getInsetsController(window, view)
 
         // 隐藏系统栏，使用滑动临时显示的方式
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.hide(WindowInsetsCompat.Type.navigationBars())
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
@@ -50,13 +59,32 @@ fun ImmersiveMode() {
             // 恢复系统栏
             window.statusBarColor = Color.Transparent.toArgb()
             window.applyTransparentNavigationBar()
-            controller.isAppearanceLightStatusBars = !isDarkTheme
-            controller.isAppearanceLightNavigationBars = !isDarkTheme
+            controller.isAppearanceLightStatusBars = !isDarkTheme.value
+            controller.isAppearanceLightNavigationBars = !isDarkTheme.value
             controller.show(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
         }
     }
+
+    DisposableEffect(view, showStatusBar) {
+        val window = (view.context as? Activity)?.window ?: return@DisposableEffect onDispose {}
+        val controller = WindowCompat.getInsetsController(window, view)
+        val statusBars = WindowInsetsCompat.Type.statusBars()
+        if (showStatusBar) controller.show(statusBars) else controller.hide(statusBars)
+        onDispose {}
+    }
 }
+
+internal val LocalReaderStatusBarVisible = compositionLocalOf { false }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Modifier.readerStatusBarPadding(): Modifier =
+    if (LocalReaderStatusBarVisible.current) {
+        windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top))
+    } else {
+        this
+    }
 
 /** Restores edge-to-edge system bars after leaving the reader route. */
 @Composable

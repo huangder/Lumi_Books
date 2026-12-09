@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_search_results">Show search results</string>
+    <string name="reader_search_previous_result">Previous search result</string>
+    <string name="reader_search_next_result">Next search result</string>
+    <string name="reader_search_close_results">Close search results</string>
+</resources>

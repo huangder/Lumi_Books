@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_search_results">查看搜尋結果</string>
+    <string name="reader_search_previous_result">上一個搜尋結果</string>
+    <string name="reader_search_next_result">下一個搜尋結果</string>
+    <string name="reader_search_close_results">關閉搜尋結果</string>
+</resources>

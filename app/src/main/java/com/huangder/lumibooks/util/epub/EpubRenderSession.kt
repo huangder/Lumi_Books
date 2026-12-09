@@ -7,6 +7,7 @@ import com.huangder.lumibooks.replacement.applyReplacementRules
 import android.net.Uri
 import android.webkit.WebResourceResponse
 import androidx.webkit.WebViewAssetLoader
+import com.huangder.lumibooks.util.performance.ReaderOpenPerformance
 import com.huangder.lumibooks.util.ReaderFontFileFormat
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -606,30 +607,42 @@ class EpubRenderSession private constructor(
         readLogicalChapter(chapterIndex)
     }
 
+    internal fun prepareOpeningWebChapter(chapterIndex: Int) {
+        val chapter = logicalChapters.getOrNull(chapterIndex) ?: return
+        val sourceSize = synchronized(this) {
+            if (closed) return
+            (zipFile.getEntry(chapter.path) ?: entriesByLowercase[chapter.path.lowercase()])?.size
+        } ?: return
+        // Keep speculative work bounded when a book stores its entire text in a single entry.
+        if (sourceSize in 1L..MAX_OPENING_PREFETCH_SOURCE_BYTES) prepareWebChapter(chapterIndex)
+    }
+
     private fun readLogicalChapter(chapterIndex: Int): EpubResource? = synchronized(documentPreparationLock(chapterIndex)) {
         if (closed) return@synchronized null
         val cacheKey = "logical:$chapterIndex"
         documentCache[cacheKey]?.let { return@synchronized it }
         val chapter = logicalChapters.getOrNull(chapterIndex) ?: return@synchronized null
         val spineItem = epubPackage.spine.getOrNull(chapter.spineIndex) ?: return@synchronized null
-        val original = readLogicalSource(chapterIndex) ?: return@synchronized null
-        val source = replaceBody(chapterIndex, original)
-        val mediaOnly = EpubDocumentTransformer.isMediaOnlyPage(original)
-        val cssIndex = cssIndexFor(chapter.path, source.bytes)
-        val transformed = EpubDocumentTransformer.transform(
-            resource = source,
-            layout = spineItem.renditionLayout,
-            isCoverCandidate = chapterIndex == 0,
-            cssIndex = cssIndex,
-            duokanPage = EpubDuokanPage.fromProperties(spineItem.properties + spineItem.manifestItem.properties)
-        )
-        val baseUrl = physicalChapterUrl(chapter.path)
-        val document = source.copy(bytes = transformed.withBaseHref(baseUrl))
-        // Closing never waits for conversion; publish only while the ZIP session is still live.
-        synchronized(this) {
-            if (closed) null else {
-                mediaOnlyByChapter.putIfAbsent(chapterIndex, mediaOnly)
-                documentCache.put(cacheKey, document)
+        ReaderOpenPerformance.trace("reader_epub_transform_document") {
+            val original = readLogicalSource(chapterIndex) ?: return@trace null
+            val source = replaceBody(chapterIndex, original)
+            val mediaOnly = mediaOnlyByChapter[chapterIndex] ?: EpubDocumentTransformer.isMediaOnlyPage(original)
+            val cssIndex = cssIndexFor(chapter.path, source.bytes)
+            val transformed = EpubDocumentTransformer.transform(
+                resource = source,
+                layout = spineItem.renditionLayout,
+                isCoverCandidate = chapterIndex == 0,
+                cssIndex = cssIndex,
+                duokanPage = EpubDuokanPage.fromProperties(spineItem.properties + spineItem.manifestItem.properties)
+            )
+            val baseUrl = physicalChapterUrl(chapter.path)
+            val document = source.copy(bytes = transformed.withBaseHref(baseUrl))
+            // Closing never waits for conversion; publish only while the ZIP session is still live.
+            synchronized(this) {
+                if (closed) null else {
+                    mediaOnlyByChapter.putIfAbsent(chapterIndex, mediaOnly)
+                    documentCache.put(cacheKey, document)
+                }
             }
         }
     }
@@ -746,6 +759,7 @@ class EpubRenderSession private constructor(
         private const val TAG = "EpubRenderSession"
         private const val MAX_MISSING_RESOURCE_LOGS = 20
         private const val MAX_RESOURCE_BYTES = 64 * 1024 * 1024
+        private const val MAX_OPENING_PREFETCH_SOURCE_BYTES = 1024L * 1024L
         private const val MAX_READER_FONT_BYTES = 64L * 1024L * 1024L
         private val LINK_TAG_REGEX = Regex("""<link\b[^>]*>""", RegexOption.IGNORE_CASE)
         private val HREF_REGEX = Regex("""href\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)

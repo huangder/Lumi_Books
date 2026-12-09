@@ -65,7 +65,6 @@ class FloatingSubtitleOverlayController @Inject constructor(
 
     private var started = false
     private var appInForeground = false
-    private var readerVisible = false
     private var previewActive = false
     private var persistedSettings = FloatingSubtitleSettings()
     private var previewSettings: FloatingSubtitleSettings? = null
@@ -205,11 +204,6 @@ class FloatingSubtitleOverlayController @Inject constructor(
         reconcile()
     }
 
-    fun setReaderVisible(visible: Boolean) {
-        readerVisible = visible
-        reconcile()
-    }
-
     fun setPreviewActive(active: Boolean) {
         if (active) start()
         previewActive = active
@@ -237,11 +231,13 @@ class FloatingSubtitleOverlayController @Inject constructor(
     private fun reconcile(animateText: Boolean = false) {
         if (!started) return
         val settings = effectiveSettings()
-        val canDraw = Settings.canDrawOverlays(context)
-        val shouldShowForPlayback = (!appInForeground || !readerVisible) &&
-            settings.enabled &&
-            playbackState != TtsPlaybackState.IDLE
-        val shouldShow = canDraw && (previewActive || shouldShowForPlayback)
+        val shouldShow = shouldShowFloatingSubtitle(
+            canDrawOverlays = Settings.canDrawOverlays(context),
+            previewActive = previewActive,
+            appInForeground = appInForeground,
+            enabled = settings.enabled,
+            playbackState = playbackState
+        )
         if (!shouldShow) {
             removeOverlay()
             return
@@ -715,6 +711,22 @@ class FloatingSubtitleOverlayController @Inject constructor(
         /** Below Android 12's default maximum obscuring opacity, so touches pass through. */
         const val LOCKED_ALPHA = 0.8f
     }
+}
+
+/**
+ * Inside the app, listening is surfaced by the home mini player (and the reader itself), so the
+ * cross-app subtitle window only appears once the user leaves the app. Settings previews always show.
+ */
+internal fun shouldShowFloatingSubtitle(
+    canDrawOverlays: Boolean,
+    previewActive: Boolean,
+    appInForeground: Boolean,
+    enabled: Boolean,
+    playbackState: TtsPlaybackState
+): Boolean {
+    if (!canDrawOverlays) return false
+    if (previewActive) return true
+    return !appInForeground && enabled && playbackState != TtsPlaybackState.IDLE
 }
 
 /** Position of the spoken sentence within its chapter (or PDF page), matching the full-screen player. */

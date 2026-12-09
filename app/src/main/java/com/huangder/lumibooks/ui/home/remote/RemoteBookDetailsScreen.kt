@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.home.remote
 
+import com.huangder.lumibooks.ui.components.AppLoadingIndicator
 import com.huangder.lumibooks.ui.components.progressiveBlurEnabled
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
 import com.huangder.lumibooks.ui.theme.LocalLiquidGlassCapability
@@ -32,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -213,7 +213,7 @@ internal fun RemoteBookDetailsScreen(
                     SectionCard(title = stringResource(R.string.remote_book_summary)) {
                         if (state.readingMetadata) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(color = AppColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                                AppLoadingIndicator(size = 24.dp, background = AppColors.CardBg)
                                 Spacer(Modifier.width(AppSpace.sm))
                                 Text(stringResource(R.string.remote_book_reading_info), color = AppColors.TextSecondary, fontSize = AppType.Caption)
                             }
@@ -278,11 +278,7 @@ private fun DownloadBar(
                         trackColor = AppColors.BgGray
                     )
                 } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                        color = AppColors.Accent,
-                        trackColor = AppColors.BgGray
-                    )
+                    AppLoadingIndicator(size = 28.dp, background = AppColors.CardBg)
                 }
                 RemoteSecondaryButton(stringResource(R.string.remote_book_cancel_download), onCancel)
             }
@@ -292,7 +288,7 @@ private fun DownloadBar(
                 floating = false,
                 onClick = {},
                 leading = {
-                    CircularProgressIndicator(color = AppColors.TextSecondary, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    AppLoadingIndicator(size = 24.dp, background = AppColors.BgGray)
                 }
             )
             download is RemoteDownloadState.Failed -> {

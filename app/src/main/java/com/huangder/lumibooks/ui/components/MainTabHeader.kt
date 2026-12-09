@@ -49,6 +49,16 @@ internal fun MainTabHeader(
 /** The large title text shared by all main tabs. */
 @Composable
 internal fun MainTabTitle(text: String, modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = AppColors.TextPrimary) {
-    Text(text, modifier = modifier, fontSize = AppType.Display, fontWeight = FontWeight.Bold,
-        fontFamily = resolveAppFontFamily(KaiTi), letterSpacing = (-0.02).sp, color = color, maxLines = 1)
+    val expressive = LocalUseMaterial3Theme.current
+    Text(
+        text = text,
+        modifier = modifier,
+        fontSize = if (expressive) AppType.Huge else AppType.Display,
+        fontWeight = if (expressive) FontWeight.ExtraBold else FontWeight.Bold,
+        fontFamily = resolveAppFontFamily(if (expressive) SansSerif else KaiTi),
+        letterSpacing = if (expressive) (-0.6).sp else (-0.02).sp,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }

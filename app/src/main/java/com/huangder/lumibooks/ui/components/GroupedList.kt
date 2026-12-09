@@ -29,7 +29,6 @@ import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
 import com.huangder.lumibooks.ui.theme.AppSpace
 import com.huangder.lumibooks.ui.theme.AppType
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
-import com.huangder.lumibooks.ui.theme.cardOutline
 
 /**
  * Building blocks of the inset grouped list (as in iOS Settings): one card shape, shadow and
@@ -42,16 +41,12 @@ internal fun GroupedCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = AppRoundedCornerShape(AppRadius.lg)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalPadding)
-            .shadow(8.dp, shape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow)
-            .cardOutline(shape)
-            .clip(shape)
-            .lumiCardSurface(shape = shape),
-        content = content
-    )
+    val frame = modifier.fillMaxWidth().padding(horizontal = horizontalPadding)
+        .shadow(8.dp, shape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow)
+        .clip(shape)
+    LumiCardWithControlBackdrop(frame, shape) { contentModifier ->
+        Column(contentModifier.fillMaxWidth(), content = content)
+    }
 }
 
 /** Section caption above a [GroupedCard], aligned with the text inside its rows. */
@@ -155,7 +150,6 @@ internal fun Modifier.lumiGroupedSurface(radius: Dp = AppRadius.lg): Modifier {
     val shape = AppRoundedCornerShape(radius)
     return this
         .shadow(8.dp, shape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow)
-        .cardOutline(shape)
         .clip(shape)
         .lumiCardSurface(shape = shape)
 }

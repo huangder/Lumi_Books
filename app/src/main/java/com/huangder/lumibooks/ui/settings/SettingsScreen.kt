@@ -1,5 +1,8 @@
 package com.huangder.lumibooks.ui.settings
 import androidx.compose.foundation.layout.widthIn
+import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
+import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.heightIn
 import com.huangder.lumibooks.ui.components.lumiRowClickable
 import com.huangder.lumibooks.ui.icons.AppIcons
@@ -70,6 +73,8 @@ import com.huangder.lumibooks.ui.components.SettingsIconTile
 import com.huangder.lumibooks.ui.components.SettingsIconTileGap
 import com.huangder.lumibooks.ui.components.SettingsIconTileSize
 import com.huangder.lumibooks.ui.components.SettingsTileColors
+import com.huangder.lumibooks.edition.editionSettingsSearchEntries
+import com.huangder.lumibooks.ui.theme.LocalLiquidGlassCapability
 
 // ─── 设置主页（分类列表）────────────────────────────────────────
 
@@ -129,8 +134,30 @@ fun SettingsScreen(
         }
     }
 
+    val selectAvatar: () -> Boolean = remember(photoPicker, context) {
+        {
+            runCatching {
+                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }.onFailure {
+                Toast.makeText(context, R.string.epub_image_load_failed, Toast.LENGTH_SHORT).show()
+            }.isSuccess
+        }
+    }
+    val glass = LocalLiquidGlassCapability.current
+    val editionEntries = editionSettingsSearchEntries()
+    val showAccentColor = uiState.appTheme != "material3" && !uiState.eInkModeEnabled
+    val showGlass = uiState.appTheme == "liquid_glass" && !uiState.eInkModeEnabled && glass.supported
+    val showWebdavSync = uiState.webdavConfig.enabled && uiState.webdavHasToken
+    val searchEntries = remember(context, showAccentColor, showGlass, glass.hdrSupported, showWebdavSync, selectAvatar, editionEntries) {
+        settingsSearchCatalog(
+            context, showAccentColor, showGlass, glass.hdrSupported, showWebdavSync,
+            onEditNickname = { showNicknameDialog = true },
+            onSelectAvatar = selectAvatar
+        ) + editionEntries
+    }
     AdaptiveSettingsOverview(
         onBack = onNavigateBack,
+        searchEntries = searchEntries,
         actions = {
             LiquidGlassIconButton(
                 imageVector = AppIcons.ChatCircle,
@@ -160,15 +187,11 @@ fun SettingsScreen(
                         .clip(CircleShape)
                         .background(AppColors.BgGray)
                         .border(1.dp, AppColors.Divider, CircleShape)
-                        .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
-                            runCatching {
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            }.onFailure {
-                                Toast.makeText(context, R.string.epub_image_load_failed, Toast.LENGTH_SHORT).show()
-                            }
-                        },
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                            onClick = { selectAvatar() }
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     if (uiState.avatarUri != null) {
@@ -214,7 +237,6 @@ fun SettingsScreen(
                 Spacer(Modifier.height(AppSpace.lg))
 
                 com.huangder.lumibooks.edition.EditionTagManagementSettingsEntry()
-                com.huangder.lumibooks.edition.EditionVocabularySettingsEntry()
 
         },
         preferences = {
@@ -266,7 +288,6 @@ fun SettingsScreen(
                 }
         }
     )
-
 
     // ── 昵称编辑对话框（卡片风格） ──
     if (showNicknameDialog) {
@@ -396,13 +417,24 @@ internal fun CategoryItem(
     value: String? = null,
     onClick: () -> Unit
 ) {
-    val shape = AppRoundedCornerShape(AppRadius.lg)
+    val expressive = LocalUseMaterial3Theme.current
+    val flat = usesFlatLumiChrome()
+    val shape = if (expressive && grouped) MaterialTheme.shapes.small else AppRoundedCornerShape(AppRadius.lg)
+    val scheme = MaterialTheme.colorScheme
+    val surface = when {
+        expressive -> Modifier
+            .then(if (grouped) Modifier else Modifier.cardOutline(shape))
+            .clip(shape).background(scheme.surfaceContainerHigh)
+        grouped -> Modifier
+        else -> Modifier.clip(shape).lumiCardSurface(shape = shape)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (grouped) Modifier else Modifier.padding(horizontal = AppSpace.page, vertical = 1.dp))
-            .then(if (grouped) Modifier else Modifier.shadow(8.dp, shape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow))
-            .then(if (grouped) Modifier else Modifier.cardOutline(shape).clip(shape).lumiCardSurface(shape = shape))
+            .then(if (grouped || flat || expressive) Modifier else Modifier.shadow(8.dp, shape,
+                ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow))
+            .then(surface)
             .lumiRowClickable(onClick = onClick)
             .heightIn(min = 52.dp)
             .padding(
@@ -419,7 +451,9 @@ internal fun CategoryItem(
             Spacer(Modifier.width(AppSpace.md))
         }
         Column(Modifier.weight(1f)) {
-            Text(label, fontSize = AppType.Body, color = AppColors.TextPrimary)
+            Text(label, fontSize = AppType.Body,
+                fontWeight = if (expressive || flat) FontWeight.Medium else FontWeight.Normal,
+                color = AppColors.TextPrimary)
             if (supportingText != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(supportingText, fontSize = AppType.Caption, color = AppColors.TextSecondary)
@@ -436,16 +470,33 @@ internal fun CategoryItem(
 
 @Composable
 private fun SettingsCategoryGroup(content: @Composable () -> Unit) {
-    GroupedCard { content() }
+    when {
+        LocalUseMaterial3Theme.current -> {
+            val shape = MaterialTheme.shapes.extraLarge
+            Column(Modifier.fillMaxWidth().padding(horizontal = AppSpace.page).cardOutline(shape).clip(shape)) {
+                content()
+            }
+        }
+        usesFlatLumiChrome() -> {
+            val shape = AppRoundedCornerShape(AppRadius.lg)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = AppSpace.page)
+                    .clip(shape).lumiCardSurface(shape = shape, fallbackOutline = AppColors.Divider)
+            ) { content() }
+        }
+        else -> GroupedCard { content() }
+    }
 }
 
 @Composable
 private fun SettingsGroupDivider() {
-    GroupedRowDivider(startInset = 54.dp)
+    if (LocalUseMaterial3Theme.current) Spacer(Modifier.height(2.dp))
+    else GroupedRowDivider(startInset = 54.dp)
 }
 
 /** Divider of tiled rows, aligned with the label after the tile. */
 @Composable
 private fun SettingsTileDivider() {
-    GroupedRowDivider(startInset = AppSpace.md + SettingsIconTileSize + SettingsIconTileGap)
+    if (LocalUseMaterial3Theme.current) Spacer(Modifier.height(2.dp))
+    else GroupedRowDivider(startInset = AppSpace.md + SettingsIconTileSize + SettingsIconTileGap)
 }

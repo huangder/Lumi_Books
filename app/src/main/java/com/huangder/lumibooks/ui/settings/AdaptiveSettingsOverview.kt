@@ -19,7 +19,24 @@ internal fun AdaptiveSettingsOverview(
     onBack: () -> Unit,
     overview: @Composable () -> Unit,
     preferences: @Composable () -> Unit,
+    searchEntries: List<SettingsSearchEntry>? = null,
     actions: (@Composable RowScope.() -> Unit)? = null
+) {
+    if (searchEntries == null) {
+        SettingsOverviewContent(onBack, overview, preferences, actions)
+    } else {
+        SettingsSearchLayout(searchEntries) {
+            SettingsOverviewContent(onBack, overview, preferences, actions)
+        }
+    }
+}
+
+@Composable
+private fun SettingsOverviewContent(
+    onBack: () -> Unit,
+    overview: @Composable () -> Unit,
+    preferences: @Composable () -> Unit,
+    actions: (@Composable RowScope.() -> Unit)?
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoColumns = maxWidth >= 960.dp && maxHeight >= 480.dp && maxWidth > maxHeight

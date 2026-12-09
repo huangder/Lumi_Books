@@ -9,6 +9,10 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -23,12 +27,82 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.util.lerp
 import com.huangder.lumibooks.ui.theme.AppPresentation
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.effect
 import com.kyant.backdrop.effects.vibrancy
+
+internal fun Modifier.softNavigationShadow(
+    shape: () -> Shape,
+    isDark: Boolean,
+    elevation: Dp = 16.dp,
+    clip: Boolean = false
+): Modifier = graphicsLayer {
+    this.shape = shape()
+    this.clip = clip
+    shadowElevation = elevation.toPx()
+    ambientShadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.12f)
+    spotShadowColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.16f)
+}
+
+internal fun navigationGlassScrimAlpha(transparency: Float, isDark: Boolean): Float {
+    val amount = transparency.coerceIn(0f, 1f)
+    return lerp(0.96f, if (isDark) 0.14f else 0.10f, amount * amount)
+}
+
+/** The backdrop stays the same size while the outline grows upward. */
+@Composable
+internal fun NavigationLiquidMenuSurface(
+    shape: () -> Shape,
+    menuSize: DpSize,
+    backdrop: Backdrop?,
+    baseColor: Color,
+    isDark: Boolean,
+    transparency: Float,
+    modifier: Modifier = Modifier
+) {
+    val reduceTransparency = LocalReduceTransparency.current
+    val contrastEnabled = LocalLiquidGlassContrastEnabled.current
+    val adjusted = liquidGlassContrastTransparency(contrastEnabled, transparency)
+    val scrim = baseColor.copy(alpha = navigationGlassScrimAlpha(adjusted, isDark))
+    val contrastScrim = liquidGlassContrastScrim(contrastEnabled, baseColor)
+    val rimShape = remember(shape) { DrawTimeShape(shape) }
+    val glass = if (backdrop != null && !reduceTransparency) {
+        Modifier.drawPlainBackdrop(
+            backdrop = backdrop,
+            shape = { RectangleShape },
+            effects = {
+                val frost = (18.dp * (1f - adjusted)).toPx()
+                if (frost > 0.1f) blur(frost)
+            },
+            onDrawSurface = {
+                drawRect(scrim)
+                if (contrastScrim.alpha > 0f) drawRect(contrastScrim)
+            }
+        )
+    } else {
+        Modifier.background(baseColor)
+    }
+
+    Box(modifier.softNavigationShadow(shape, isDark, clip = true)) {
+        Box(
+            Modifier.matchParentSize()
+                .wrapContentSize(Alignment.BottomCenter, unbounded = true)
+                .requiredSize(menuSize.width, menuSize.height)
+                .then(glass)
+        )
+        Box(
+            Modifier.matchParentSize()
+                .then(if (LocalLiquidGlassControlEdgeEnabled.current) {
+                    Modifier.liquidGlassControlEdge(rimShape, baseColor, isDark, LocalLiquidGlassControlEdgeForceCanvas.current)
+                } else Modifier.border(0.5.dp, MenuHairlineBrush, rimShape))
+        )
+    }
+}
 
 /** Scoped to the menu so arbitrary paths never reach Backdrop's rounded-rectangle lens. */
 @Composable
@@ -80,7 +154,7 @@ internal fun LiquidMenuSurface(
                     fallbackBlurPx = AppPresentation.OverlayFallbackBlur.toPx() + extraBlur,
                     resetEffects = { renderEffect = baseEffect; padding = basePadding },
                     blur = { radius -> blur(radius) },
-                    refract = { optics!!.effect(frame(), padding, density, content = false, samplingScale = samplingScale).let { effect(it) } },
+                    refract = { effect(optics!!.effect(frame(), padding, density, content = false, samplingScale = samplingScale)) },
                     onFailure = { Log.w("LiquidMenuOptics", "Refraction unavailable; using blur fallback", it) }
                 )
             },
@@ -94,15 +168,7 @@ internal fun LiquidMenuSurface(
     }
     Box(
         modifier
-            .graphicsLayer {
-                // An elevation shadow is cast outside the outline clip, so one layer
-                // carries both the shadow and the clip of the animated outline.
-                this.shape = shape()
-                clip = true
-                shadowElevation = 16.dp.toPx()
-                ambientShadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.12f)
-                spotShadowColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.16f)
-            }
+            .softNavigationShadow(shape, isDark, clip = true)
             .then(surface)
             .then(edge)
     )
@@ -141,7 +207,13 @@ internal fun rememberMenuOptics(): LiquidMenuOptics? {
 internal class LiquidMenuOptics {
     private val shader = RuntimeShader(MenuLensShader)
 
-    fun effect(frame: LiquidMenuFrame, padding: Float, density: Float, content: Boolean, samplingScale: Float = 1f): RenderEffect {
+    fun effect(
+        frame: LiquidMenuFrame,
+        padding: Float,
+        density: Float,
+        content: Boolean,
+        samplingScale: Float = 1f
+    ): RenderEffect {
         shader.setFloatUniform("size", frame.bounds.width * samplingScale, frame.bounds.height * samplingScale)
         shader.setFloatUniform("padding", padding * samplingScale)
         shader.setFloatUniform("radius", frame.radius * samplingScale)

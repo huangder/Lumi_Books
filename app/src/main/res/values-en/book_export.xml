@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_export_action">Export books</string>
+    <string name="book_export_archive_name">LumiBooks-Books</string>
+    <string name="book_export_saving">Exporting books…</string>
+    <string name="book_export_success">Books exported</string>
+    <string name="book_export_failed">Export failed. Try again.</string>
+    <string name="book_export_incomplete">Could not remove the incomplete export. Check the save location.</string>
+    <string name="book_export_download_first">Download the selected cloud books before exporting.</string>
+    <string name="book_export_unavailable">Some selected book files are unavailable.</string>
+    <string name="book_export_save_to_file">Save to file</string>
+    <string name="book_export_share">Share</string>
+    <string name="book_export_preparing_share">Preparing to share…</string>
+</resources>

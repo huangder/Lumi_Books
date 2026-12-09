@@ -1,6 +1,14 @@
 package com.huangder.lumibooks.ui.reader
 
 import androidx.compose.animation.core.Animatable
+import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
+import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.animation.core.snap
+import com.huangder.lumibooks.ui.animation.VisualMotion.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -35,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -291,17 +301,43 @@ private fun ReaderButtonModule(
     val control = slot.control
     val size = slot.size
     val active = control.isToggle && binding.isActive(control)
-    val tint = if (active) AppColors.Accent else style.content
+    val expressive = LocalUseMaterial3Theme.current
+    val flat = usesFlatLumiChrome()
+    val scheme = MaterialTheme.colorScheme
+    val motion = expressive && LocalMotionEnabled.current
+    val corner by animateDpAsState(
+        targetValue = if (active) 12.dp else if (size == ReaderControlSize.LARGE) 24.dp else 18.dp,
+        animationSpec = if (motion) spring(dampingRatio = 0.68f, stiffness = 680f) else snap(),
+        label = "readerToolCorner"
+    )
+    val background by animateColorAsState(
+        targetValue = when {
+            expressive && active -> scheme.secondaryContainer
+            expressive -> scheme.surfaceContainerHigh
+            flat && active -> lerp(style.background, AppColors.Accent, 0.14f)
+            else -> style.background
+        },
+        animationSpec = if (motion) tween(160) else snap(),
+        label = "readerToolTone"
+    )
+    val contentColor = when {
+        expressive && active -> scheme.onSecondaryContainer
+        expressive -> scheme.onSurface
+        else -> style.content
+    }
+    val tint = if (active && !expressive) AppColors.Accent else contentColor
     val label = stringResource(control.labelRes())
     val action = onClick ?: { binding.perform(control) }
     LiquidGlassSurface(
         role = AppSurfaceRole.Control,
         controlEdge = true,
-        shape = readerControlShape(size),
-        fallbackColor = style.background,
+        shape = if (expressive) RoundedCornerShape(corner) else readerControlShape(size),
+        fallbackColor = background,
         contentScrimColor = style.glassScrim,
         forceFallback = style.forceSolid,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().then(
+            if (control.isToggle && (expressive || flat)) Modifier.semantics { selected = active } else Modifier
+        ),
         // Detach the click while the menu fades out so the page under it keeps its touches.
         onClick = if (enabled) action else null,
         contentAlignment = Alignment.Center
@@ -319,7 +355,7 @@ private fun ReaderButtonModule(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ControlIcon(control.icon(active), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-                    Text(label, fontSize = AppType.Caption2, color = style.content, maxLines = if (low) 1 else 2,
+                    Text(label, fontSize = AppType.Caption2, color = contentColor, maxLines = if (low) 1 else 2,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
                 }
                 size == ReaderControlSize.LARGE -> Column(
@@ -330,18 +366,20 @@ private fun ReaderButtonModule(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(if (active) AppColors.Accent else style.content.copy(alpha = 0.12f)),
+                            .background(if (active && expressive) scheme.primary
+                                else if (active) AppColors.Accent else contentColor.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         ControlIcon(control.icon(active), contentDescription = null,
-                            tint = if (active) Color.White else style.content, modifier = Modifier.size(20.dp))
+                            tint = if (active && expressive) scheme.onPrimary
+                                else if (active) Color.White else contentColor, modifier = Modifier.size(20.dp))
                     }
                     Column {
-                        Text(label, fontSize = AppType.Footnote, fontWeight = FontWeight.SemiBold, color = style.content,
+                        Text(label, fontSize = AppType.Footnote, fontWeight = FontWeight.SemiBold, color = contentColor,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (control == ReaderControl.CATALOG) {
                             Text(formatReadingProgressPercent(binding.progressPercent), fontSize = AppType.Caption2,
-                                color = style.content.copy(alpha = 0.62f), maxLines = 1)
+                                color = contentColor.copy(alpha = if (expressive) 0.78f else 0.62f), maxLines = 1)
                         }
                     }
                 }
@@ -353,13 +391,13 @@ private fun ReaderButtonModule(
                     ControlIcon(control.icon(active), contentDescription = null, tint = tint,
                         modifier = Modifier.size(if (narrow) 16.dp else 18.dp))
                     Spacer(Modifier.width(if (narrow) 4.dp else 6.dp))
-                    Text(label, fontSize = if (narrow) AppType.Caption2 else AppType.Footnote, color = style.content,
+                    Text(label, fontSize = if (narrow) AppType.Caption2 else AppType.Footnote, color = contentColor,
                         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))
                     if (control == ReaderControl.CATALOG && !narrow) {
                         Spacer(Modifier.width(8.dp))
                         Text(formatReadingProgressPercent(binding.progressPercent), fontSize = AppType.Caption2,
-                            fontWeight = FontWeight.Bold, color = style.content.copy(alpha = 0.62f), maxLines = 1)
+                            fontWeight = FontWeight.Bold, color = contentColor.copy(alpha = if (expressive) 0.78f else 0.62f), maxLines = 1)
                     }
                 }
             }

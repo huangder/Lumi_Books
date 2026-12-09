@@ -35,6 +35,21 @@ class GlossLineLayoutTest {
         assertTrue(placed.single().x + measure(placed.single().text) <= 100f)
     }
 
+    @Test fun narrowSlotsKeepACharacterWhenItFitsWithoutAnEllipsis() {
+        val placed = layoutGlossLine(listOf(
+            GlossSlot(0f, 1f, "释义"),
+            GlossSlot(2f, 6f, "解释")
+        ), rightLimit = 6f, gap = 1f, measure)
+        assertEquals(listOf(PlacedGloss(0f, "释"), PlacedGloss(2f, "解释")), placed)
+    }
+
+    @Test fun narrowSlotsScaleTheFirstCharacterToTheAvailableWidth() {
+        val placed = layoutGlossLine(listOf(GlossSlot(0f, 1f, "释义")), rightLimit = 1f, gap = 0f) {
+            measure(it) * 2f
+        }
+        assertEquals(listOf(PlacedGloss(0f, "释", scaleX = 0.5f)), placed)
+    }
+
     @Test fun fitKeepsSurrogatePairsIntact() {
         assertEquals("", fitGloss("😀😀", 0f, measure))
         assertEquals("a…", fitGloss("a😀😀", 3f, measure))

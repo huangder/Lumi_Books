@@ -3,4 +3,6 @@
     <string name="tts_highlight_style">ハイライトのスタイル</string>
     <string name="tts_highlight_text">文字のハイライト</string>
     <string name="tts_highlight_line_band">行のハイライト</string>
+    <string name="home_bar_expand">ナビゲーションバーを展開</string>
+    <string name="listening_mini_player_desc">聴いています：%1$s</string>
 </resources>

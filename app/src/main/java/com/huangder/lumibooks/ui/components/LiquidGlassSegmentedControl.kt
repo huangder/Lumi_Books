@@ -1,5 +1,8 @@
 package com.huangder.lumibooks.ui.components
 
+import com.huangder.lumibooks.ui.theme.AppThemeControl
+import com.huangder.lumibooks.ui.theme.themedControls
+
 import com.huangder.lumibooks.ui.theme.LocalReduceTransparency
 import androidx.compose.animation.core.AnimationSpec
 import com.huangder.lumibooks.ui.animation.VisualMotion.spring
@@ -49,6 +52,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.huangder.lumibooks.ui.theme.AppColors
+import com.huangder.lumibooks.ui.theme.LocalAppTheme
 import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
 import com.huangder.lumibooks.ui.theme.LocalLiquidGlassTransparency
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
@@ -223,6 +228,7 @@ fun LiquidGlassSegmentedControl(
     trackHeight: Dp = 40.dp,
     trackPadding: Dp = 2.dp,
     backdrop: Backdrop? = LocalLiquidGlassBackdrop.current,
+    controlEdge: Boolean = false,
     content: @Composable BoxScope.(index: Int, selected: Boolean) -> Unit
 ) {
     if (itemCount <= 0) {
@@ -319,6 +325,9 @@ fun LiquidGlassSegmentedControl(
     val controlHeight = maxOf(trackHeight, SegmentMinimumTouchHeight)
     val trackShape = AppRoundedCornerShape(trackHeight / 2)
     val indicatorShape = AppRoundedCornerShape(indicatorHeight / 2)
+    val customization = themedControls()
+    val customTrack = customization?.controlDecoration(AppThemeControl.TagTrack, trackShape)
+    val customIndicator = customization?.controlDecoration(AppThemeControl.TagSelection, indicatorShape)
     // Export the already-composited track surface for the moving segment. The
     // indicator must sample this container surface instead of the page backdrop;
     // otherwise the page shows through the selected label and softens its edge.
@@ -334,6 +343,14 @@ fun LiquidGlassSegmentedControl(
     } else {
         Color.White.copy(alpha = 0.48f - transparency * 0.20f)
     }
+    val appTheme = LocalAppTheme.current
+    val edgeEnabled = customTrack?.outline ?: controlEdge
+    val useControlEdge = edgeEnabled && appTheme == "liquid_glass" && LocalLiquidGlassControlEdgeEnabled.current
+    val trackEdge = when {
+        useControlEdge -> Modifier.liquidGlassControlEdge(trackShape, AppColors.CardBg, isDark)
+        edgeEnabled && appTheme != "liquid_glass" -> Modifier.border(LiquidGlassOutlineWidth, AppColors.Divider, trackShape)
+        else -> Modifier
+    }
     val trackVisual = if (backdrop != null) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
@@ -345,15 +362,17 @@ fun LiquidGlassSegmentedControl(
                     lens(10.dp.toPx(), 18.dp.toPx())
                 }
             },
-            highlight = { liquidGlassHighlight() },
+            highlight = if (useControlEdge) null else ({ liquidGlassHighlight() }),
             exportedBackdrop = trackSurfaceBackdrop,
             onDrawSurface = { drawRect(trackScrim) }
-        )
+        ).then(trackEdge)
     } else {
         Modifier
             .clip(trackShape)
             .background(trackScrim)
-            .border(LiquidGlassOutlineWidth, liquidGlassFallbackOutlineBrush(), trackShape)
+            .then(if (trackEdge == Modifier && customTrack?.outline != false) {
+                Modifier.border(LiquidGlassOutlineWidth, liquidGlassFallbackOutlineBrush(), trackShape)
+            } else trackEdge)
     }
     val indicatorVisual = if (indicatorBackdrop != null) {
         Modifier.drawBackdrop(
@@ -492,6 +511,7 @@ fun LiquidGlassSegmentedControl(
                 .onSizeChanged { trackWidthPx = it.width }
                 .then(trackVisual)
         ) {
+            if (customTrack != null) Box(Modifier.matchParentSize().then(customTrack.surface).then(trackEdge))
             if (trackWidthPx > 0 && indicatorWidthPx > 0f) {
                 Box(
                     modifier = Modifier
@@ -505,6 +525,7 @@ fun LiquidGlassSegmentedControl(
                         .height(indicatorHeight)
                         .align(Alignment.CenterStart)
                         .then(indicatorVisual)
+                        .then(customIndicator?.surface ?: Modifier)
                 )
             }
         }

@@ -64,22 +64,26 @@ internal fun ListeningPreferencesContent(
     DetailCard {
         SettingsSwitchRow(
             label = stringResource(R.string.tts_allow_concurrent_playback),
+            searchLabel = R.string.tts_allow_concurrent_playback,
             checked = uiState.ttsAllowConcurrentPlayback,
             onCheckedChange = onAllowConcurrentPlayback
         )
         SettingsDivider()
         SettingsNavigationRow(
             label = stringResource(R.string.tts_start_setting),
+            searchLabel = R.string.tts_start_setting,
             value = startOptions.first { it.first == uiState.ttsStartChoice }.second
         ) { showStartDialog = true }
         SettingsDivider()
         SettingsNavigationRow(
             label = stringResource(R.string.tts_listening_resume_setting),
+            searchLabel = R.string.tts_listening_resume_setting,
             value = resumeOptions.first { it.first == uiState.ttsReaderResumeChoice }.second
         ) { showResumeDialog = true }
         SettingsDivider()
         SettingsNavigationRow(
             label = stringResource(R.string.tts_exit_setting),
+            searchLabel = R.string.tts_exit_setting,
             value = exitOptions.first { it.first == uiState.ttsContinueOnReaderExit }.second
         ) { showExitDialog = true }
     }

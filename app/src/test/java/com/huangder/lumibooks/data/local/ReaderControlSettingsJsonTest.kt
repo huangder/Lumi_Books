@@ -24,7 +24,7 @@ class ReaderControlSettingsJsonTest {
                     .resize(defaults.textBottom.slots[0].id, ReaderControlSize.TALL)
             )
             .withLayout(defaults.rasterBottom.add(ReaderControl.NOTES))
-            .copy(tapZones = ReaderTapZones().with(1, ReaderControl.LISTEN))
+            .copy(tapZones = ReaderTapZones().with(1, ReaderControl.TTS_PLAY_PAUSE).with(7, ReaderControl.MENU))
         assertEquals(settings, decodeReaderControlSettings(encodeReaderControlSettings(settings)))
     }
 

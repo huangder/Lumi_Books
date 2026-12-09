@@ -180,6 +180,37 @@ versionName = 1.1.01
 "force_update_below_version_code": 0
 ```
 
+## 6.1 如何发布测试版更新（更新渠道）
+
+「设置 → 关于」中提供「更新渠道」：`正式版`（默认）与 `测试版及正式版`。选择保存在本机（`app_update_channel`），不随备份或 WebDAV 同步。
+
+测试版写在顶层可选的 `beta` 块中，字段与 `update` 相同：
+
+```json
+"beta": {
+  "enabled": true,
+  "latest_version_code": 19,
+  "latest_version_name": "2.4.0-beta1",
+  "download_url": "https://github.com/huangder/Lumi_Books/releases/tag/Glow-beta1",
+  "github_apk_url": "https://github.com/huangder/Lumi_Books/releases/download/Glow-beta1/app-universal-release.apk",
+  "title": "Lumi Books 2.4.0 测试版 1",
+  "message": "抢先体验 2.4 新功能，欢迎反馈问题。",
+  "changelog": "- 新功能 A
+- 修复 B"
+}
+```
+
+规则：
+
+- 「正式版」用户完全忽略 `beta` 块，行为与之前一致。
+- 「测试版及正式版」用户：只有 `beta.latest_version_code` 同时大于本机版本和 `update.latest_version_code` 时才推送测试版；否则按正式版规则推送。正式版发布后把 `update` 的 versionCode 提到 ≥ 测试版，测试用户会自动收到正式版，无需删除 `beta` 块。
+- 测试版必须填写 `latest_version_code`、`latest_version_name` 和可用的下载链接，否则整个 `beta` 块被忽略。`"enabled": false` 可临时停推。
+- 测试版弹窗标题默认「发现新的测试版」，并显示「测试版可能不稳定，建议先备份」提示；`title/message/changelog` 填写后会覆盖默认文案。
+- 「忽略此版本」对测试版同样生效（记录被忽略的 versionCode）。
+- 强制更新只看 `update.force_update_below_version_code`，`beta` 块不支持强制更新。
+- `github_apk_url` 的校验规则与正式版相同：必须是本仓库 Release 下的 `app-universal-release.apk`，且 tag 与 `download_url` 一致。GitHub Release 可勾选 Pre-release。
+- 旧版 App 不认识 `beta` 字段，会直接忽略。
+
 ## 7. 更新日志字段写法
 
 支持单个字符串：

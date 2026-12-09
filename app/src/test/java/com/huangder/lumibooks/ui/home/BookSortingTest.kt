@@ -7,6 +7,20 @@ import org.junit.Test
 
 class BookSortingTest {
     @Test
+    fun homeOverviewKeepsStableReadingOrderAndCountsTheWholeLibrary() {
+        val books = (1..24).map { index ->
+            val id = "book-$index"
+            book(id, id, "Author", lastRead = (index % 3).toLong()).copy(wantToReadAt = 1L)
+        }
+        val ordered = books.sortedByDescending { it.lastReadTime }
+        val overview = prepareHomeReadingOverview(books)
+
+        assertEquals(ordered.first(), overview.lastRead)
+        assertEquals(ordered.drop(1).take(12), overview.recent)
+        assertEquals(24, overview.toReadCount)
+    }
+
+    @Test
     fun pinnedBooksAlwaysComeFirst() {
         val books = listOf(
             book("z", "Zulu", "Author", createdAt = 30, pinned = false),

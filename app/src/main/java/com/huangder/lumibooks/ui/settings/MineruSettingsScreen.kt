@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
+import com.huangder.lumibooks.ui.theme.cardOutline
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -385,11 +386,13 @@ internal fun MineruModeCard(
 
 @Composable
 private fun MineruDisclosureCard() {
+    val shape = AppRoundedCornerShape(AppRadius.md)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(AppRoundedCornerShape(AppRadius.md))
+            .clip(shape)
             .background(AppColors.BgGray)
+            .cardOutline(shape, includeLiquidGlass = true)
             .padding(AppSpace.md),
         verticalArrangement = Arrangement.spacedBy(AppSpace.sm)
     ) {

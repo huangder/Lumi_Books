@@ -129,19 +129,15 @@ internal class ReaderHighlightPainter(
         geometry: ReaderLineGeometry,
         start: Int,
         end: Int,
-        appearance: TtsHighlightAppearance,
-        bandLeft: Float,
-        bandRight: Float
+        appearance: TtsHighlightAppearance
     ) {
         if (appearance.style == TtsHighlightStyle.TEXT) {
             drawRange(canvas, layout, text, geometry, start, end, appearance.color, singleBlock = true)
             return
         }
-        val clip = canvas.clipBounds
-        readableGuideLines(text, layout, bandLeft, bandRight, 0f,
-            clip.top.toFloat(), clip.bottom.toFloat(), density, start until end).forEach { line ->
-            drawReaderGuideBand(canvas, line.bounds, density, appearance.color)
-        }
+        blockBounds.setEmpty()
+        addListeningGuideBounds(blockBounds, layout, geometry, start until end, density)
+        drawReaderGuideBand(canvas, blockBounds, density, appearance.color)
     }
 
     fun drawRange(

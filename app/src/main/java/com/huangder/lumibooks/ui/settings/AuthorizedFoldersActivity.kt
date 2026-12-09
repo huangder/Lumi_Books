@@ -88,6 +88,7 @@ class AuthorizedFoldersActivity : ComponentActivity() {
                 dynamicColor = effectiveAppTheme == "material3",
                 appTheme = appTheme,
                 lumiBackgroundScene = com.huangder.lumibooks.ui.theme.LumiBackgroundScene.SECONDARY,
+                themePageGroup = com.huangder.lumibooks.ui.theme.AppPageGroup.SETTINGS,
                 appAccentColor = appAccentColor,
                 liquidGlassTransparency = liquidGlassTransparency,
                 liquidGlassHdrHighlightEnabled = liquidGlassHdrHighlightEnabled,

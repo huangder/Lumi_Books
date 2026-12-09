@@ -112,12 +112,11 @@ class ReplacementRulesSheetSaveTest {
         compose.setContent {
             CompositionLocalProvider(LocalAppTheme provides "liquid_glass", LocalMotionEnabled provides false) {
                 LiquidGlassDialogHost(backdrop = rememberLayerBackdrop()) {
-                    ReplacementRulesSheet(
+                    ReplacementRulesPane(
                         settings = settings.value,
                         chapter = 0,
                         updateRules = { settings.value = it(settings.value) },
-                        previewChapter = { _, _, _ -> null },
-                        onDismiss = {}
+                        previewChapter = { _, _, _ -> null }
                     )
                 }
             }

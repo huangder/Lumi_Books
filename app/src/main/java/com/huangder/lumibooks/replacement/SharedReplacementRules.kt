@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.huangder.lumibooks.domain.model.moveRule
 import java.util.UUID
 import org.json.JSONArray
 
@@ -71,6 +72,75 @@ internal object SharedReplacementRules {
         )
     }
 
+    /** The shared definitions in library order, independent of any book. */
+    fun library(preferences: Preferences): List<ReplacementRule> =
+        BookReplacementRules.decode(preferences[libraryKey]).rules.map { it.copy(enabled = false) }
+
+    fun updateDefinition(preferences: MutablePreferences, rule: ReplacementRule) {
+        require(ReplacementProgram.validate(rule) == null) { "Invalid replacement rule" }
+        migrate(preferences)
+        val rules = library(preferences)
+        check(rules.any { it.id == rule.id }) { "Replacement rule was deleted" }
+        preferences[libraryKey] = BookReplacementRules(
+            rules = rules.map { if (it.id == rule.id) rule.copy(enabled = false) else it }
+        ).encode()
+    }
+
+    fun moveDefinition(preferences: MutablePreferences, id: String, delta: Int) {
+        migrate(preferences)
+        val rules = library(preferences)
+        val moved = rules.moveRule(id, delta, ReplacementRule::id)
+        if (moved !== rules) preferences[libraryKey] = BookReplacementRules(rules = moved).encode()
+    }
+
+    /** Removes definitions everywhere, including every book's selection and order. */
+    fun deleteDefinitions(preferences: MutablePreferences, ids: Set<String>) {
+        migrate(preferences)
+        if (ids.isEmpty()) return
+        val remaining = library(preferences).filterNot { it.id in ids }
+        preferences[libraryKey] = BookReplacementRules(rules = remaining).encode()
+        val keys = preferences.asMap().keys.map { it.name }
+        for (name in keys) {
+            when {
+                name.startsWith("${LOCAL_KEY_PREFIX}selected_") -> {
+                    val key = stringSetPreferencesKey(name)
+                    val current = preferences[key].orEmpty()
+                    if (current.any { it in ids }) preferences[key] = current - ids
+                }
+                name.startsWith("${LOCAL_KEY_PREFIX}order_") -> {
+                    val key = stringPreferencesKey(name)
+                    val order = runCatching { JSONArray(preferences[key] ?: "[]") }.getOrDefault(JSONArray())
+                    val kept = (0 until order.length()).map { order.optString(it) }.filterNot { it in ids }
+                    preferences[key] = JSONArray(kept).toString()
+                }
+            }
+        }
+    }
+
+    /**
+     * Appends imported definitions. Identical definitions are skipped; a colliding ID with
+     * different content receives a new ID so neither side is overwritten.
+     */
+    fun importDefinitions(preferences: MutablePreferences, incoming: List<ReplacementRule>): ReplacementImportCounts {
+        migrate(preferences)
+        val library = library(preferences).toMutableList()
+        var added = 0
+        var skipped = 0
+        for (raw in incoming) {
+            val rule = raw.copy(enabled = false)
+            if (library.any { it.copy(id = "") == rule.copy(id = "") }) {
+                skipped++
+                continue
+            }
+            val id = rule.id.takeIf { candidate -> candidate.isNotBlank() && library.none { it.id == candidate } }
+                ?: UUID.randomUUID().toString()
+            library += rule.copy(id = id)
+            added++
+        }
+        preferences[libraryKey] = BookReplacementRules(rules = library).encode()
+        return ReplacementImportCounts(added, skipped)
+    }
+
     /** Called inside DataStore.edit so simultaneous book edits cannot overwrite each other. */
     fun update(
         preferences: MutablePreferences,
@@ -100,3 +170,5 @@ internal object SharedReplacementRules {
         }
     }
 }
+
+internal data class ReplacementImportCounts(val added: Int, val skipped: Int)

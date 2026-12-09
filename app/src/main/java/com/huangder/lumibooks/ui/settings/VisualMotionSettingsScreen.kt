@@ -67,6 +67,7 @@ internal fun VisualMotionContent(
             SettingsDivider()
             SettingsSliderItem(
                 label = stringResource(R.string.liquid_glass_transparency),
+                searchLabel = R.string.liquid_glass_transparency,
                 value = uiState.liquidGlassTransparency,
                 range = 0f..1f,
                 valueText = "${(uiState.liquidGlassTransparency * 100).toInt()}%",
@@ -78,6 +79,7 @@ internal fun VisualMotionContent(
                 SettingsDivider()
                 SettingsSwitchRow(
                     label = stringResource(R.string.liquid_glass_hdr_highlight),
+                    searchLabel = R.string.liquid_glass_hdr_highlight,
                     checked = uiState.liquidGlassHdrHighlightEnabled,
                     onCheckedChange = onHdrHighlight
                 )
@@ -93,12 +95,14 @@ internal fun VisualMotionContent(
     DetailCard {
         SettingsSwitchRow(
             label = stringResource(R.string.label_card_outlines),
+            searchLabel = R.string.label_card_outlines,
             checked = uiState.cardOutlinesEnabled,
             onCheckedChange = onCardOutlines
         )
         SettingsDivider()
         SettingsSwitchRow(
             label = stringResource(R.string.reduce_transparency_label),
+            searchLabel = R.string.reduce_transparency_label,
             supportingText = stringResource(R.string.reduce_transparency_description),
             checked = uiState.reduceTransparencyEnabled,
             onCheckedChange = onReduceTransparency
@@ -112,12 +116,14 @@ internal fun VisualMotionContent(
     DetailCard {
         SettingsSwitchRow(
             label = stringResource(R.string.label_predictive_back),
+            searchLabel = R.string.label_predictive_back,
             checked = uiState.predictiveBackEnabled,
             onCheckedChange = onPredictiveBack
         )
         SettingsDivider()
         DropdownSettingRow(
             label = stringResource(R.string.motion_preference_label),
+            searchLabel = R.string.motion_preference_label,
             options = listOf(
                 "standard" to stringResource(R.string.motion_preference_standard),
                 "fast" to stringResource(R.string.motion_preference_fast),
@@ -129,6 +135,7 @@ internal fun VisualMotionContent(
         SettingsDivider()
         DropdownSettingRow(
             label = stringResource(R.string.menu_animation_style_label),
+            searchLabel = R.string.menu_animation_style_label,
             options = listOf(
                 "normal" to stringResource(R.string.menu_animation_style_normal),
                 "liquid" to stringResource(R.string.menu_animation_style_liquid)
@@ -145,6 +152,7 @@ internal fun VisualMotionContent(
         SettingsDivider()
         DropdownSettingRow(
             label = stringResource(R.string.book_open_transition_label),
+            searchLabel = R.string.book_open_transition_label,
             options = listOf(
                 BookOpenTransition.HERO.storedValue to stringResource(R.string.book_open_transition_hero),
                 BookOpenTransition.LOADING_PAGE.storedValue to

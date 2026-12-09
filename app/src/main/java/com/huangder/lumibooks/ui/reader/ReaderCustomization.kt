@@ -2,7 +2,6 @@ package com.huangder.lumibooks.ui.reader
 
 import android.content.Context
 import android.content.Intent
-import com.huangder.lumibooks.BuildConfig
 import com.huangder.lumibooks.domain.model.ReaderKind
 import com.huangder.lumibooks.ui.settings.DetailActivity
 
@@ -13,7 +12,7 @@ import com.huangder.lumibooks.ui.settings.DetailActivity
  * ignoring any stored customization. This is the only place that decides it.
  */
 internal object ReaderCustomization {
-    val enabled: Boolean = BuildConfig.DEBUG
+    val enabled: Boolean = true
 
     const val CATEGORY = "reader_customization"
     const val CATEGORY_TOP = "reader_custom_top"

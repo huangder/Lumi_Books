@@ -275,7 +275,7 @@ class TtsForegroundService : Service() {
             ttsController,
             mapOf("stateBefore" to ttsController.playbackState.value.name)
         )
-        ttsController.stop()
+        ttsController.interrupt()
         stopForeground(STOP_FOREGROUND_REMOVE)
         foregroundStarted = false
         stopSelf()
@@ -396,7 +396,7 @@ class TtsForegroundService : Service() {
         releasePlaybackWakeLock()
         audioFocusController.release()
         if (ttsController.playbackState.value != TtsPlaybackState.IDLE) {
-            ttsController.stop()
+            ttsController.interrupt()
         }
         mediaSession.isActive = false
         mediaSession.release()

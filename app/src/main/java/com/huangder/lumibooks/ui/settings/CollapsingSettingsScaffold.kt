@@ -120,7 +120,7 @@ internal fun CollapsingSettingsScaffold(
     val glassBackdropEnabled = LocalAppTheme.current == "liquid_glass" && capability.supported && !eInkMode
     val blurEnabled = progressiveBlurEnabled(capability.supported, eInkMode, LocalReduceTransparency.current)
     val scrimEnabled = progressiveTopScrimEnabled(capability.supported, eInkMode, LocalReduceTransparency.current)
-    val tint = AppColors.WindowBg
+    val tint = AppColors.ChromeTint
     val tintAlpha = if (LocalIsDarkTheme.current) {
         PROGRESSIVE_BLUR_TINT_ALPHA_DARK
     } else {

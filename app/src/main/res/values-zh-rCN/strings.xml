@@ -664,6 +664,7 @@
     <string name="pdf_zoom_lock">锁定当前缩放比例</string>
     <string name="pdf_zoom_unlock">取消锁定缩放比例</string>
     <string name="pdf_toc">目录</string>
+    <string name="pdf_toc_thumbnails">缩略图</string>
     <string name="pdf_close">关闭</string>
     <string name="pdf_page_desc">第%d页</string>
     <string name="pdf_switch_to_horizontal">切换为左右翻页</string>
@@ -1482,6 +1483,15 @@
     <string name="app_update_empty_changelog">暂无更新日志。</string>
     <string name="app_update_required_title">需要更新</string>
     <string name="app_update_default_title">发现新版本</string>
+    <string name="update_channel_title">更新渠道</string>
+    <string name="update_channel_stable">正式版</string>
+    <string name="update_channel_beta">预览版及正式版</string>
+    <string name="update_channel_preview_title">启用预览版更新？</string>
+    <string name="update_channel_preview_message">预览版可能存在缺陷或运行不稳定。建议安装前备份数据。</string>
+    <string name="update_channel_preview_confirm">启用预览版</string>
+    <string name="app_update_beta_title">发现新的测试版</string>
+    <string name="app_update_beta_available_message">测试版 %1$s 已发布，是否前往下载？</string>
+    <string name="app_update_beta_warning">测试版可能存在不稳定的情况，建议更新前先备份数据。</string>
     <string name="app_update_changelog_label">更新日志</string>
     <string name="app_update_download_new_version">下载新版本</string>
     <string name="app_update_download">下载</string>
@@ -1562,6 +1572,7 @@
     <string name="pdf_annotation_eraser">橡皮擦</string>
     <string name="bookshelf_cover_flow">Cover Flow</string>
     <string name="bookshelf_spine_shelf">书脊</string>
+    <string name="bookshelf_tiles">磁贴</string>
     <string name="bookshelf_spine_sharp_covers">封面不模糊</string>
     <string name="spine_shelf_folder_count">%1$d 本</string>
     <string name="spine_menu_tags">标签</string>

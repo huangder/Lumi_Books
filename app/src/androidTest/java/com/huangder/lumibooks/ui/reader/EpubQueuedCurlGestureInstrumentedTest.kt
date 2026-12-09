@@ -81,6 +81,8 @@ class EpubQueuedCurlGestureInstrumentedTest {
 
         instrumentation.runOnMainSync {
             host = EpubPageTurnHost(activity)
+            host.ensurePreloadView(EpubPageTurnHost.PreloadSlot.PREVIOUS)
+            host.ensurePreloadView(EpubPageTurnHost.PreloadSlot.NEXT)
             activity.setContentView(host)
         }
         instrumentation.waitForIdleSync()

@@ -2,7 +2,6 @@ package com.huangder.lumibooks.ui.animation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,12 +82,11 @@ internal fun CoverFlowReaderOverlay(transition: BookReaderTransitionState, modif
                 .clip(windowShape)
                 .graphicsLayer { alpha = CoverFlowReaderMotion.coverAlpha(p) })
         if (rememberBookLoadingIndicatorVisible(transition)) {
-            CircularProgressIndicator(
-                Modifier.align(Alignment.Center).size(20.dp).graphicsLayer {
+            com.huangder.lumibooks.ui.components.AppLoadingIndicator(
+                Modifier.align(Alignment.Center).graphicsLayer {
                     alpha = 1f - transition.readerRevealSnapshot.value.coerceIn(0f, 1f)
                 },
-                color = AppColors.Accent,
-                strokeWidth = 2.dp
+                size = 32.dp
             )
         }
     }

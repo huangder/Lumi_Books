@@ -38,7 +38,7 @@ internal fun configureScrollPagination(
     }
     engine.setPaginationIdentity(contentIdentity)
     engine.setPaginationLayoutIdentity(listOf(fontKey, state.paragraphSpacing, state.firstLineIndent,
-        bionicReading, twoPageSpread, state.chineseMode).joinToString("|"))
+        bionicReading, twoPageSpread, state.chineseMode, state.punctuationWidth.key).joinToString("|"))
     engine.configure(width = pageWidth, height = height, fontSizePx = fontSize,
         lineSpacingPx = 2.5f * density, lineSpacingMult = state.lineHeight,
         letterSpacingPx = state.letterSpacing * density, fontType = state.fontType,

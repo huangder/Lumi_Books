@@ -1,5 +1,8 @@
 package com.huangder.lumibooks.ui.statistics
 
+import com.huangder.lumibooks.ui.theme.AppFeaturedCard
+import com.huangder.lumibooks.ui.theme.themedControls
+
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
 import androidx.compose.animation.AnimatedContent
@@ -103,15 +106,15 @@ private val keyedRegistries = object : LinkedHashMap<String, InsightsMotionRegis
 
 /** 0→1 progress that plays once per element and page, used for grow-in charts. */
 @Composable internal fun rememberPlayOnce(key: Any?, durationMillis: Int = 820, delayMillis: Int = 0): State<Float> {
+    val registry = LocalInsightsMotion.current ?: return androidx.compose.runtime.rememberUpdatedState(1f)
     val motion = insightsMotion()
-    val registry = LocalInsightsMotion.current
     val id = motionId(key)
-    val already = registry == null || id in registry.played
+    val already = id in registry.played
     val progress = remember(key) { Animatable(if (already || !motion) 1f else 0f) }
     LaunchedEffect(key, motion) {
-        if (!motion || progress.value >= 1f) { progress.snapTo(1f); registry?.played?.add(id); return@LaunchedEffect }
-        registry?.played?.add(id)
-        if (delayMillis > 0 && registry?.initialPhase == true) delay(VisualMotion.delayMillis(delayMillis).toLong())
+        if (!motion || progress.value >= 1f) { progress.snapTo(1f); registry.played.add(id); return@LaunchedEffect }
+        registry.played.add(id)
+        if (delayMillis > 0 && registry.initialPhase) delay(VisualMotion.delayMillis(delayMillis).toLong())
         progress.animateTo(1f, VisualMotion.tween(durationMillis, easing = AppEasing.Decelerate))
     }
     return progress.asState()
@@ -192,16 +195,23 @@ internal object InsightsHue {
 
 internal val InsightsCardRadius = 22.dp
 
-@Composable internal fun Modifier.insightsCardSurface(radius: Dp = InsightsCardRadius, elevation: Dp = 10.dp): Modifier {
-    val shape = AppRoundedCornerShape(radius)
+@Composable internal fun Modifier.insightsCardSurface(
+    radius: Dp = InsightsCardRadius,
+    elevation: Dp = 10.dp,
+    featured: AppFeaturedCard? = null
+): Modifier {
+    val customization = themedControls()
+    val shape = AppRoundedCornerShape(featured?.let { customization?.featuredCardCorner(it) } ?: radius)
+    val edge = featured?.let { customization?.featuredCardEdge(it, shape) }
     val shadowColor = AppColors.CardShadow
     // Content role only: these cards live inside the captured scroll layer and must never sample it.
     val eInk = LocalEInkMode.current
     return this
         .then(if (eInk || shadowColor.alpha == 0f) Modifier
             else Modifier.shadow(elevation, shape, clip = false, ambientColor = shadowColor, spotColor = shadowColor))
-        .then(if (eInk) Modifier.border(1.dp, Color.Black, shape) else Modifier.cardOutline(shape))
-        .clip(shape).lumiCardSurface(shape = shape)
+        .then(if (eInk) Modifier.border(1.dp, Color.Black, shape) else Modifier)
+        .then(edge ?: Modifier)
+        .clip(shape).lumiCardSurface(shape = shape, showOutline = !eInk && edge == null, featured = featured)
 }
 
 /** Card header in the Health style: tinted glyph + tinted title, optional trailing action. */

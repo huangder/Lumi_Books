@@ -100,6 +100,7 @@ import com.huangder.lumibooks.ui.icons.AppIcons
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.AppRadius
 import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
+import com.huangder.lumibooks.ui.theme.cardOutline
 import com.huangder.lumibooks.ui.theme.AppSpace
 import com.huangder.lumibooks.ui.theme.AppType
 import com.huangder.lumibooks.ui.theme.EBookReaderTheme
@@ -190,6 +191,7 @@ class BookReviewActivity : ComponentActivity() {
                 dynamicColor = resolvedTheme == "material3",
                 appTheme = appTheme,
                 lumiBackgroundScene = LumiBackgroundScene.HOME,
+                themePageGroup = com.huangder.lumibooks.ui.theme.AppPageGroup.LIBRARY,
                 appAccentColor = accent,
                 liquidGlassTransparency = transparency,
                 liquidGlassHdrHighlightEnabled = hdr && !eInk,
@@ -356,6 +358,7 @@ private fun BookReviewHero(
     val shape = AppRoundedCornerShape(if (isLiquidGlass) 20.dp else AppRadius.lg)
     Box(
         modifier = Modifier.fillMaxWidth().clip(shape).background(AppColors.CardBg)
+            .cardOutline(shape, includeLiquidGlass = true)
     ) {
         if (showWash) ReviewHeroWash(swatches, shape, Modifier.matchParentSize())
         Column(

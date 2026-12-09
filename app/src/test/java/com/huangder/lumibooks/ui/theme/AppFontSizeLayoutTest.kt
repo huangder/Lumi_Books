@@ -31,7 +31,6 @@ import com.huangder.lumibooks.ui.components.FloatingTabBar
 import com.huangder.lumibooks.ui.components.LiquidGlassAlertDialog
 import com.huangder.lumibooks.ui.components.LiquidGlassButton
 import com.huangder.lumibooks.ui.components.LiquidGlassTextButton
-import com.huangder.lumibooks.ui.components.Material3BottomNavigationBar
 import com.huangder.lumibooks.ui.components.tabs
 import com.huangder.lumibooks.ui.icons.AppIcons
 import com.huangder.lumibooks.ui.reader.ActionCapsule
@@ -99,11 +98,8 @@ class AppFontSizeLayoutTest {
                                 }
                                 LiquidGlassTextButton(text = "打开弹窗", onClick = { showDialog = true })
                             }
-                            if (current.theme == "material3" && !current.ink) {
-                                Material3BottomNavigationBar(selectedIndex = 0, onTabSelected = {})
-                            } else {
-                                FloatingTabBar(selectedIndex = 0, onTabSelected = {}, reserveImportButtonSpace = true)
-                            }
+                            // Every theme shares the floating capsule; only its material differs.
+                            FloatingTabBar(selectedIndex = 0, onTabSelected = {}, reserveImportButtonSpace = true)
                         }
                         if (showDialog) {
                             LiquidGlassAlertDialog(onDismissRequest = { showDialog = false },

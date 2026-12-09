@@ -63,6 +63,7 @@ import com.huangder.lumibooks.domain.model.HighlightRule
 import com.huangder.lumibooks.domain.model.ReaderEdgeTapAction
 import com.huangder.lumibooks.domain.model.ReaderEdgeTapMode
 import com.huangder.lumibooks.domain.model.ReaderTextAlignment
+import com.huangder.lumibooks.domain.model.ReaderPunctuationWidth
 import com.huangder.lumibooks.domain.model.ReaderThemeSettings
 import com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle
 import com.huangder.lumibooks.ui.reader.engine.TtsHighlightAppearance
@@ -123,6 +124,7 @@ internal fun EpubWebViewReader(
     publisherPaintOnly: Boolean = false,
     bionicReadingEnabled: Boolean = false,
     chineseMode: String = "original",
+    punctuationWidth: ReaderPunctuationWidth = ReaderPunctuationWidth.DEFAULT,
     restoreLocatorJson: String?,
     restoreProgression: Float,
     /** 恢复分数是否为"页尾"语义（书籍原排版按 (pageIndex+1)/totalPages 存档）。 */
@@ -189,6 +191,7 @@ internal fun EpubWebViewReader(
     autoScrollRunning: Boolean = false,
     autoScrollSpeed: Float = 1f,
     onAutoScrollEnd: () -> Unit = {},
+    onStopAutoScrollReady: ((suspend () -> EpubReadingPosition?)?) -> Unit = {},
     modifier: Modifier = Modifier
 ,
     orientationSpreadEnabled: Boolean = twoPageSpread
@@ -226,6 +229,7 @@ internal fun EpubWebViewReader(
         publisherPaintOnly = publisherPaintOnly,
         bionicReadingEnabled = bionicReadingEnabled,
         chineseMode = chineseMode,
+        punctuationWidth = punctuationWidth,
         restoreLocatorJson = restoreLocatorJson,
         restoreProgression = restoreProgression,
         restoreProgressionInclusive = restoreProgressionInclusive,
@@ -291,6 +295,7 @@ internal fun EpubWebViewReader(
         autoScrollRunning = autoScrollRunning,
         autoScrollSpeed = autoScrollSpeed,
         onAutoScrollEnd = onAutoScrollEnd,
+        onStopAutoScrollReady = onStopAutoScrollReady,
         modifier = modifier,
     )
     var anchor by remember(session) { mutableStateOf<Pair<Int, String?>?>(chapterIndex to restoreLocatorJson) }
@@ -332,6 +337,7 @@ private class EpubWebViewReaderOrientationArguments(
     val publisherPaintOnly: Boolean,
     val bionicReadingEnabled: Boolean,
     val chineseMode: String,
+    val punctuationWidth: ReaderPunctuationWidth,
     val restoreLocatorJson: String?,
     val restoreProgression: Float,
     val restoreProgressionInclusive: Boolean,
@@ -397,6 +403,7 @@ private class EpubWebViewReaderOrientationArguments(
     val autoScrollRunning: Boolean,
     val autoScrollSpeed: Float,
     val onAutoScrollEnd: () -> Unit,
+    val onStopAutoScrollReady: ((suspend () -> EpubReadingPosition?)?) -> Unit,
     val modifier: Modifier,
 ) {
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -416,7 +423,7 @@ private class EpubWebViewReaderOrientationArguments(
         val preparationAnchor = if (!active && originalCurl) preparedAnchor else anchor
         val hiddenNavigation = remember(preparationAnchor, viewport, events.recoveryGeneration, paginationContentIdentity, fontSizeSp, fontFilePath,
             fontType, bodyFontWeight, letterSpacingDp, textSpacing, marginLeftDp, marginRightDp, marginTopDp, marginBottomDp,
-            nativeCssEnabled, textAlignment, bionicReadingEnabled, chineseMode, continuousScroll, imagePageCrop, imageAdjustments) { preparationAnchor?.second?.let { json ->
+            nativeCssEnabled, textAlignment, bionicReadingEnabled, chineseMode, punctuationWidth, continuousScroll, imagePageCrop, imageAdjustments) { preparationAnchor?.second?.let { json ->
             EpubNavigationRequest(-System.nanoTime().coerceAtLeast(1), EpubNavigationOrigin.RETURN_TO_SOURCE,
                 preparationAnchor.first, 0, preparationAnchor.first, EpubNavigationDestination.Locator(json), false,
                 restoreSourceOnCancel = false)
@@ -457,6 +464,7 @@ private class EpubWebViewReaderOrientationArguments(
             publisherPaintOnly = publisherPaintOnly,
             bionicReadingEnabled = bionicReadingEnabled,
             chineseMode = chineseMode,
+            punctuationWidth = punctuationWidth,
             restoreLocatorJson = if (active) restoreLocatorJson else preparationAnchor?.second ?: restoreLocatorJson,
             restoreProgression = restoreProgression,
             restoreProgressionInclusive = restoreProgressionInclusive,
@@ -522,6 +530,9 @@ private class EpubWebViewReaderOrientationArguments(
             autoScrollRunning = active && autoScrollRunning,
             autoScrollSpeed = autoScrollSpeed,
             onAutoScrollEnd = { events.dispatch("onAutoScrollEnd", false) { onAutoScrollEnd() } },
+            onStopAutoScrollReady = { stop ->
+                events.dispatch("onStopAutoScrollReady", true) { onStopAutoScrollReady(stop) }
+            },
             modifier = Modifier.fillMaxSize(),
         )
     }

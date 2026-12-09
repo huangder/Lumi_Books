@@ -2,6 +2,7 @@ package com.huangder.lumibooks.edition
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.huangder.lumibooks.ui.settings.SettingsSearchEntry
 import com.huangder.lumibooks.ui.statistics.report.ReadingReportPeriod
 
 @Composable
@@ -9,6 +10,9 @@ internal fun EditionMembershipEntry() = Unit
 
 @Composable
 internal fun EditionTagManagementSettingsEntry() = Unit
+
+@Composable
+internal fun editionSettingsSearchEntries(): List<SettingsSearchEntry> = emptyList()
 
 @Composable
 internal fun EditionReadingReviewEntry(period: ReadingReportPeriod, compact: Boolean = false) = Unit
@@ -69,9 +73,41 @@ internal const val editionHasForeignLanguageMode: Boolean = false
 internal fun rememberForeignLanguageModeGate(): ((() -> Unit) -> Unit) = { }
 
 @Composable
-internal fun EditionVocabularySettingsEntry() = Unit
+internal fun EditionVocabularyStatisticsCard() = Unit
+
+@Composable
+internal fun rememberEditionStatisticsShortcuts(period: () -> ReadingReportPeriod):
+    List<com.huangder.lumibooks.ui.components.LiquidGlassMenuItem> = emptyList()
 
 @Composable
 internal fun EditionBookVocabularyEntry(bookId: String) = Unit
 
 internal fun openEditionVocabulary(context: android.content.Context, bookId: String?) = Unit
+
+/** The tile bookshelf is a Premium layout; the base edition hides it and shows saved tiles as a grid. */
+internal const val editionHasTileBookshelf: Boolean = false
+
+/** Whether tiles may be shown now. Never true in the base edition. */
+@Composable
+internal fun rememberTileBookshelfAvailable(): Boolean = false
+
+/** Runs the action when the tile layout may be chosen. Never reached in the base edition. */
+@Composable
+internal fun rememberTileBookshelfGate(): ((() -> Unit) -> Unit) = { }
+
+/** Tile-only rows for the bookshelf "more" menu. */
+@Composable
+internal fun rememberTileBookshelfMenuItems(): List<com.huangder.lumibooks.ui.components.LiquidGlassMenuItem> = emptyList()
+
+@Composable
+internal fun EditionTileBookshelf(
+    params: com.huangder.lumibooks.ui.bookshelf.tiles.TileShelfParams,
+    modifier: Modifier = Modifier
+) = Unit
+
+/** Advanced customization is official-only; the public build keeps the app's own surfaces. */
+@Composable
+internal fun EditionProvideAppCustomization(content: @Composable () -> Unit) = content()
+
+@Composable
+internal fun EditionCustomThemeEntry() = Unit

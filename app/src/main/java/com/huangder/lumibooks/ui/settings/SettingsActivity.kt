@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.foundation.layout.Box
 import com.huangder.lumibooks.ui.animation.finishWithPush
+import com.huangder.lumibooks.ui.components.LocalPredictiveBackEnabled
 
 /**
  * 设置页 — 独立 Activity
@@ -91,6 +93,7 @@ class SettingsActivity : ComponentActivity() {
                 appTheme = appTheme,
                 appUiIconStyle = AppUiIconStyle.fromStoredValue(appUiIconStyle),
                 lumiBackgroundScene = com.huangder.lumibooks.ui.theme.LumiBackgroundScene.SECONDARY,
+                themePageGroup = com.huangder.lumibooks.ui.theme.AppPageGroup.SETTINGS,
                 appAccentColor = appAccentColor,
                 liquidGlassTransparency = liquidGlassTransparency,
                 liquidGlassHdrHighlightEnabled = liquidGlassHdrHighlightEnabled,
@@ -136,9 +139,9 @@ class SettingsActivity : ComponentActivity() {
                             com.huangder.lumibooks.ui.components.ProvideLiquidGlassBackdrop(
                                 settingsControlsBackdrop.takeIf { effectiveAppTheme == "liquid_glass" }
                             ) {
-                                SettingsScreen(
-                                    onNavigateBack = { finishWithPush() }
-                                )
+                                CompositionLocalProvider(LocalPredictiveBackEnabled provides predictiveBackEnabled) {
+                                    SettingsScreen(onNavigateBack = { finishWithPush() })
+                                }
                             }
                         }
                     }

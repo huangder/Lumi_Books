@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
+import com.huangder.lumibooks.ui.theme.cardOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -265,7 +266,7 @@ fun WebdavConfigurationDetail(
             isError = serverUrlError,
             singleLine = true,
             shape = AppRoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.settingsSearchAnchor(R.string.webdav_server_url_label).fillMaxWidth()
         )
 
         // Username
@@ -276,7 +277,7 @@ fun WebdavConfigurationDetail(
             isError = usernameError,
             singleLine = true,
             shape = AppRoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.settingsSearchAnchor(R.string.webdav_username_label).fillMaxWidth()
         )
 
         // Password
@@ -303,7 +304,7 @@ fun WebdavConfigurationDetail(
             } else null,
             singleLine = true,
             shape = AppRoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.settingsSearchAnchor(R.string.webdav_password_label).fillMaxWidth()
         )
 
         // Sync path (optional)
@@ -313,7 +314,7 @@ fun WebdavConfigurationDetail(
             label = { Text(stringResource(R.string.webdav_sync_path_hint)) },
             singleLine = true,
             shape = AppRoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.settingsSearchAnchor(R.string.webdav_sync_path_hint).fillMaxWidth()
         )
 
         // Key storage notice
@@ -476,11 +477,13 @@ private fun WebdavSecondaryButton(
 
 @Composable
 private fun WebdavDisclosureCard() {
+    val shape = AppRoundedCornerShape(AppRadius.md)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(AppRoundedCornerShape(AppRadius.md))
+            .clip(shape)
             .background(AppColors.BgGray)
+            .cardOutline(shape, includeLiquidGlass = true)
             .padding(AppSpace.md),
         verticalArrangement = Arrangement.spacedBy(AppSpace.sm)
     ) {
@@ -511,6 +514,7 @@ private fun WebdavSyncModeSelector(
 ) {
     Column(
         modifier = Modifier
+            .settingsSearchAnchor(R.string.webdav_sync_mode_label)
             .fillMaxWidth()
             .padding(vertical = AppSpace.xs)
     ) {
@@ -537,6 +541,7 @@ private fun WebdavSyncContentSelector(
 ) {
     Column(
         modifier = Modifier
+            .settingsSearchAnchor(R.string.webdav_sync_content_title)
             .fillMaxWidth()
             .padding(vertical = AppSpace.sm)
     ) {

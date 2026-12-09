@@ -757,7 +757,7 @@ fun LiquidGlassSurface(
                 if (isDark) drawPressedHighlight()
                 drawContent()
             }
-            .cardOutline(shape)
+            .cardOutline(shape, includeLiquidGlass = role == AppSurfaceRole.Content)
         )
         val surfaceScope = this
         CompositionLocalProvider(

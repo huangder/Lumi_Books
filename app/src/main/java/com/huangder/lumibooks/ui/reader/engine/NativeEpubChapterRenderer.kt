@@ -26,7 +26,7 @@ internal data class NativeEpubRenderConfig(val width: Int, val height: Int, val 
     val lineHeightOverride: Float? = null, val paragraphSpacingPx: Float? = null,
     val firstLineIndentChars: Float? = null, val publisherNightShade: Boolean = false,
     val embeddedTypefaces: List<NativeEpubResolvedFont> = emptyList(), val overridePublisherFont: Boolean = false,
-    val readerFontWeight: Int = 400, val density: Float = 1f)
+    val readerFontWeight: Int = 400, val density: Float = 1f, val pageBottomAligned: Boolean = false)
 internal data class NativeEpubHit(val start: Int, val end: Int, val bounds: RectF, val lineRange: IntRange? = null,
     val imagePath: String? = null)
 internal sealed interface NativeEpubDrawItem {
@@ -40,12 +40,29 @@ internal sealed interface NativeEpubDrawItem {
 internal class NativeEpubHorizontalItem(override val start: Int, override val end: Int,
     val layout: StaticLayout, val firstLine: Int, val lastLine: Int, val x: Float, val y: Float,
     val background: Int?, adaptivePunctuation: Boolean = false,
-    private val decoration: NativeEpubBox? = null) : NativeEpubDrawItem {
+    private val decoration: NativeEpubBox? = null,
+    private val geometry: ReaderLineGeometry? = if (adaptivePunctuation) {
+        ReaderLineGeometry(layout, layout.text, Layout.JUSTIFICATION_MODE_NONE)
+    } else null) : NativeEpubDrawItem {
     private val firstY = layout.getLineTop(firstLine).toFloat()
     private val height = layout.getLineBottom(lastLine - 1) - firstY
-    private val geometry = if (adaptivePunctuation) ReaderLineGeometry(layout, layout.text, Layout.JUSTIFICATION_MODE_NONE) else null
     private val adjustedLines = geometry?.let { positions -> (firstLine until lastLine).filter(positions::isLineStretched) }.orEmpty()
     private val textPainter = if (adjustedLines.isEmpty()) null else ReaderTextPainter()
+
+    val bottom: Float get() = y + height
+
+    fun canSpreadLines(): Boolean = background == null && decoration == null &&
+        (layout.text as Spanned).getSpans(layout.getLineStart(firstLine), layout.getLineEnd(lastLine - 1),
+            NativeInlineImageSpan::class.java).isEmpty()
+
+    fun spreadLines(firstShift: Float, extraPerLine: Float): List<NativeEpubHorizontalItem> {
+        val base = start - layout.getLineStart(firstLine)
+        return (firstLine until lastLine).map { line ->
+            NativeEpubHorizontalItem(base + layout.getLineStart(line), base + layout.getLineEnd(line),
+                layout, line, line + 1, x, y + layout.getLineTop(line) - firstY +
+                    firstShift + (line - firstLine) * extraPerLine, null, geometry = geometry)
+        }
+    }
     override fun draw(canvas: Canvas) {
         decoration?.draw(canvas)
         canvas.save(); canvas.translate(x, y)
@@ -135,13 +152,13 @@ internal class NativeEpubHorizontalItem(override val start: Int, override val en
         }
     }
 
-    fun sentenceGuideLines(from: Int, to: Int, left: Float, right: Float, density: Float): List<ReaderGuideLine> {
+    fun addSentenceGuideBounds(from: Int, to: Int, density: Float, bounds: RectF) {
         val base = start - layout.getLineStart(firstLine)
         val a = maxOf(from, start) - base
         val b = minOf(to, end) - base
-        if (a >= b) return emptyList()
-        return readableGuideLines(layout.text, layout, left, right, y - firstY, y, y + height,
-            density, a until b)
+        if (a >= b) return
+        val lineGeometry = geometry ?: ReaderLineGeometry(layout, layout.text, Layout.JUSTIFICATION_MODE_NONE)
+        addListeningGuideBounds(bounds, layout, lineGeometry, a until b, density, x, y - firstY)
     }
 }
 internal class NativeEpubBox(private val bounds: RectF, private val color: Int?, private val radius: Float,
@@ -281,8 +298,8 @@ internal class NativeEpubChapterLayout(val document: NativeEpubDocument, val pag
     private fun drawSentence(canvas: Canvas, items: List<NativeEpubDrawItem>, range: IntRange,
         appearance: TtsHighlightAppearance) {
         val density = config.density
+        val bounds = RectF()
         if (appearance.style == TtsHighlightStyle.TEXT) {
-            val bounds = RectF()
             items.forEach { it.addSentenceBounds(range.first, range.last + 1, density, bounds) }
             if (bounds.isEmpty) return
             val radius = minOf(6f * density, bounds.width() / 2f, bounds.height() / 2f)
@@ -290,18 +307,16 @@ internal class NativeEpubChapterLayout(val document: NativeEpubDocument, val pag
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { color = appearance.color })
             return
         }
-        val inset = 8f * density
         items.filterIsInstance<NativeEpubHorizontalItem>().forEach { item ->
-            item.sentenceGuideLines(range.first, range.last + 1, inset, config.width - inset, density)
-                .forEach { drawReaderGuideBand(canvas, it.bounds, density, appearance.color) }
+            item.addSentenceGuideBounds(range.first, range.last + 1, density, bounds)
         }
         items.filterIsInstance<NativeEpubGlyphItem>()
             .filter { it.start <= range.last && it.end > range.first }
-            .distinctBy { it.bounds.left to it.bounds.right }
             .forEach { glyph ->
-                val band = RectF(glyph.bounds.left, inset, glyph.bounds.right, config.height - inset)
-                drawReaderGuideBand(canvas, band, density, appearance.color)
+                bounds.union(glyph.bounds.left, glyph.bounds.top - 6f * density,
+                    glyph.bounds.right, glyph.bounds.bottom + 6f * density)
             }
+        drawReaderGuideBand(canvas, bounds, density, appearance.color)
     }
     @Synchronized override fun close() { closed = true; images.forEach { if (!it.isRecycled) it.recycle() } }
 }
@@ -708,8 +723,29 @@ internal object NativeEpubChapterRenderer {
                 if (block.style.pageBreakAfter) { flush(); y = top; columnX = right; verticalY = top }
             }
             flush(); require(pages.isNotEmpty())
+            if (config.pageBottomAligned) {
+                for (index in 0 until pages.lastIndex) pages[index] = alignPageBottom(pages[index], bottom)
+            }
             return NativeEpubChapterLayout(document, pages, cfg, images, backdrop)
         } catch (error: Exception) { images.forEach { it.recycle() }; throw error }
+    }
+
+    private fun alignPageBottom(page: NativeEpubPage, bottom: Float): NativeEpubPage {
+        if (page.decorations.isNotEmpty()) return page
+        val items = page.items.filterIsInstance<NativeEpubHorizontalItem>()
+        if (items.size != page.items.size || items.any { !it.canSpreadLines() }) return page
+        val lineCount = items.sumOf { it.lastLine - it.firstLine }
+        if (lineCount < 2) return page
+        val lastBottom = items.last().bottom
+        val typicalLine = (lastBottom - items.first().y) / lineCount
+        val slack = bottom - lastBottom
+        val extraPerLine = slack / (lineCount - 1)
+        if (slack < 0.5f || slack > typicalLine * 2f || extraPerLine > typicalLine * 0.5f) return page
+        var lineIndex = 0
+        val aligned = items.flatMap { item ->
+            item.spreadLines(lineIndex * extraPerLine, extraPerLine).also { lineIndex += it.size }
+        }
+        return page.copy(items = aligned)
     }
 
     private fun isDarkNeutral(color: Int): Boolean {

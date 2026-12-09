@@ -38,6 +38,7 @@ internal fun textReaderControlBinding(
                 !control.supports(ReaderKind.TEXT) -> false
                 else -> when (control) {
                     ReaderControl.PREVIOUS_PAGE, ReaderControl.NEXT_PAGE -> !isContinuousScrollMode
+                    ReaderControl.TTS_PLAY_PAUSE -> supportsText
                     ReaderControl.HIGHLIGHT_RULES -> format?.supportsHighlightRules == true
                     ReaderControl.REPLACEMENT_RULES ->
                         format.supportsReplacementRules() && !uiState.epubComicReader

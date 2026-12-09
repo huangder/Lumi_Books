@@ -57,6 +57,7 @@ import com.huangder.lumibooks.domain.model.ReaderPageAnimationSettings
 import com.huangder.lumibooks.domain.model.ReaderPageTransition
 import com.huangder.lumibooks.domain.model.ReaderTextAlignment
 import com.huangder.lumibooks.domain.model.ReaderVolumeKeyAction
+import com.huangder.lumibooks.domain.model.CatalogProgressScope
 import com.huangder.lumibooks.domain.model.ReaderWritingMode
 import com.huangder.lumibooks.domain.model.ReaderThemeSettings
 import com.huangder.lumibooks.domain.model.ReaderThemeSuite
@@ -124,6 +125,8 @@ import com.huangder.lumibooks.ui.reader.engine.toAnnotationStyle
 import com.huangder.lumibooks.ui.reader.engine.ReaderRuleTypefaceSpan
 import com.huangder.lumibooks.ui.reader.engine.ResolvedReaderTypeface
 import com.huangder.lumibooks.ui.reader.engine.applyReaderPunctuationCompression
+import com.huangder.lumibooks.ui.reader.engine.formatReaderPunctuation
+import com.huangder.lumibooks.domain.model.ReaderPunctuationWidth
 import com.huangder.lumibooks.ui.reader.engine.readerFileFont
 import com.huangder.lumibooks.ui.reader.engine.readerSerifTypeface
 import com.huangder.lumibooks.ui.reader.engine.WaveUnderlineSpan
@@ -405,6 +408,7 @@ data class ReaderUiState(
     val volumeKeyDownAction: ReaderVolumeKeyAction = ReaderVolumeKeyAction.SYSTEM_VOLUME,
     val bookmarkRemarkPromptEnabled: Boolean = true,
     val bionicReadingEnabled: Boolean = false,
+    val punctuationWidth: ReaderPunctuationWidth = ReaderPunctuationWidth.DEFAULT,
     val pageBottomAligned: Boolean = false,
     val comicModeEnabled: Boolean = false,
     val epubComicReader: Boolean = false,
@@ -695,6 +699,9 @@ class ReaderViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
+
+    internal val catalogProgressScope = dataStoreManager.catalogProgressScope
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CatalogProgressScope.BOOK)
 
     private val _replacementRules = MutableStateFlow(BookReplacementRules())
     internal val replacementRules = _replacementRules.asStateFlow()
@@ -987,6 +994,7 @@ class ReaderViewModel @Inject constructor(
     private val progressWriteMutex = Mutex()
     private var progressWriteVersion = 0L
     private var continuousViewportCharacter: Pair<Int, Int>? = null
+    private var autoReadingViewportPosition: ReaderPositionLocator? = null
     private var externalPositionReloading = false
     private var lastExternalPositionReloadToken = 0L
     private var externalPositionReloadJob: Job? = null
@@ -1495,6 +1503,7 @@ class ReaderViewModel @Inject constructor(
             volumeKeyDownAction = preferences.volumeKeyDownAction,
             bookmarkRemarkPromptEnabled = preferences.bookmarkRemarkPromptEnabled,
             bionicReadingEnabled = preferences.bionicReadingEnabled,
+            punctuationWidth = preferences.punctuationWidth,
             pageBottomAligned = preferences.pageBottomAligned,
             comicModeEnabled = preferences.comicModeEnabled,
             lineGuideEnabled = preferences.lineGuideEnabled,
@@ -1811,6 +1820,9 @@ class ReaderViewModel @Inject constructor(
             dataStoreManager.bookmarkRemarkPromptEnabled.collectLatest { enabled ->
                 _uiState.value = _uiState.value.copy(bookmarkRemarkPromptEnabled = enabled)
             }
+        }
+        viewModelScope.launch {
+            dataStoreManager.readerPunctuationWidth.collectLatest(::updateReaderPunctuationWidth)
         }
         viewModelScope.launch {
             dataStoreManager.bionicReadingEnabled.collectLatest { enabled ->
@@ -3439,6 +3451,7 @@ class ReaderViewModel @Inject constructor(
             state.pendingPageFraction
         }.coerceIn(0f, 1f)
         saveProgress()
+        autoReadingViewportPosition = null
         val nextLayout = readerLayoutTargetFor(format, mode)
         val nextSuiteId = ReaderThemeSuites.resolveActiveId(
             suites = state.readerThemeSuites,
@@ -3690,6 +3703,15 @@ class ReaderViewModel @Inject constructor(
         updateReaderFlow(state, state.copy(autoReadingActive = active), visibleAnchor)
     }
 
+    internal fun stopEpubAutoReading(position: EpubReadingPosition?) {
+        val state = _uiState.value
+        if (!state.autoReadingActive) return
+        if (position != null && position.chapterIndex == state.currentChapterIndex) {
+            onEpubPageReady(position.pageIndex, position.pageCount, position.locatorJson)
+        }
+        setAutoReadingActive(false)
+    }
+
     private fun updateReaderFlow(
         state: ReaderUiState,
         updated: ReaderUiState,
@@ -3701,8 +3723,15 @@ class ReaderViewModel @Inject constructor(
         val isContinuous = updated.readerWritingMode.usesContinuousScroll(
             updated.pageTransition, updated.eInkModeEnabled
         )
+        val livePosition = autoReadingViewportPosition.takeIf {
+            state.autoReadingActive && !updated.autoReadingActive &&
+                !hasPendingReaderRestore(state.pendingReaderPosition, state.pendingPageFraction)
+        }
+        if (livePosition != null) saveProgress()
+        if (state.autoReadingActive != updated.autoReadingActive) autoReadingViewportPosition = null
         if (wasContinuous == isContinuous) {
-            _uiState.value = updated.copy(
+            val destination = livePosition?.let { updated.withContinuousViewport(it) } ?: updated
+            _uiState.value = destination.copy(
                 markdownPaginationReady = updated.markdownPaginationReady &&
                     state.pageTransition == updated.pageTransition
             )
@@ -3726,9 +3755,10 @@ class ReaderViewModel @Inject constructor(
                     state.currentChapterIndex, state.currentPageIndex
                 )?.startCharOffset
             },
-            destination = destination
+            destination = destination,
+            livePosition = livePosition
         ).let { pending ->
-            if (readerLayout && state.pendingReaderPosition == null && visibleAnchor != null) {
+            if (readerLayout && state.pendingReaderPosition == null && livePosition == null && visibleAnchor != null) {
                 pending.copy(chapterIndex = visibleAnchor.chapterIndex, characterOffset = visibleAnchor.characterOffset)
             } else pending
         }
@@ -3951,10 +3981,7 @@ class ReaderViewModel @Inject constructor(
 
     fun saveTxtTocRule(rule: TxtTocRule) {
         viewModelScope.launch {
-            val existing = dataStoreManager.txtTocCustomRules().first()
-            val updated = (existing.filterNot { it.id == rule.id } + rule.copy(origin = com.huangder.lumibooks.util.parser.TxtTocRuleOrigin.CUSTOM))
-                .mapIndexed { index, item -> item.copy(order = index) }
-            dataStoreManager.saveTxtTocCustomRules(updated)
+            val updated = dataStoreManager.upsertTxtTocRule(rule)
             _uiState.value = _uiState.value.copy(txtTocCustomRules = updated)
             saveTxtTocRuleSelection(rule.id)
         }
@@ -3983,6 +4010,22 @@ class ReaderViewModel @Inject constructor(
     fun saveBookmarkRemarkPromptEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(bookmarkRemarkPromptEnabled = enabled)
         viewModelScope.launch { dataStoreManager.saveBookmarkRemarkPromptEnabled(enabled) }
+    }
+
+    fun saveReaderPunctuationWidth(width: ReaderPunctuationWidth) {
+        updateReaderPunctuationWidth(width)
+        viewModelScope.launch { dataStoreManager.saveReaderPunctuationWidth(width) }
+    }
+
+    private fun updateReaderPunctuationWidth(width: ReaderPunctuationWidth) {
+        val state = _uiState.value
+        if (state.punctuationWidth != width) {
+            _uiState.value = state.copy(punctuationWidth = width, contentRevision = state.contentRevision + 1)
+        }
+    }
+
+    fun saveShowReaderStatusBar(show: Boolean) {
+        viewModelScope.launch { dataStoreManager.saveShowReaderStatusBar(show) }
     }
 
     fun saveBionicReadingEnabled(enabled: Boolean) {
@@ -4376,6 +4419,14 @@ class ReaderViewModel @Inject constructor(
         if (_uiState.value.currentTocAnchor != anchor) _uiState.value = _uiState.value.copy(currentTocAnchor = anchor)
     }
 
+    internal fun markdownCatalogPosition(locatorJson: String?): Pair<IntRange, Int>? {
+        val markdown = parser as? com.huangder.lumibooks.util.parser.MarkdownParser ?: return null
+        val offset = runCatching { org.json.JSONObject(locatorJson ?: "{}").optInt("textPosition") }.getOrDefault(0)
+        val range = markdown.headingRangeAt(offset)
+        if (range.isEmpty()) return null
+        return range to offset
+    }
+
     private suspend fun loadBook(
         preferences: ReaderPreferencesSnapshot,
         bookSnapshot: Book?,
@@ -4472,6 +4523,9 @@ class ReaderViewModel @Inject constructor(
                     val isTxt = book.format.name == "TXT"
                     val renderMode = if (book.format == BookFormat.MARKDOWN) EpubRenderMode.BOOK_LAYOUT else if (supportsBookLayout) preferences.renderMode
                     else EpubRenderMode.READER_LAYOUT
+                    val opensInWebView = supportsBookLayout && renderMode == EpubRenderMode.BOOK_LAYOUT &&
+                        book.format != BookFormat.MARKDOWN && !preferences.epubComicReader
+                    if (opensInWebView) EpubWebViewStartup.prepare(context)
                     val showEpubLayoutHint = ReaderFirstOpenHintPolicy.shouldShow(
                         isSupportedFormat = isEpub && renderMode == EpubRenderMode.READER_LAYOUT,
                         wasShownForBook = preferences.epubLayoutHintShown,
@@ -4632,9 +4686,14 @@ class ReaderViewModel @Inject constructor(
 
                     val chapterCount = content.chapters.size
                     require(chapterCount > 0) { context.getString(R.string.error_book_no_content) }
-                    val excludeLeadingCoverFromProgress = isEpub && chapterCount > 1 && withContext(Dispatchers.IO) {
-                        (getRenderSession() as? EpubRenderSession)?.hasLeadingProgressCover() == true
-                    }
+                    val prepareOpeningChapter = isEpub && opensInWebView &&
+                        comicPositionFromLocator(displayBook.locatorJson) == null
+                    val (epubSessionForOpening, excludeLeadingCoverFromProgress) =
+                        if (isEpub && (chapterCount > 1 || prepareOpeningChapter)) withContext(Dispatchers.IO) {
+                            val session = getRenderSession() as? EpubRenderSession
+                            session.takeIf { prepareOpeningChapter } to
+                                (chapterCount > 1 && session?.hasLeadingProgressCover() == true)
+                        } else null to false
                     ReaderOpenPerformance.beginStage(bookId, ReaderOpenStage.PAGINATION)
                     val chapterTitles = content.chapters.map { it.title }
                     val tocEntries = if (book.format == BookFormat.MARKDOWN) content.tocEntries else content.tocEntries.ifEmpty {
@@ -4714,6 +4773,17 @@ class ReaderViewModel @Inject constructor(
                     } else displayBook.locatorJson
                     val savedCharacter = storedReaderPosition?.characterOffset?.takeIf {
                         renderMode == EpubRenderMode.READER_LAYOUT && replacementProgram.active
+                    }
+                    if (epubSessionForOpening != null) {
+                        openBackgroundScope.launch(Dispatchers.IO) {
+                            try {
+                                epubSessionForOpening.prepareOpeningWebChapter(startChapter)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                android.util.Log.w("Reader", "Opening chapter preparation failed", error)
+                            }
+                        }
                     }
                     _uiState.value = _uiState.value.copy(
                         book = displayBook,
@@ -5212,11 +5282,24 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    /** Keep an exact text anchor available for immediate progress saves, including reader exit. */
-    internal fun onContinuousViewportAnchor(anchor: ContinuousViewportAnchor?) {
-        if (anchor == null) return
-        continuousViewportCharacter = anchor.chapter to anchor.character.coerceAtLeast(0)
+    /** The viewport keeps moving during auto reading without producing user drag callbacks. */
+    internal fun onContinuousViewportAnchor(anchor: ContinuousViewportAnchor?, position: ReaderPositionLocator?) {
+        val state = _uiState.value
+        if (!state.readerWritingMode.usesContinuousScroll(state.pageTransition, state.eInkModeEnabled)) return
+        if (anchor != null) continuousViewportCharacter = anchor.chapter to anchor.character.coerceAtLeast(0)
+        if (state.autoReadingActive && state.renderMode == EpubRenderMode.READER_LAYOUT && position != null) {
+            autoReadingViewportPosition = position
+        }
     }
+
+    private fun ReaderUiState.withContinuousViewport(position: ReaderPositionLocator): ReaderUiState = copy(
+        currentChapterIndex = position.chapterIndex,
+        currentPageIndex = (position.chapterFraction * CONTINUOUS_PROGRESS_SCALE).toInt(),
+        totalPages = CONTINUOUS_PROGRESS_SCALE,
+        rightChapterIndex = null,
+        rightPageIndex = null,
+        rightChapterTotalPages = null
+    )
 
     /**
      * JS回调：更新当前页码和总页数
@@ -5577,6 +5660,10 @@ class ReaderViewModel @Inject constructor(
 
     fun toggleTtsSession(onStart: () -> Unit) {
         if (isListeningToThisBook()) stopTts() else onStart()
+    }
+
+    fun playOrPauseTts(onStart: () -> Unit) {
+        if (isListeningToThisBook()) toggleTtsPlayPause() else onStart()
     }
 
     private var ttsExitDecisionBusy = false
@@ -6074,14 +6161,13 @@ class ReaderViewModel @Inject constructor(
             trackReplacement?.invoke(replacement)
             replacement.styledDisplay(aligned)
         } else aligned
-        // 竖排由独立排版器逐字度量，不识别挤压 span，保持原字宽以免分页与绘制错位。
-        if (state.readerWritingMode.isVertical || trackReplacement != null) {
-            return if (trackReplacement == null) applyHighlightRuleStyles(index, display) else display
-        }
-        // 全角标点挤压：标点只占半个汉字宽，行内更紧凑、行尾也更容易对齐。
-        // 放在最后一步，段落缩进/对齐都会连同 span 一起复制。
-        val styled = prepareReaderEnglishHyphenation(applyHighlightRuleStyles(index, display))
-        if (usesReaderEnglishHyphenation(styled)) return styled
+        if (trackReplacement != null) return display
+        val styledDisplay = applyHighlightRuleStyles(index, display)
+        val punctuated = formatReaderPunctuation(styledDisplay, state.punctuationWidth)
+        // 竖排由独立排版器逐字度量，不识别横排标点挤压 span。
+        if (state.readerWritingMode.isVertical) return punctuated
+        val styled = prepareReaderEnglishHyphenation(punctuated)
+        if (state.punctuationWidth == ReaderPunctuationWidth.FULL || usesReaderEnglishHyphenation(styled)) return styled
         return applyReaderPunctuationCompression(
             styled,
             frameworkDrawsText = frameworkDrawsText
@@ -7406,10 +7492,11 @@ class ReaderViewModel @Inject constructor(
     private fun saveProgress() {
         if (externalPositionReloading) return
         val state = _uiState.value
+        val livePosition = autoReadingViewportPosition.takeIf { state.autoReadingActive }
         val writeVersion = ++progressWriteVersion
         viewModelScope.launch {
             progressWriteMutex.withLock {
-                if (writeVersion == progressWriteVersion) saveProgressFor(state)
+                if (writeVersion == progressWriteVersion) saveProgressFor(state, livePosition)
             }
         }
     }
@@ -7433,17 +7520,22 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private suspend fun saveProgressFor(state: ReaderUiState) {
+    private suspend fun saveProgressFor(
+        state: ReaderUiState,
+        livePosition: ReaderPositionLocator? = autoReadingViewportPosition.takeIf { state.autoReadingActive }
+    ) {
         if (externalPositionReloading) return
         if (state.replacementRevision != _uiState.value.replacementRevision) return
         val book = state.book ?: return
-        val position = captureRecoveryPosition(state) ?: return
+        val position = captureRecoveryPosition(state, livePosition) ?: return
         persistRecoveryPosition(book, position)
     }
 
     private suspend fun captureRecoveryPosition(
-        state: ReaderUiState
+        source: ReaderUiState,
+        livePosition: ReaderPositionLocator? = autoReadingViewportPosition.takeIf { source.autoReadingActive }
     ): ReaderCacheRecoveryPosition? {
+        val state = livePosition?.let { source.withContinuousViewport(it) } ?: source
         val book = state.book ?: return null
         if (state.chapterCount == 0) return null
         if (book.format == BookFormat.MARKDOWN && state.epubLocatorJson != null) {
@@ -7477,7 +7569,9 @@ class ReaderViewModel @Inject constructor(
             excludeLeadingCover = excludeLeadingCover
         )
         val chapterBasedProgress = readingProgress(excludeLeadingCover = false)
-        val characterOffset = if (isContinuousScroll) {
+        val characterOffset = if (livePosition != null) {
+            livePosition.characterOffset
+        } else if (isContinuousScroll) {
             continuousViewportCharacter
                 ?.takeIf { it.first == state.currentChapterIndex }
                 ?.second
@@ -7562,44 +7656,43 @@ class ReaderViewModel @Inject constructor(
     }
 
     /**
-     * Stores the page the reader is leaving for the next hero opening. The settled position is
+     * Stores the page the reader is leaving for the next opening. The settled position is
      * written first, so the key compares against exactly what the next opening reads back.
      */
-    internal fun saveOpeningSnapshot(page: android.graphics.Bitmap, display: ReaderOpeningDisplay) {
+    internal suspend fun saveOpeningSnapshot(page: android.graphics.Bitmap, display: ReaderOpeningDisplay) {
         val state = _uiState.value
         if (state.book == null) {
             page.recycle()
             return
         }
-        viewModelScope.launch {
-            var stored = false
-            try {
-                val book = progressWriteMutex.withLock {
-                    progressWriteVersion++
-                    val position = captureRecoveryPosition(state) ?: return@withLock null
-                    val latest = bookRepository.getBookById(bookId) ?: return@withLock null
-                    if (latest.readingProgress != position.readingProgress ||
-                        latest.locatorJson != position.locatorJson
-                    ) {
-                        persistRecoveryPosition(latest, position)
-                    }
-                    latest.copy(readingProgress = position.readingProgress, locatorJson = position.locatorJson)
+        var stored = false
+        try {
+            val book = progressWriteMutex.withLock {
+                if (externalPositionReloading) return@withLock null
+                progressWriteVersion++
+                val position = captureRecoveryPosition(state) ?: return@withLock null
+                val latest = bookRepository.getBookById(bookId) ?: return@withLock null
+                if (latest.readingProgress != position.readingProgress ||
+                    latest.locatorJson != position.locatorJson
+                ) {
+                    persistRecoveryPosition(latest, position)
                 }
-                if (book != null && !book.isHidden && !book.isArchived) {
-                    val preferences = dataStoreManager.readerPreferences(bookId).first()
-                    val key = withContext(Dispatchers.Default) {
-                        openingSnapshotStore.keyFor(book, preferences, display)
-                    }
-                    openingSnapshotStore.save(bookId, key, page)
-                    stored = true
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                android.util.Log.w("Reader", "Opening page was not kept", error)
-            } finally {
-                if (!stored) page.recycle()
+                latest.copy(readingProgress = position.readingProgress, locatorJson = position.locatorJson)
             }
+            if (book != null && !book.isHidden && !book.isArchived) {
+                val preferences = dataStoreManager.readerPreferences(bookId).first()
+                val key = withContext(Dispatchers.Default) {
+                    openingSnapshotStore.keyFor(book, preferences, display)
+                }
+                openingSnapshotStore.save(bookId, key, page)
+                stored = true
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            android.util.Log.w("Reader", "Opening page was not kept", error)
+        } finally {
+            if (!stored) page.recycle()
         }
     }
 

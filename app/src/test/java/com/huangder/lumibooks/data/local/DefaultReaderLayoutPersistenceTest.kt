@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
+import com.huangder.lumibooks.domain.model.CatalogProgressScope
 import com.huangder.lumibooks.util.epub.EpubRenderMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -62,6 +63,16 @@ class DefaultReaderLayoutPersistenceTest {
 
         manager.saveNativeEpubCssEnabled(book, true)
         assertTrue(manager.readerPreferences(book).first().nativeEpubCssEnabled)
+    }
+
+    @Test fun catalogProgressScopeDefaultsToBookAndPersistsBothChoices() = runBlocking {
+        assertEquals(CatalogProgressScope.BOOK, manager.catalogProgressScope.first())
+        for (scope in listOf(CatalogProgressScope.CHAPTER, CatalogProgressScope.BOOK)) {
+            manager.saveCatalogProgressScope(scope)
+            assertEquals(scope, DataStoreManager(context).catalogProgressScope.first())
+        }
+        context.dataStore.edit { it[stringPreferencesKey("reader_catalog_progress_scope")] = "unknown" }
+        assertEquals(CatalogProgressScope.BOOK, manager.catalogProgressScope.first())
     }
 
     @Test fun explicitAndLegacyBookChoicesOverrideGlobalDefault() = runBlocking {

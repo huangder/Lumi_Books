@@ -60,30 +60,37 @@ class HighlightRuleFontImportTest {
         compose.setContent {
             var customFonts by remember { mutableStateOf(emptyList<CustomFontPreset>()) }
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
-                HighlightRulesSheet(
-                    visible = true,
-                    rules = listOf(rule),
-                    customFonts = customFonts,
-                    materializeNotes = false,
-                    scanState = HighlightRuleScanState.Idle,
-                    eInkModeEnabled = true,
-                    onMaterializeChange = {},
-                    onSaveRule = { savedRule = it },
-                    onDuplicateRule = {},
-                    onDeleteRule = {},
-                    onRuleEnabledChange = { _, _ -> },
-                    onMoveRule = { _, _ -> },
-                    onImportRules = { _, _ -> error("Unexpected rule import") },
-                    onExportRules = { error("Unexpected rule export") },
-                    onImportFont = { uri, _ ->
-                        assertEquals(fontUri, uri)
-                        customFonts = listOf(preset)
-                        preset
-                    },
-                    onCancelScan = {},
-                    onRebuild = {},
-                    onDismiss = {}
-                )
+                var editing by remember { mutableStateOf<HighlightRule?>(null) }
+                val current = editing
+                if (current == null) {
+                    HighlightRulesPane(
+                        rules = listOf(rule),
+                        materializeNotes = false,
+                        scanState = HighlightRuleScanState.Idle,
+                        onMaterializeChange = {},
+                        onAddRule = {},
+                        onEditRule = { editing = it },
+                        onDuplicateRule = {},
+                        onDeleteRule = {},
+                        onRuleEnabledChange = { _, _ -> },
+                        onMoveRule = { _, _ -> },
+                        onCancelScan = {},
+                        onRebuild = {}
+                    )
+                } else {
+                    HighlightRuleEditorSheet(
+                        rule = current,
+                        forceFallback = true,
+                        customFonts = customFonts,
+                        onImportFont = { uri, _ ->
+                            assertEquals(fontUri, uri)
+                            customFonts = listOf(preset)
+                            preset
+                        },
+                        onDismiss = { editing = null },
+                        onSave = { savedRule = it }
+                    )
+                }
             }
         }
 

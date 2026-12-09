@@ -186,5 +186,5 @@ internal fun readerPaginationFontKey(context: Context, fontType: String, path: S
 internal fun ReaderUiState.paginationContentKey(): String = listOf(
     book?.format, chapterCount, chapterTitles, txtActiveCharsetName, txtTocRuleId,
     chineseMode, optimizeLayout, useEpubCss, renderMode, fontSize, firstLineIndent,
-    paragraphSpacing, bionicReadingEnabled, readerWritingMode, textAlignment
+    paragraphSpacing, bionicReadingEnabled, readerWritingMode, textAlignment, punctuationWidth.key
 ).joinToString("|")

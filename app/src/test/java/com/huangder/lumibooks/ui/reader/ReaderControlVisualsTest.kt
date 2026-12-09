@@ -27,6 +27,10 @@ class ReaderControlVisualsTest {
         assertFalse(ReaderControl.SEARCH in more)
         assertFalse(ReaderControl.CATALOG in more)
         assertTrue(ReaderControl.LINE_GUIDE in more)
+        assertTrue(ReaderControl.FOREIGN_LANGUAGE_MODE in more)
+        assertTrue(ReaderControl.FOREIGN_LANGUAGE_MODE.isToggle)
+        assertFalse(ReaderControl.FOREIGN_LANGUAGE_MODE in
+            readerMoreMenuControls(ReaderKind.TEXT, top, bottom) { it != ReaderControl.FOREIGN_LANGUAGE_MODE })
         assertTrue(unavailable.none { it in more })
 
         val withoutListen = top.remove(top.slots.first { it.control == ReaderControl.LISTEN }.id)
@@ -49,15 +53,18 @@ class ReaderControlVisualsTest {
         assertTrue(ReaderControl.BRIGHTNESS_SLIDER in bottom)
         assertFalse(ReaderControl.MORE in bottom)
         assertFalse(ReaderControl.PAGE_MODE in bottom)
+        assertFalse(ReaderControl.TTS_PLAY_PAUSE in bottom)
 
         val top = readerControlPickerGroups(ReaderKind.TEXT, ReaderBar.TOP).flatMap { it.second }
         assertFalse(ReaderControl.BRIGHTNESS_SLIDER in top)
         assertFalse(ReaderControl.MORE in top)
+        assertFalse(ReaderControl.TTS_PLAY_PAUSE in top)
 
         val taps = readerControlPickerGroups(ReaderKind.TEXT, null)
         assertEquals(ReaderControl.NONE, taps.first().second.first())
         val tapControls = taps.flatMap { it.second }
-        assertFalse(ReaderControl.MENU in tapControls)
+        assertTrue(ReaderControl.MENU in tapControls)
+        assertTrue(ReaderControl.TTS_PLAY_PAUSE in tapControls)
         assertFalse(ReaderControl.INFO in tapControls)
         assertFalse(ReaderControl.FONT_SIZE_SLIDER in tapControls)
     }

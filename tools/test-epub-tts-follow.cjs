@@ -17,7 +17,8 @@ async function verify() {
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   try {
     const reader = window.LumiReader;
-    reader.configure({ flow: 'scrolled', transition: 'none', canTurnPrevious: false, canTurnNext: false });
+    reader.configure({ flow: 'scrolled', transition: 'none', canTurnPrevious: false, canTurnNext: false,
+      insets: { top: 0, right: 16, bottom: 0, left: 38 } });
     await delay(300);
     const text = document.getElementById('reading').textContent;
     const offset = paragraph => text.indexOf('Paragraph ' + paragraph + ':');
@@ -35,6 +36,20 @@ async function verify() {
     reader.setTtsHighlight(wrappedStart, wrappedStart + 10, '#aaccff');
     check(blocks().length === 1 && blocks()[0].getBoundingClientRect().height < wrappedHeight,
       'Moving to a short sentence must replace the old wrapped background');
+    const checkLineBand = (from, to) => {
+      wrappedRange.setStart(document.getElementById('reading').firstChild, from);
+      wrappedRange.setEnd(document.getElementById('reading').firstChild, to);
+      const glyphs = wrappedRange.getBoundingClientRect();
+      reader.setTtsHighlight(from, to, '#aaccff', false, true);
+      check(blocks().length === 1, 'The line band must use one frame for the spoken range');
+      const frame = blocks()[0].getBoundingClientRect();
+      for (const padding of [glyphs.left - frame.left, frame.right - glyphs.right,
+        glyphs.top - frame.top, frame.bottom - glyphs.bottom]) {
+        check(padding >= 0 && padding <= 8, 'The line band must hug the spoken text on every edge');
+      }
+    };
+    checkLineBand(wrappedStart, wrappedEnd);
+    checkLineBand(wrappedStart + 2, wrappedStart + 8);
     const highlight = paragraph => {
       const start = offset(paragraph);
       reader.setTtsHighlight(start, start + 40, '#aaccff', true);
@@ -127,7 +142,9 @@ async function verify() {
     const pageBoundary = visible.endCharacterOffset;
     reader.setTtsHighlight(pageBoundary - 20, pageBoundary + 20, '#aaccff');
     check(blocks().length === 2, 'A sentence crossing two pages must have one background per page');
-    document.getElementById('result').textContent = JSON.stringify({ passed: true, checks: 25 });
+    reader.setTtsHighlight(pageBoundary - 20, pageBoundary + 20, '#aaccff', false, true);
+    check(blocks().length === 2, 'A sentence crossing two pages must have one line band per page');
+    document.getElementById('result').textContent = JSON.stringify({ passed: true, checks: 36 });
   } catch (error) {
     document.getElementById('result').textContent = JSON.stringify({ passed: false, error: error.message });
   }

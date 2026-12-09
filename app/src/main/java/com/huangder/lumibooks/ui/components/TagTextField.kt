@@ -39,7 +39,7 @@ internal fun TagTextField(
         cursorBrush = SolidColor(AppColors.Accent),
         modifier = modifier.fillMaxWidth().semantics { contentDescription = hint }
             .onFocusChanged { focused = it.isFocused }
-            .clip(shape).lumiCardSurface(color = containerColor, shape = shape)
+            .clip(shape).lumiCardSurface(color = containerColor, shape = shape, showOutline = false)
             .border(1.dp, if (focused) AppColors.Accent.copy(alpha = 0.45f) else Color.Transparent, shape),
         decorationBox = { inner ->
             Row(Modifier.heightIn(min = 54.dp).padding(start = 16.dp, end = if (trailingContent == null) 16.dp else 4.dp)

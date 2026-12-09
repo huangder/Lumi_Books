@@ -25,6 +25,36 @@ import com.huangder.lumibooks.domain.model.BookPositionUse
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TtsControllerTest {
+    @Test fun interruptedSessionCanResumeUntilThePlayerIsClosed() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val engine = FakePlaybackEngine(autoStart = false)
+        val store = FakeSettingsStore()
+        val controller = controller(engine, settingsStore = store)
+        val text = page(0, "First sentence. Second sentence.")
+        try {
+            assertTrue(controller.start("book", FakePageSource(text), 0, 0, startCharacterOffset = 16).isSuccess)
+            assertEquals("book", store.resumableTtsBookId.value)
+            assertEquals(16, store.ttsListeningPosition("book").first()?.characterOffset)
+
+            controller.pause()
+            runCurrent()
+            assertEquals("book", store.resumableTtsBookId.value)
+            controller.interrupt()
+            runCurrent()
+            assertEquals(TtsPlaybackState.IDLE, controller.playbackState.value)
+            assertEquals("book", store.resumableTtsBookId.value)
+
+            assertTrue(controller.start("book", FakePageSource(text), 0, 0).isSuccess)
+            assertEquals("Second sentence.", engine.spokenTexts.last())
+            controller.interrupt()
+            runCurrent()
+            controller.stop()
+            runCurrent()
+            assertEquals(null, store.resumableTtsBookId.value)
+            assertEquals(16, store.ttsListeningPosition("book").first()?.characterOffset)
+        } finally { controller.shutdown(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun changedVoiceDiscardsUnknownCachedFramesButKeepsTheSavedClause() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val page = page(0, "第一小句，第二小句，句子结束。")
@@ -2955,6 +2985,7 @@ class TtsControllerTest {
         override val ttsProviderSelection = MutableStateFlow(providerSelection)
         override val externalTtsSettings = MutableStateFlow(ExternalTtsSettings())
         override val ttsStartChoice = MutableStateFlow<TtsStartChoice?>(null)
+        override val resumableTtsBookId = MutableStateFlow<String?>(null)
         val positionUses = mutableMapOf<String, BookPositionUse>()
 
         override suspend fun saveBookPositionUse(bookId: String, use: BookPositionUse) {
@@ -2972,6 +3003,11 @@ class TtsControllerTest {
 
         override suspend fun saveTtsListeningPosition(position: TtsListeningPosition) {
             listeningPositions.getOrPut(position.bookId) { MutableStateFlow(null) }.value = position
+        }
+
+        override suspend fun saveResumableTtsSession(position: TtsListeningPosition?) {
+            if (position != null) saveTtsListeningPosition(position)
+            resumableTtsBookId.value = position?.bookId
         }
 
         override fun externalTtsResumePosition(bookId: String): Flow<ExternalTtsResumePosition?> =

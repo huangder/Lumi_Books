@@ -36,6 +36,35 @@ class ReaderProgressNavigationTest {
     }
 
     @Test
+    fun `chapter mode stays in one chapter at both drag endpoints`() {
+        assertEquals(GlobalProgressTarget(2, 0f), mapCatalogProgress(0f, 4, 2, false))
+        assertEquals(GlobalProgressTarget(2, 0.5f), mapCatalogProgress(50f, 4, 2, false))
+        assertEquals(GlobalProgressTarget(2, 1f), mapCatalogProgress(100f, 4, 2, false))
+        assertEquals(GlobalProgressTarget(0, 1f), mapCatalogProgress(100f, 4, 0, true))
+        assertEquals(GlobalProgressTarget(3, 1f), mapCatalogProgress(100f, 4, null, false))
+        assertNull(mapCatalogProgress(50f, 0, 0, false))
+    }
+
+    @Test
+    fun `chapter percentage maps back to the displayed page including both endpoints`() {
+        assertEquals(0f, catalogPageProgressPercent(0, 6))
+        assertEquals(100f, catalogPageProgressPercent(5, 6))
+        for (page in 0..5) {
+            assertEquals(page, pdfPageIndexForProgress(catalogPageProgressPercent(page, 6), 6))
+        }
+    }
+
+    @Test
+    fun `raster chapter range uses adjacent directory or outline destinations`() {
+        val chapterStarts = listOf(8, 3, 8, 13, 27)
+        assertEquals(0..2, rasterCatalogChapterRange(0, 20, chapterStarts))
+        assertEquals(3..7, rasterCatalogChapterRange(7, 20, chapterStarts))
+        assertEquals(8..12, rasterCatalogChapterRange(8, 20, chapterStarts))
+        assertEquals(13..19, rasterCatalogChapterRange(19, 20, chapterStarts))
+        assertEquals(0..19, rasterCatalogChapterRange(9, 20, emptyList()))
+    }
+
+    @Test
     fun `drag previews locally and commits exactly once on release`() {
         val session = CatalogProgressDragSession()
         val commits = mutableListOf<Float>()

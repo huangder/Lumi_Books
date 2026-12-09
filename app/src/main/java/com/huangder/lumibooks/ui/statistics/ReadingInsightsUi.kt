@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -394,14 +397,25 @@ internal fun periodLabel(period: StatisticsPeriod): String {
     annotations: Map<LocalDate, Int>? = null, firstDayOfWeek: java.time.DayOfWeek = java.time.DayOfWeek.SUNDAY,
     onDay: (LocalDate) -> Unit) {
     val today = LocalDate.now()
-    val maximum = daily.values.maxOfOrNull { it.totalDuration }?.coerceAtLeast(1) ?: 1L
-    val leading = (period.start.dayOfWeek.value - firstDayOfWeek.value + 7) % 7
-    val days = List<LocalDate?>(leading) { null } + period.days
-    // Progress is read only inside layer/draw lambdas, so growth never recomposes the grid.
-    val grow = rememberPlayOnce("calendar-${period.start}-${period.days.size}", 900)
+    val data = remember(period, daily, today, firstDayOfWeek) {
+        prepareActivityCalendar(period, daily, today, firstDayOfWeek)
+    }
+    ActivityCalendar(data, daily, annotations, firstDayOfWeek, onDay)
+}
+
+@Composable internal fun ActivityCalendar(
+    data: ActivityCalendarData,
+    daily: Map<LocalDate, ActivityDuration>,
+    annotations: Map<LocalDate, Int>? = null,
+    firstDayOfWeek: java.time.DayOfWeek = java.time.DayOfWeek.SUNDAY,
+    onDay: (LocalDate) -> Unit
+) {
+    val (_, weeks, maximum, today) = data
+    // Progress is read only inside layer lambdas.
+    val grow = rememberPlayOnce(data.period, 900)
     val accent = hue(AppColors.Accent)
-    if (period.days.size > 62) {
-        YearHeatmap(days, daily, maximum, today, grow, onDay)
+    if (weeks.size > 10) {
+        YearHeatmap(data, daily, grow, onDay)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -410,7 +424,7 @@ internal fun periodLabel(period: StatisticsPeriod): String {
                 color = AppColors.TextSecondary, modifier = Modifier.weight(1f), fontSize = AppType.Caption2,
                 textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
         } }
-        days.chunked(7).forEachIndexed { row, week ->
+        weeks.forEachIndexed { row, week ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 (week + List(7 - week.size) { null }).forEachIndexed { column, day ->
                     val activity = daily[day] ?: ActivityDuration()
@@ -476,19 +490,17 @@ internal fun periodLabel(period: StatisticsPeriod): String {
     }
 }
 
-@Composable private fun YearHeatmap(days: List<LocalDate?>, daily: Map<LocalDate, ActivityDuration>, maximum: Long, today: LocalDate,
+@Composable private fun YearHeatmap(data: ActivityCalendarData, daily: Map<LocalDate, ActivityDuration>,
     grow: State<Float>, onDay: (LocalDate) -> Unit) {
-    val scroll = rememberScrollState()
-    val weeks = days.chunked(7)
+    val (period, weeks, maximum, today, todayWeek) = data
+    val scroll = androidx.compose.runtime.key(period) { rememberLazyListState(todayWeek) }
     val accent = hue(AppColors.Accent)
     val empty = AppColors.BgGray
-    LaunchedEffect(scroll.maxValue) {
-        val todayWeek = weeks.indexOfFirst { week -> week.any { it == today } }
-        if (todayWeek >= 0 && scroll.maxValue > 0) scroll.scrollTo((scroll.maxValue * todayWeek / weeks.size.coerceAtLeast(1)).coerceIn(0, scroll.maxValue))
-    }
+    val levels = remember { listOf(0f, .3f, .52f, .76f, 1f) }
+    val dayShape = AppRoundedCornerShape(3.5.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            weeks.forEachIndexed { index, week ->
+        LazyRow(state = scroll, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            itemsIndexed(weeks, key = { index, _ -> index }) { index, week ->
                 Column(Modifier.graphicsLayer { alpha = ((grow.value * 1.5f) - index / weeks.size.toFloat() * .5f).coerceIn(0f, 1f) },
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val monthStart = week.firstOrNull { it?.dayOfMonth == 1 }
@@ -499,9 +511,9 @@ internal fun periodLabel(period: StatisticsPeriod): String {
                     week.forEach { day ->
                         val duration = daily[day]?.totalDuration ?: 0L
                         val level = if (duration <= 0) 0 else (1 + (duration * 4 / (maximum + 1)).toInt()).coerceAtMost(4)
-                        val color = if (level == 0) empty else accent.copy(alpha = listOf(0f, .3f, .52f, .76f, 1f)[level])
-                        Box(Modifier.size(14.dp).clip(AppRoundedCornerShape(3.5.dp)).background(color)
-                            .then(if (day == today) Modifier.border(1.dp, AppColors.TextPrimary.copy(alpha = .6f), AppRoundedCornerShape(3.5.dp)) else Modifier)
+                        val color = if (level == 0) empty else accent.copy(alpha = levels[level])
+                        Box(Modifier.size(14.dp).clip(dayShape).background(color)
+                            .then(if (day == today) Modifier.border(1.dp, AppColors.TextPrimary.copy(alpha = .6f), dayShape) else Modifier)
                             .then(if (day != null && day <= today) Modifier.semantics { contentDescription = day.toString() }.clickable { onDay(day) } else Modifier))
                     }
                 }
@@ -509,25 +521,34 @@ internal fun periodLabel(period: StatisticsPeriod): String {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             InsightLabel(stringResource(R.string.insights_tap_hint), Modifier.weight(1f))
-            listOf(0f, .3f, .52f, .76f, 1f).forEach { alpha ->
+            levels.forEach { alpha ->
                 Box(Modifier.size(10.dp).clip(AppRoundedCornerShape(2.5.dp)).background(if (alpha == 0f) empty else accent.copy(alpha = alpha)))
             }
         }
     }
 }
 
+@Composable
+internal fun ActivityBars(
+    days: List<LocalDate>,
+    daily: Map<LocalDate, ActivityDuration>,
+    monthly: Boolean = false,
+    chartHeight: Dp = 128.dp,
+    onDay: ((LocalDate) -> Unit)? = null
+) {
+    val today = LocalDate.now()
+    val data = remember(days, daily, today) { prepareActivityBars(days, daily, today) }
+    ActivityBars(data, monthly, chartHeight, onDay)
+}
+
 /**
  * Capsule bar chart that fits the card width: bars spring up in a left-to-right wave, a dashed
  * line marks the daily average, today is highlighted and each bar opens that day's details.
  */
-@Composable internal fun ActivityBars(days: List<LocalDate>, daily: Map<LocalDate, ActivityDuration>, monthly: Boolean = false,
+@Composable internal fun ActivityBars(data: ActivityBarData, monthly: Boolean = false,
     chartHeight: Dp = 128.dp, onDay: ((LocalDate) -> Unit)? = null) {
+    val (days, values, maximum, average, today) = data
     if (days.isEmpty()) return
-    val today = LocalDate.now()
-    val values = days.map { daily[it]?.totalDuration ?: 0L }
-    val maximum = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-    val elapsed = days.indices.filter { days[it] <= today }
-    val average = if (elapsed.isEmpty()) 0L else elapsed.sumOf { values[it] } / elapsed.size
     val motion = insightsMotion()
     val grow = rememberPlayOnce("bars-${days.first()}-${days.size}", 1000)
     val accent = hue(AppColors.Accent)

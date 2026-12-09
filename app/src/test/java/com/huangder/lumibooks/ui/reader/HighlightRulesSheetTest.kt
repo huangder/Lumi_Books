@@ -38,15 +38,14 @@ class HighlightRulesSheetTest {
         compose.setContent {
             val state = rememberHighlightRulesSheetState()
             if (mounted.value) {
-                HighlightRulesSheet(
-                    visible = true,
+                HighlightRulesPane(
                     state = state,
                     rules = rules.value,
                     materializeNotes = false,
                     scanState = HighlightRuleScanState.Idle,
-                    eInkModeEnabled = true,
                     onMaterializeChange = {},
-                    onSaveRule = {},
+                    onAddRule = {},
+                    onEditRule = {},
                     onDuplicateRule = {},
                     onDeleteRule = {},
                     onRuleEnabledChange = { _, _ -> },
@@ -54,11 +53,8 @@ class HighlightRulesSheetTest {
                         requestedMove = id to delta
                         mounted.value = false
                     },
-                    onImportRules = { _, _ -> error("Unexpected import") },
-                    onExportRules = { error("Unexpected export") },
                     onCancelScan = {},
-                    onRebuild = {},
-                    onDismiss = {}
+                    onRebuild = {}
                 )
             }
         }

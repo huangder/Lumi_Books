@@ -23,9 +23,22 @@ class ReaderPositionLocatorTest {
         val position = positionForReaderFlowChange(
             chapterIndex = 4, pageIndex = 0, pageCount = 0,
             pendingPosition = pending, pendingFraction = 0.4f, characterOffset = 0,
-            destination = ReaderPositionFlow.PAGED
+            destination = ReaderPositionFlow.PAGED,
+            livePosition = pending.copy(chapterIndex = 5, characterOffset = 10)
         )
         assertEquals(pending.copy(flow = ReaderPositionFlow.PAGED), position)
+    }
+
+    @Test
+    fun switchingFromAutoScrollRestoresTheChapterAndTextAtTheViewport() {
+        val viewport = ReaderPositionLocator(5, 0.25f, ReaderPositionFlow.CONTINUOUS, 124)
+        val position = positionForReaderFlowChange(
+            chapterIndex = 4, pageIndex = 8, pageCount = 20,
+            pendingPosition = null, pendingFraction = 0f, characterOffset = 812,
+            destination = ReaderPositionFlow.PAGED,
+            livePosition = viewport
+        )
+        assertEquals(viewport.copy(flow = ReaderPositionFlow.PAGED), position)
     }
 
     @Test

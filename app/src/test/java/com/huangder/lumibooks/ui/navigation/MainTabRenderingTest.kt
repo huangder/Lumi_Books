@@ -32,7 +32,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
-import com.huangder.lumibooks.ui.animation.PageEntranceItem
+import com.huangder.lumibooks.ui.animation.mainTabEntrance
 import com.huangder.lumibooks.ui.components.AmbientGlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -105,7 +105,7 @@ class MainTabRenderingTest {
                 MainTabsPager(pager, true, Modifier.weight(1f).testTag("pager"), selection) { page ->
                     LazyColumn(Modifier.fillMaxSize().background(Color.White)) {
                         items(4) { index ->
-                            PageEntranceItem(play = false, index = index) {
+                            Box(Modifier.mainTabEntrance()) {
                                 if (index == 2) {
                                     LazyRow(Modifier.fillMaxWidth().height(100.dp)) {
                                         item { Box(Modifier.fillParentMaxWidth().height(100.dp).background(Color.Blue)) }

@@ -142,7 +142,11 @@ class TtsListeningPositionPersistenceTest {
         val otherBook = TtsListeningPosition("other-book", 2, 0, 100, 123450L)
         manager.saveTtsListeningPosition(otherBook)
         manager.saveTtsListeningPosition(firstBook.copy(chapterIndex = 5))
-        manager.saveTtsListeningPosition(firstBook)
+        manager.saveResumableTtsSession(firstBook)
+        assertEquals(firstBook.bookId, manager.resumableTtsBookId.first())
+        assertEquals(false, manager.exportPortablePreferences("device").any {
+            it.key == "local_resumable_tts_book"
+        })
 
         // Read only the committed file through a fresh DataStore, with no lifecycle/stop flush.
         val snapshot = temporaryFolder.root.resolve("reopened.preferences_pb")
@@ -152,6 +156,7 @@ class TtsListeningPositionPersistenceTest {
             scope = CoroutineScope(job + Dispatchers.IO), produceFile = { snapshot })
         try {
             val stored = reopened.data.first()
+            assertEquals(firstBook.bookId, stored[stringPreferencesKey("local_resumable_tts_book")])
             for (position in listOf(firstBook, otherBook)) {
                 assertEquals(position, TtsListeningPosition.decode(position.bookId,
                     stored[stringPreferencesKey("tts_listening_position_${position.bookId}")]!!))
@@ -160,6 +165,9 @@ class TtsListeningPositionPersistenceTest {
             job.cancel()
             job.join()
         }
+        manager.saveResumableTtsSession(null)
+        assertNull(manager.resumableTtsBookId.first())
+        assertEquals(firstBook, manager.ttsListeningPosition(firstBook.bookId).first())
     }
 
     @Test

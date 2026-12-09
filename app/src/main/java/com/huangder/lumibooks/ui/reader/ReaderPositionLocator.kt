@@ -117,8 +117,9 @@ internal fun positionForReaderFlowChange(
     pendingPosition: ReaderPositionLocator?,
     pendingFraction: Float,
     characterOffset: Int?,
-    destination: ReaderPositionFlow
-): ReaderPositionLocator = pendingPosition?.copy(flow = destination) ?: ReaderPositionLocator(
+    destination: ReaderPositionFlow,
+    livePosition: ReaderPositionLocator? = null
+): ReaderPositionLocator = (pendingPosition ?: livePosition)?.copy(flow = destination) ?: ReaderPositionLocator(
     chapterIndex = chapterIndex,
     chapterFraction = (if (pageCount > 0) pageIndex.toFloat() / pageCount else pendingFraction)
         .coerceIn(0f, 0.9999f),

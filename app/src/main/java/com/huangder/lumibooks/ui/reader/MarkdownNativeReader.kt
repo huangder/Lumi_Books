@@ -1,4 +1,6 @@
 package com.huangder.lumibooks.ui.reader
+
+import com.huangder.lumibooks.domain.model.ReaderPunctuationWidth
 import com.huangder.lumibooks.util.readerLetterSpacingEm
 import com.huangder.lumibooks.domain.model.LongPressSelectionRange
 import com.huangder.lumibooks.domain.model.selectionRangeAt
@@ -23,14 +25,15 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.huangder.lumibooks.domain.model.Note
 import com.huangder.lumibooks.domain.model.ReaderTextAlignment
+import com.huangder.lumibooks.ui.reader.engine.ReaderLineGeometry
 import com.huangder.lumibooks.ui.reader.engine.ReaderSelectionMagnifier
 import com.huangder.lumibooks.ui.reader.engine.ReaderMagnifierSink
 import com.huangder.lumibooks.ui.reader.engine.ReaderNoteMarker
 import com.huangder.lumibooks.ui.reader.engine.ReaderNoteMarkerSpan
 import com.huangder.lumibooks.ui.reader.engine.ReaderNoteMarkers
 import com.huangder.lumibooks.ui.reader.engine.hasReaderNoteMarker
+import com.huangder.lumibooks.ui.reader.engine.addListeningGuideBounds
 import com.huangder.lumibooks.ui.reader.engine.drawReaderGuideBand
-import com.huangder.lumibooks.ui.reader.engine.readableGuideLines
 import com.huangder.lumibooks.util.markdown.MarkdownLocatorMigration
 import com.huangder.lumibooks.util.markdown.native.*
 import kotlinx.coroutines.*
@@ -136,7 +139,8 @@ private data class SurfaceConfig(val fontSize: Float, val typeface: Typeface, va
     val lineHeight: Float, val spacing: Float, val paragraph: Float,
     val left: Float, val top: Float, val right: Float, val bottom: Float, val continuous: Boolean,
     val indent: Float, val alignment: com.huangder.lumibooks.domain.model.ReaderTextAlignment,
-    val edgeTapMode: com.huangder.lumibooks.domain.model.ReaderEdgeTapMode, val eInk: Boolean)
+    val edgeTapMode: com.huangder.lumibooks.domain.model.ReaderEdgeTapMode, val eInk: Boolean,
+    val punctuationWidth: ReaderPunctuationWidth)
 
 /** Ignore padding and line-end whitespace: TextView's offset API clamps both to text. */
 internal fun markdownAnnotationAt(view: TextView, offset: Int, notes: List<Note>, x: Float, y: Float): Note? {
@@ -481,7 +485,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         super.dispatchDraw(canvas)
-        drawListeningGuideBands(canvas)
+        drawListeningGuideFrame(canvas)
         noteMarkers = collectNoteMarkers()
         val markerColor = provider?.style?.render?.color ?: android.graphics.Color.BLACK
         noteMarkers.forEach { ReaderNoteMarkers.draw(canvas, it.rect, markerColor) }
@@ -493,20 +497,17 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
         }
     }
 
-    private fun drawListeningGuideBands(canvas: android.graphics.Canvas) {
+    private fun drawListeningGuideFrame(canvas: android.graphics.Canvas) {
         val spoken = tts?.takeIf { it.chapterIndex == 0 } ?: return
         if (ttsHighlight.style != TtsHighlightStyle.LINE_BAND || transitionView != null) return
         val density = resources.displayMetrics.density
-        val inset = 8f * density
         val clip = canvas.clipBounds
         val top = maxOf(clip.top, paddingTop)
         val bottom = minOf(clip.bottom, height - paddingBottom)
         if (top >= bottom) return
         val origin = IntArray(2).also(::getLocationOnScreen)
         val location = IntArray(2)
-        val painted = mutableSetOf<android.graphics.RectF>()
-        val save = canvas.save()
-        canvas.clipRect(0, top, width, bottom)
+        val bounds = android.graphics.RectF()
         for ((view, start) in textOwners) {
             if (!view.isAttachedToWindow || !view.isShown) continue
             val layout = view.layout ?: continue
@@ -514,12 +515,16 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
             val localEnd = minOf(view.text.length, spoken.endOffset - start)
             if (localStart >= localEnd) continue
             view.getLocationOnScreen(location)
-            val offset = (location[1] - origin[1] + view.totalPaddingTop - view.scrollY).toFloat()
-            for (line in readableGuideLines(view.text, layout, inset, width - inset, offset,
-                top.toFloat(), bottom.toFloat(), density, localStart until localEnd)) {
-                if (painted.add(line.bounds)) drawReaderGuideBand(canvas, line.bounds, density, ttsHighlight.color)
-            }
+            val offsetX = (location[0] - origin[0] + view.totalPaddingLeft - view.scrollX).toFloat()
+            val offsetY = (location[1] - origin[1] + view.totalPaddingTop - view.scrollY).toFloat()
+            val geometry = (view as? MarkdownAnnotationTextView)?.geometryFor(layout)
+                ?: ReaderLineGeometry(layout, view.text)
+            addListeningGuideBounds(bounds, layout, geometry, localStart until localEnd, density, offsetX, offsetY)
         }
+        if (bounds.isEmpty) return
+        val save = canvas.save()
+        canvas.clipRect(0, top, width, bottom)
+        drawReaderGuideBand(canvas, bounds, density, ttsHighlight.color)
         canvas.restoreToCount(save)
     }
 
@@ -747,7 +752,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
             readerPaginationFontKey(context, state.fontType, state.customFontPath, state.bodyFontWeight)
         val value = SurfaceConfig(state.fontSize, typeface, color, dark, state.lineHeight,
             state.letterSpacing, state.paragraphSpacing, state.marginLeftDp, state.marginTopDp,
-            state.marginRightDp, state.marginBottomDp, continuous, state.firstLineIndent, state.textAlignment, state.readerEdgeTapMode, state.eInkModeEnabled)
+            state.marginRightDp, state.marginBottomDp, continuous, state.firstLineIndent, state.textAlignment, state.readerEdgeTapMode, state.eInkModeEnabled, state.punctuationWidth)
         if (initialRestore) { savedRestore = state.epubLocatorJson; savedFraction = state.pendingPageFraction }
         if (value == config && previousIdentity == paginationIdentity) return
         val colorOnly = previousIdentity == paginationIdentity && config?.copy(color = value.color,
@@ -780,7 +785,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
         val scaled = resources.displayMetrics.scaledDensity
         setPadding((c.left * density).toInt(), (c.top * density).toInt(), (c.right * density).toInt(), (c.bottom * density).toInt())
         val style = MarkdownRenderStyle((width - paddingLeft - paddingRight).coerceAtLeast(1),
-            (height - paddingTop - paddingBottom).coerceAtLeast(1), c.fontSize * scaled, c.color, c.dark, (c.paragraph * density).toInt(), c.indent)
+            (height - paddingTop - paddingBottom).coerceAtLeast(1), c.fontSize * scaled, c.color, c.dark, (c.paragraph * density).toInt(), c.indent, c.punctuationWidth)
         val alignment = when (c.alignment) {
             com.huangder.lumibooks.domain.model.ReaderTextAlignment.CENTER -> android.text.Layout.Alignment.ALIGN_CENTER
             com.huangder.lumibooks.domain.model.ReaderTextAlignment.RIGHT -> android.text.Layout.Alignment.ALIGN_OPPOSITE
@@ -1129,7 +1134,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
         val canvas = android.graphics.Canvas(it)
         canvas.drawColor(paperColor)
         super.dispatchDraw(canvas)
-        drawListeningGuideBands(canvas)
+        drawListeningGuideFrame(canvas)
     }
     private fun stopTransition() { interactiveJob?.cancel(); interactiveJob = null; interactiveDown?.recycle(); interactiveDown = null; interactiveLatest?.recycle(); interactiveLatest = null; transitionView?.let { it.release(); removeView(it) }; transitionView = null; turnPending = false }
     private inner class BlockHolder(val frame: FrameLayout) : RecyclerView.ViewHolder(frame) {

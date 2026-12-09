@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_punctuation_width">句読点の幅</string>
+    <string name="reader_punctuation_default">既定</string>
+    <string name="reader_punctuation_half">半角</string>
+    <string name="reader_punctuation_full">全角</string>
+    <string name="reader_show_status_bar">ステータスバーを表示</string>
+    <string name="reader_show_status_bar_hint">読書中に時刻やバッテリー残量を表示します</string>
+    <string name="reader_catalog_progress_scope">目次の進捗バーの動作</string>
+    <string name="reader_catalog_progress_chapter">現在の章</string>
+    <string name="reader_catalog_progress_book">本全体</string>
+</resources>

@@ -47,7 +47,8 @@ internal data class EpubSpreadAppearance(
     val bottom: Float,
     val left: Float,
     val selectionRange: LongPressSelectionRange,
-    val images: ReaderImageAdjustments
+    val images: ReaderImageAdjustments,
+    val punctuationWidth: ReaderPunctuationWidth = ReaderPunctuationWidth.DEFAULT
 ) {
     val backgroundColor: Int get() = paperColor ?: when (theme) {
         "night", "publisher_night" -> Color.rgb(0x11, 0x11, 0x11)
@@ -212,6 +213,7 @@ internal fun EpubSpreadContent(
                         textAlignment = a.alignment, preservePublisherBackground = a.publisherBackground,
                         imagePageCrop = a.crop, publisherPaintOnly = a.publisherPaint,
                         bionicReadingEnabled = a.bionic, chineseMode = a.chinese,
+                        punctuationWidth = a.punctuationWidth,
                         restoreLocatorJson = (destination as? EpubNavigationDestination.Locator)?.json,
                         restoreProgression = (destination as? EpubNavigationDestination.Page)?.chapterFraction ?: 0f,
                         restoreProgressionInclusive = destination == initial.destination && latestRestoreInclusive.value,

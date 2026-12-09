@@ -88,8 +88,8 @@ class VocabularyRepository @Inject constructor(private val dao: VocabularyDao) {
             )
         } else {
             val replacement = choice?.takeIf {
-                it.source == PERSONAL_DICTIONARY_ID || previous.gloss.isBlank() ||
-                    previous.glossSource == GlossFormatter.AI_SOURCE || previous.deleted
+                it.source == PERSONAL_DICTIONARY_ID || previous.glossSource == GlossFormatter.AI_SOURCE || previous.deleted ||
+                    GlossFormatter.fromSavedEntry(previous.entryJson, previous.gloss).isBlank()
             }
             previous.copy(
                 headword = replacement?.headword?.ifBlank { previous.headword } ?: previous.headword,
@@ -146,7 +146,8 @@ class VocabularyRepository @Inject constructor(private val dao: VocabularyDao) {
             val forms = HashMap<String, String>()
             for (word in words) {
                 if (word.deleted || word.mastered) continue
-                val gloss = word.effectiveGloss.trim()
+                val gloss = (word.customGloss?.takeIf { it.isNotBlank() }
+                    ?: GlossFormatter.fromSavedEntry(word.entryJson, word.gloss)).trim()
                 if (gloss.isEmpty()) continue
                 forms.putIfAbsent(word.normalized, gloss)
                 val headword = normalizeDictionaryKey(word.headword)

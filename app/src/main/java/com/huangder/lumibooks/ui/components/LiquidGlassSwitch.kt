@@ -95,6 +95,11 @@ fun LiquidGlassSwitch(
         return
     }
 
+    com.huangder.lumibooks.ui.theme.LocalAppSurfaceCustomization.current?.switchRenderer()?.let { renderer ->
+        renderer.Switch(checked, onCheckedChange, modifier, enabled)
+        return
+    }
+
     if (!isLiquidGlass) {
         Switch(
             checked = checked,

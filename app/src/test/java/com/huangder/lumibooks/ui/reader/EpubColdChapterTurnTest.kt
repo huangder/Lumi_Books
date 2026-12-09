@@ -27,6 +27,8 @@ import java.time.Duration
 class EpubColdChapterTurnTest {
     private fun host(transition: String, chapter: Int = 1) =
         EpubPageTurnHost(RuntimeEnvironment.getApplication()).apply {
+            ensurePreloadView(EpubPageTurnHost.PreloadSlot.PREVIOUS)
+            ensurePreloadView(EpubPageTurnHost.PreloadSlot.NEXT)
             setTransition(transition)
             setNativePagingEnabled(true)
             setCurrentPage(chapter, 0, 1)

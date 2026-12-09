@@ -50,6 +50,8 @@ data class TxtTocRule(
 
 enum class TxtTocRuleOrigin { BUILTIN, CUSTOM }
 
+internal data class TxtTocRuleKey(val dialect: TxtTocDialect, val id: String)
+
 enum class TxtTocRuleMode { AUTO, FIXED }
 
 enum class TxtTocHeadingRole { CHAPTER, VOLUME }

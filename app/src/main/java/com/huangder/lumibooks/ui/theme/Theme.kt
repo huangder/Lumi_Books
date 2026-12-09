@@ -13,6 +13,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -20,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.huangder.lumibooks.data.local.DataStoreManager
 import com.huangder.lumibooks.ui.components.LocalLiquidGlassControlEdgeEnabled
 import com.huangder.lumibooks.ui.components.applyTransparentNavigationBar
 import com.huangder.lumibooks.domain.model.DEFAULT_APP_ACCENT_HEX
@@ -34,6 +36,7 @@ import com.huangder.lumibooks.domain.model.LiquidGlassStyle
 import com.huangder.lumibooks.domain.model.LiquidGlassSamplingQuality
 import com.huangder.lumibooks.ui.icons.LocalAppUiIconStyle
 import com.huangder.lumibooks.ui.animation.VisualMotion
+import com.huangder.lumibooks.util.LaunchThemeController
 
 private val LightColorScheme = lightColorScheme(
     primary = PrimaryLight,
@@ -119,11 +122,12 @@ private val DarkColorScheme = darkColorScheme(
     outline = Color(0xFF636366)
 )
 
-private fun lightAppColorScheme(accentArgb: Int, darkAccentArgb: Int) = LightColorScheme.copy(
+private fun lightAppColorScheme(accentArgb: Int, darkAccentArgb: Int, background: Color) = LightColorScheme.copy(
     primary = Color(accentArgb),
     onPrimary = Color(appAccentContentArgb(accentArgb)),
     primaryContainer = Color(blendAppAccentArgb(0xFFFFFFFF.toInt(), accentArgb, 0.14f)),
     onPrimaryContainer = Color.Black,
+    background = background,
     inversePrimary = Color(darkAccentArgb)
 )
 
@@ -148,7 +152,7 @@ fun EBookReaderTheme(
         LocalSelectedLiquidGlassSamplingQuality.current ?: LocalLiquidGlassSamplingQuality.current,
     liquidGlassTransparency: Float = 0.55f,
     liquidGlassHdrHighlightEnabled: Boolean = false,
-    cardOutlinesEnabled: Boolean = false,
+    cardOutlinesEnabled: Boolean? = null,
     coverReadingProgressEnabled: Boolean = LocalCoverReadingProgressEnabled.current,
     eInkMode: Boolean = false,
     globalFontMode: String = GlobalFontMode.DEFAULT,
@@ -156,6 +160,7 @@ fun EBookReaderTheme(
     motionPreference: MotionPreference = MotionPreference.STANDARD,
     menuAnimationStyle: com.huangder.lumibooks.domain.model.MenuAnimationStyle = LocalMenuAnimationStyle.current,
     lumiBackgroundScene: LumiBackgroundScene? = null,
+    themePageGroup: AppPageGroup? = null,
     content: @Composable () -> Unit
 ) {
     val baseDensity = LocalAppBaseDensity.current ?: LocalDensity.current
@@ -186,7 +191,8 @@ fun EBookReaderTheme(
         }
         effectiveDynamicColor -> if (effectiveDarkTheme) DarkColorScheme else LightColorScheme
         effectiveDarkTheme -> darkAppColorScheme(darkAccentArgb, lightAccentArgb)
-        else -> lightAppColorScheme(lightAccentArgb, darkAccentArgb)
+        else -> lightAppColorScheme(lightAccentArgb, darkAccentArgb,
+            if (appTheme == "lumi") LumiLightWindowBackground else LightColorScheme.background)
     }
     val effectiveAccentColor = when {
         eInkMode -> Color.Black
@@ -253,7 +259,7 @@ fun EBookReaderTheme(
         LocalLiquidGlassControlEdgeEnabled provides (liquidGlassStyle == LiquidGlassStyle.DEFAULT),
         LocalLiquidGlassTransparency provides liquidGlassTransparency.coerceIn(0f, 1f),
         LocalLiquidGlassHdrHighlightEnabled provides hdrHighlightActive,
-        LocalCardOutlinesEnabled provides cardOutlinesEnabled,
+        LocalCardOutlinesEnabled provides (cardOutlinesEnabled ?: rememberedCardOutlinesEnabled()),
         LocalCoverReadingProgressEnabled provides coverReadingProgressEnabled
     ) {
         MaterialTheme(
@@ -261,12 +267,27 @@ fun EBookReaderTheme(
             typography = Typography,
             shapes = AppShapes.material(AppShapes.usesContinuousCorners(effectiveAppTheme)),
         ) {
-            if (lumiBackgroundScene != null) {
-                LumiBackgroundHost(scene = lumiBackgroundScene, modifier = androidx.compose.ui.Modifier.fillMaxSize()) { content() }
-            } else {
-                CompositionLocalProvider(LocalLumiBackgroundPresent provides false, LocalLumiBackgroundBackdrop provides null,
-                    LocalProgressiveBlurBackgroundBackdrop provides null) { content() }
+            CompositionLocalProvider(LocalAppPageGroup provides (themePageGroup ?: LocalAppPageGroup.current)) {
+                if (lumiBackgroundScene != null) {
+                    com.huangder.lumibooks.edition.EditionProvideAppCustomization {
+                        LumiBackgroundHost(scene = lumiBackgroundScene, modifier = androidx.compose.ui.Modifier.fillMaxSize()) { content() }
+                    }
+                } else {
+                    CompositionLocalProvider(LocalLumiBackgroundPresent provides false,
+                        LocalLumiBackgroundBackdrop provides null, LocalProgressiveBlurBackgroundBackdrop provides null,
+                        LocalAppSurfaceCustomization provides null, LocalAppSurfaceBackground provides null) {
+                        if (themePageGroup == null) content()
+                        else com.huangder.lumibooks.edition.EditionProvideAppCustomization(content)
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun rememberedCardOutlinesEnabled(): Boolean {
+    val context = LocalContext.current.applicationContext
+    val initial = remember(context) { LaunchThemeController.themeSnapshot(context).cardOutlinesEnabled }
+    return remember(context) { DataStoreManager.observeCardOutlinesEnabled(context) }.collectAsState(initial).value
 }

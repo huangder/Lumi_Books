@@ -26,24 +26,29 @@ internal class LiquidGlassMenuAnchor(
     val id: Any,
     val layer: GraphicsLayer,
     val kind: LiquidGlassMenuAnchorKind,
-    val cornerRadius: Dp?
+    val cornerRadius: Dp?,
+    val contentLayer: GraphicsLayer?
 ) {
     var rootBounds: Rect = Rect.Zero
     var windowBounds by mutableStateOf(Rect.Zero)
     var recorded = false
+        get() = if (contentLayer == null) field else contentLayer.size.width > 0
+    val handoffLayer: GraphicsLayer get() = contentLayer ?: layer
 }
 
 /** Put this before the trigger's background/clip so the entire visible control is handed off. */
 fun Modifier.liquidGlassMenuAnchor(
     id: Any? = null,
     kind: LiquidGlassMenuAnchorKind = LiquidGlassMenuAnchorKind.Standalone,
-    cornerRadius: Dp? = null
+    cornerRadius: Dp? = null,
+    recordWhen: (() -> Boolean)? = null,
+    contentLayer: GraphicsLayer? = null
 ): Modifier = composed {
     val host = LocalLiquidGlassMenuHost.current ?: return@composed this
     val generatedId = remember { Any() }
     val layer = rememberGraphicsLayer()
-    val anchor = remember(host, id, kind, cornerRadius, layer) {
-        LiquidGlassMenuAnchor(id ?: generatedId, layer, kind, cornerRadius)
+    val anchor = remember(host, id, kind, cornerRadius, layer, contentLayer) {
+        LiquidGlassMenuAnchor(id ?: generatedId, layer, kind, cornerRadius, contentLayer)
     }
     DisposableEffect(host, anchor) {
         host.register(anchor)
@@ -59,6 +64,15 @@ fun Modifier.liquidGlassMenuAnchor(
             // Freeze the source RenderNode during the handoff. Never capture the overlay
             // back into the source, or glass sampling can form a recursive render tree.
             val hidden = host.hidesSource(anchor.id)
+            if (contentLayer != null) {
+                if (!hidden) drawContent()
+                return@drawWithContent
+            }
+            if (recordWhen != null && !recordWhen() && !host.ownsDrawing(anchor.id)) {
+                anchor.recorded = false
+                drawContent()
+                return@drawWithContent
+            }
             if (!host.ownsDrawing(anchor.id) && (!hidden || !anchor.recorded)) {
                 layer.record { this@drawWithContent.drawContent() }
                 anchor.recorded = true

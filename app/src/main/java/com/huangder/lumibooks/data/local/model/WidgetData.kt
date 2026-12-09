@@ -18,3 +18,10 @@ data class QuoteWidgetData(
 ) {
     val isNote: Boolean get() = noteText.isNotBlank()
 }
+
+/** A book's newest excerpt, shown on the back of its bookshelf tile. */
+data class BookLatestExcerpt(
+    val bookId: String,
+    val selectedText: String,
+    val noteText: String
+)

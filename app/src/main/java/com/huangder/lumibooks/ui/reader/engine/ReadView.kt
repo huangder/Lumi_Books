@@ -30,7 +30,6 @@ import com.huangder.lumibooks.domain.model.ReaderTextAlignment
 import com.huangder.lumibooks.domain.model.ReaderPageAnimationSettings
 import com.huangder.lumibooks.domain.model.ReaderWritingMode
 import com.huangder.lumibooks.ui.reader.BionicReadingFormatter
-import com.huangder.lumibooks.ui.reader.mapGlobalProgress
 import com.huangder.lumibooks.ui.reader.pageIndexForChapterFraction
 import com.huangder.lumibooks.ui.layout.isLandscapeOrNearSquare
 import com.huangder.lumibooks.tts.TtsPageChangeOrigin
@@ -1203,8 +1202,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         }
 
         val needsTypographyWindow = typographyChanged || finishTypographyPreview && typographyPreviewJob?.isActive == true
-        // Toggling foreign-language mode behaves like a one-shot typography preview: the
-        // current page is laid out immediately, the whole book is repaginated afterwards.
+        // Gloss spacing is previewed on the current page before repaginating the whole book.
         val useTypographyPreview = (previewTypography || finishTypographyPreview || glossBandChanged) &&
             needsTypographyWindow && isConfigured && !sizeChanged &&
             !spreadModeChanged && !writingModeChanged && !chapterCountChanged && !positionRequestChanged
@@ -1350,7 +1348,9 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
                         typographyOffset(localTypography.text, text, localTypography.offset).coerceAtMost(text.lastIndex)
                     }
                     val window = typographyWindow(text, offset, localTypography.pageChars)
-                    val local = targetEngine.layoutWindow(localTypography.chapter, text, window.first, window.last + 1)
+                    // Keep the first visible text fixed while line gaps change.
+                    val start = if (glossBandChanged) offset else window.first
+                    val local = targetEngine.layoutWindow(localTypography.chapter, text, start, window.last + 1)
                     val pages = local.pages.dropLastWhile {
                         it.endCharOffset == window.last + 1 && it.endCharOffset < text.length
                     }
@@ -1527,22 +1527,18 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         slotManager.jumpTo(chapterIndex, pageInChapter, generation)
     }
 
-    /**
-     * 根据全书阅读进度百分比（0-100）跳转。
-     * 按章节比例定位（不依赖全量页数缓存），若目标章节已布局则精确到页。
-     */
-    fun jumpToGlobalProgress(progressPercent: Float, excludeLeadingCover: Boolean = false) {
-        val chapterCount = layoutEngine.getChapterCount().takeIf { it > 0 } ?: return
-        val target = mapGlobalProgress(progressPercent, chapterCount, excludeLeadingCover) ?: return
-        val chapterLayout = layoutEngine.getChapterLayout(target.chapterIndex)
+    fun jumpToChapterFraction(chapterIndex: Int, fraction: Float) {
+        if (chapterIndex !in 0 until layoutEngine.getChapterCount()) return
+        val chapterLayout = layoutEngine.getChapterLayout(chapterIndex)
         val targetPage = if (chapterLayout != null && chapterLayout.totalPages > 0) {
-            pageIndexForChapterFraction(target.chapterFraction, chapterLayout.totalPages)
+            pageIndexForChapterFraction(fraction, chapterLayout.totalPages)
         } else {
             0
         }
+        pendingPageChangeOrigin = TtsPageChangeOrigin.USER
         slotManager.pendingStartCharOffset = -1
-        slotManager.pendingStartPageFraction = target.chapterFraction.takeIf { chapterLayout == null }
-        jumpToChapterInternal(target.chapterIndex, targetPage)
+        slotManager.pendingStartPageFraction = fraction.takeIf { chapterLayout == null }
+        jumpToChapterInternal(chapterIndex, targetPage)
     }
 
     /** 跳转到章节内包含指定字符偏移的页面。 */

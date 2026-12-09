@@ -78,6 +78,7 @@ sealed class ContextMenuAction {
     data object CustomCover : ContextMenuAction()
     data object RemoveCustomCover : ContextMenuAction()
     data object BookmarksNotes : ContextMenuAction()
+    data object ExportBook : ContextMenuAction()
     data object Tags : ContextMenuAction()
     data object EditInfo : ContextMenuAction()
     data object ToggleHidden : ContextMenuAction()
@@ -103,6 +104,7 @@ fun BookContextMenuOverlay(
     onCustomCover: (Book) -> Unit = {},
     onRemoveCustomCover: (Book) -> Unit = {},
     onBookmarksNotes: (Book) -> Unit = {},
+    onExportBook: ((Book) -> Unit)? = null,
     onTags: (Book) -> Unit = {},
     onEditInfo: (Book) -> Unit = {},
     onBookDetails: (Book) -> Unit = {},
@@ -174,6 +176,7 @@ fun BookContextMenuOverlay(
                         is ContextMenuAction.CustomCover -> onCustomCover(book)
                         is ContextMenuAction.RemoveCustomCover -> onRemoveCustomCover(book)
                         is ContextMenuAction.BookmarksNotes -> onBookmarksNotes(book)
+                        is ContextMenuAction.ExportBook -> onExportBook?.invoke(book)
                         is ContextMenuAction.Tags -> onTags(book)
                         is ContextMenuAction.EditInfo -> onEditInfo(book)
                         is ContextMenuAction.ToggleHidden -> onToggleHidden?.invoke(book)
@@ -185,6 +188,7 @@ fun BookContextMenuOverlay(
                 canToggleHidden = onToggleHidden != null,
                 canArchive = onArchive != null && !hiddenLibrary,
                 canToggleWantToRead = onToggleWantToRead != null && !hiddenLibrary,
+                canExport = onExportBook != null,
                 onEditInfo = {
                     state.dismiss()
                     onEditInfo(book)
@@ -279,6 +283,7 @@ private fun ContextMenuLayout(
     canToggleHidden: Boolean,
     canArchive: Boolean,
     canToggleWantToRead: Boolean,
+    canExport: Boolean,
     onEditInfo: () -> Unit
 ) {
     val density = LocalDensity.current
@@ -358,6 +363,7 @@ private fun ContextMenuLayout(
             canToggleHidden = canToggleHidden,
             canArchive = canArchive,
             canToggleWantToRead = canToggleWantToRead,
+            canExport = canExport,
             isWantToRead = book.isWantToRead,
             onAction = onAction
         )
@@ -465,6 +471,7 @@ private fun MenuActionsPanel(
     canToggleHidden: Boolean = false,
     canArchive: Boolean = false,
     canToggleWantToRead: Boolean = false,
+    canExport: Boolean,
     isWantToRead: Boolean = false,
     onAction: (ContextMenuAction) -> Unit
 ) {
@@ -496,6 +503,9 @@ private fun MenuActionsPanel(
             add(MenuItem(stringResource(R.string.move_to_folder), AppIcons.FolderSimple, ContextMenuAction.MoveToFolder))
         }
         add(MenuItem(stringResource(R.string.bookmarks_notes), AppIcons.Bookmark.regular, ContextMenuAction.BookmarksNotes))
+        if (canExport) {
+            add(MenuItem(stringResource(R.string.book_export_action), AppIcons.DownloadSimple, ContextMenuAction.ExportBook))
+        }
         add(MenuItem(stringResource(R.string.custom_cover), AppIcons.Image, ContextMenuAction.CustomCover))
         if (hasCustomCover) add(MenuItem(stringResource(R.string.remove_custom_cover), AppIcons.ArrowCounterClockwise, ContextMenuAction.RemoveCustomCover))
         if (canToggleHidden) {

@@ -13,8 +13,17 @@ import com.huangder.lumibooks.data.local.database.AppDatabase
 import com.huangder.lumibooks.util.AuthorizedFolderRenamePlan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.size.Precision
+import coil.size.Scale
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.data.local.DataStoreManager
+import com.huangder.lumibooks.ui.bookshelf.BookshelfListingInput
+import com.huangder.lumibooks.ui.bookshelf.BookshelfSelection
+import com.huangder.lumibooks.ui.bookshelf.PreparedBookshelf
+import com.huangder.lumibooks.ui.bookshelf.prepare
+import com.huangder.lumibooks.ui.bookshelf.savedBookshelfSelection
 import com.huangder.lumibooks.ui.bookshelf.spine.SpineArrangement
 import com.huangder.lumibooks.ui.reader.resolveOpeningPaperColor
 import com.huangder.lumibooks.data.sync.BookDownloadState
@@ -23,6 +32,8 @@ import com.huangder.lumibooks.domain.model.BookDeleteMode
 import com.huangder.lumibooks.domain.model.BookFolderLink
 import com.huangder.lumibooks.domain.model.BookTagLink
 import com.huangder.lumibooks.domain.model.BookFormat
+import com.huangder.lumibooks.domain.model.BookshelfLayout
+import com.huangder.lumibooks.ui.animation.bookCoverMemoryCacheKey
 import com.huangder.lumibooks.domain.model.FolderNameValidator
 import com.huangder.lumibooks.domain.model.FolderMoveResult
 import com.huangder.lumibooks.domain.model.FolderPreviewPlanner
@@ -51,17 +62,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.time.LocalDate
-import java.util.Calendar
+import java.time.ZoneId
+import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 
@@ -142,6 +163,7 @@ data class HomeUiState(
     val isLoading: Boolean = true,
     val bookshelfLayoutMode: Int = 2,
     val bookshelfLayoutModeLoaded: Boolean = false,
+    val bookshelfSortLoaded: Boolean = false,
     val spineSharpCovers: Boolean = false,
     val importBooksLayoutMode: Int = 2,
     val importMessage: String? = null,
@@ -312,6 +334,70 @@ class HomeViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+    private val bookshelfSelection = MutableStateFlow<BookshelfSelection?>(null)
+    internal val preparedBookshelf = combine(uiState, bookshelfSelection) { state, selection ->
+        if (state.isLoading || !state.bookshelfLocationLoaded || !state.bookshelfLayoutModeLoaded ||
+            !state.bookshelfSortLoaded ||
+            !state.foldersLoaded || !state.tagsLoaded
+        ) return@combine null
+        val location = selection ?: state.savedBookshelfSelection()
+        BookshelfListingInput(
+            state.books, state.folders, state.bookFolderLinks, state.tags, state.bookTagLinks,
+            location.folderId, location.filter
+        ) to state.hiddenBooks
+    }.filterNotNull()
+        .distinctUntilChanged()
+        .map { (input, hiddenBooks) ->
+            PreparedBookshelf(
+                BookshelfSelection(input.folderId, input.filter),
+                hiddenBooks,
+                tracePerformance("Lumi.library.shelf_listing") { input.prepare() }
+            )
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    internal fun setBookshelfSelection(selection: BookshelfSelection) {
+        bookshelfSelection.value = selection
+    }
+
+    internal suspend fun warmInitialGridCovers(windowWidthPx: Int, homeIsVisible: () -> Boolean) {
+        val shelf = preparedBookshelf.filterNotNull().first().listing
+        val columns = uiState.value.bookshelfLayoutMode
+        if (columns !in BookshelfLayout.Grid..BookshelfLayout.CompactGrid) return
+        // Cover only the first two rows and let Coil reuse these decoded thumbnails in the grid.
+        val width = windowWidthPx / columns
+        if (width <= 0) return
+        val firstBooks = (columns * 2 - shelf.folders.size).coerceAtLeast(0)
+        for (book in shelf.books.take(firstBooks)) {
+            if (!homeIsVisible()) break
+            val path = book.coverPath?.takeIf { it.isNotBlank() } ?: continue
+            application.imageLoader.execute(
+                ImageRequest.Builder(application)
+                    .data(path)
+                    .memoryCacheKey(bookCoverMemoryCacheKey(book.id, path))
+                    .size(width, width * 4 / 3)
+                    .scale(Scale.FILL)
+                    .precision(Precision.INEXACT)
+                    .build()
+            )
+        }
+    }
+
+    internal val homeScreenState = flow {
+        var overview = prepareHomeReadingOverview(emptyList())
+        uiState.collect { state ->
+            if (overview.books !== state.books) {
+                overview = prepareHomeReadingOverview(state.books)
+            }
+            emit(state to overview)
+        }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState() to prepareHomeReadingOverview(emptyList()))
+    private val libraryMaintenanceReady = MutableStateFlow(true)
+    private var startupFrameDrawn = false
+    private val folderPreviewInput = MutableStateFlow<FolderPreviewInput?>(null)
     private val _downloadedBooks = MutableSharedFlow<Book>(extraBufferCapacity = 1)
     private val coverRepairAttempted = mutableSetOf<String>()
     private val validatedCovers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -328,7 +414,6 @@ class HomeViewModel @Inject constructor(
     private var authorizedFolderSnapshotJob: Job? = null
     private var authorizedFolderRefreshJob: Job? = null
 
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
     private val dayLabels = listOf(
         application.getString(R.string.day_sunday),
         application.getString(R.string.day_monday),
@@ -340,6 +425,7 @@ class HomeViewModel @Inject constructor(
     )
 
     init {
+        observeFolderPreviewUpdates()
         loadBooks()
         loadTags()
         loadFolders()
@@ -353,6 +439,15 @@ class HomeViewModel @Inject constructor(
         loadFolderBooksLayoutMode()
         loadFolderBooksSort()
         loadAuthorizedBookDirectories()
+    }
+
+    internal fun deferLibraryMaintenanceUntilFirstFrame() {
+        if (!startupFrameDrawn) libraryMaintenanceReady.value = false
+    }
+
+    internal fun onStartupFrameDrawn() {
+        startupFrameDrawn = true
+        libraryMaintenanceReady.value = true
     }
 
     fun loadBooks() {
@@ -397,6 +492,7 @@ class HomeViewModel @Inject constructor(
                         folders = _uiState.value.folders,
                         links = _uiState.value.bookFolderLinks
                     )
+                    libraryMaintenanceReady.first { it }
                     val missingCovers = withContext(Dispatchers.IO) {
                         tracePerformance("Lumi.library.cover_validation") {
                             books.filter { book ->
@@ -482,25 +578,39 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private data class FolderPreviewInput(
+        val books: List<Book>,
+        val folders: List<LibraryFolder>,
+        val links: List<BookFolderLink>
+    )
+
     /** Refreshes each folder's four-book cover snapshot after books or links change. */
     private fun scheduleFolderPreviewInitialization(
         books: List<Book>,
         folders: List<LibraryFolder>,
         links: List<BookFolderLink>
     ) {
-        if (folderPreviewInitializationSuspended) return
-        if (folders.isEmpty()) return
+        if (folderPreviewInitializationSuspended || _uiState.value.isLoading) return
+        folderPreviewInput.value = FolderPreviewInput(books, folders, links)
+    }
 
-        val orderedBooks = books.toList()
-        viewModelScope.launch(Dispatchers.IO) {
-            folders.forEach { folder ->
-                val previewIds = FolderPreviewPlanner.selectBookIds(
-                    booksInLibraryOrder = orderedBooks,
-                    folders = folders,
-                    links = links,
-                    folderId = folder.id
-                )
-                folderRepository.refreshFolderPreview(folder.id, previewIds)
+    private fun observeFolderPreviewUpdates() {
+        viewModelScope.launch {
+            folderPreviewInput.filterNotNull().collect { (books, folders, links) ->
+                if (folders.isEmpty()) return@collect
+                // Give the host a chance to close the gate if the repositories emit immediately.
+                yield()
+                libraryMaintenanceReady.first { it }
+                val previews = withContext(Dispatchers.Default) {
+                    FolderPreviewPlanner.selectBookIdsByFolder(books, folders, links)
+                }
+                for (folder in folders) {
+                    if (folderPreviewInitializationSuspended) break
+                    val previewIds = previews.getValue(folder.id)
+                    if (previewIds != folder.previewBookIds.orEmpty()) {
+                        folderRepository.refreshFolderPreview(folder.id, previewIds)
+                    }
+                }
             }
         }
     }
@@ -534,24 +644,20 @@ class HomeViewModel @Inject constructor(
     private fun loadWeeklyData() {
         viewModelScope.launch {
             localDateChanges().collectLatest { today ->
-                // 日历周：从本周日开始，到本周六结束
-                val startOfWeek = Calendar.getInstance().apply {
-                    firstDayOfWeek = Calendar.SUNDAY
-                    set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0)
-                }
                 combine(
                     dataStoreManager.dailyGoal,
                     readingRepository.getDailyTotalsBetween(READING_HISTORY_START_DATE, today.toString())
                 ) { goal, dailyTotals ->
                     goal to dailyTotals
-                }.collectLatest { (goal, dailyTotals) ->
+                }.map { (goal, dailyTotals) ->
                     val durationMap = dailyTotals.associate { it.date to it.totalDuration }
+                    val startOfWeek = today.minusDays((today.dayOfWeek.value % 7).toLong())
+                    val zone = ZoneId.systemDefault()
+                    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
                     val weeklyData = (0..6).map { i ->
-                        val cal = (startOfWeek.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, i) }
-                        val date = dateFormat.format(cal.time)
-                        val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK) - 1 // 0=Sunday
-                        DailyReading(date, durationMap[date] ?: 0L, dayLabels[dayOfWeek])
+                        val day = startOfWeek.plusDays(i.toLong())
+                        val date = dateFormat.format(Date.from(day.atStartOfDay(zone).toInstant()))
+                        DailyReading(date, durationMap[date] ?: 0L, dayLabels[i])
                     }
                     val streak = ReadingStreakCalculator.calculate(
                         dailyDurations = durationMap,
@@ -559,6 +665,8 @@ class HomeViewModel @Inject constructor(
                         goalDurationMs = goal * 60 * 1000L
                     )
 
+                    Triple(goal, weeklyData, streak)
+                }.flowOn(Dispatchers.Default).collectLatest { (goal, weeklyData, streak) ->
                     _uiState.value = _uiState.value.copy(
                         dailyGoal = goal,
                         weeklyData = weeklyData,
@@ -714,9 +822,13 @@ class HomeViewModel @Inject constructor(
                 val state = _uiState.value
                 if (sort == state.sortBy && order == state.bookshelfCustomOrder &&
                     rowsByScene == state.spineRowsByScene && stackedByScene == state.spineStackedByScene
-                ) return@collectLatest
+                ) {
+                    if (!state.bookshelfSortLoaded) _uiState.value = state.copy(bookshelfSortLoaded = true)
+                    return@collectLatest
+                }
                 _uiState.value = state.copy(
                     sortBy = sort,
+                    bookshelfSortLoaded = true,
                     bookshelfCustomOrder = order,
                     spineRowsByScene = rowsByScene,
                     spineStackedByScene = stackedByScene,

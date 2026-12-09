@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 
 /** The release codename shown under "Lumi". A brand word: never translated. */
 object LumiCodename {
-    const val CURRENT = "Filmy"
+    const val CURRENT = "Solstice"
 }
 
 private val TightLines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)

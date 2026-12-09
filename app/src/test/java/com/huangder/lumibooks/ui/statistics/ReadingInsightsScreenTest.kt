@@ -49,6 +49,16 @@ class ReadingInsightsScreenTest {
         compose.waitUntil(10_000) { compose.runOnIdle(condition) }
     }
 
+    @Test
+    fun statisticsCanPrepareContentBeforeThePageIsComposed() {
+        val context = RuntimeEnvironment.getApplication()
+        model = StatisticsViewModel(ReadingInsightsFixtures.repository, ReadingInsightsFixtures.library, DataStoreManager(context))
+
+        compose.runOnIdle { model.prepare() }
+
+        awaitStatistics { model.uiState.value.insights != null && model.uiState.value.charts != null }
+    }
+
     @Test @Config(sdk=[31])
     fun glassStatisticsNeverSamplesTheNavigationLayerContainingIt() {
         val context = RuntimeEnvironment.getApplication()
@@ -70,7 +80,7 @@ class ReadingInsightsScreenTest {
                     LocalAppTheme provides "liquid_glass",
                     LocalLiquidGlassCapability provides LiquidGlassCapability(true, false),
                     LocalLiquidGlassBackdrop provides parent
-                ) { StatisticsScreen(viewModel = model, readingReviewEntry = { _, _ -> }, readingJournalCard = null) }
+                ) { StatisticsScreen(viewModel = model, readingReviewEntry = { _, _ -> }, readingJournalCard = null, vocabularyCard = null) }
             }
         }
         awaitStatistics { model.uiState.value.insights != null }
@@ -99,7 +109,7 @@ class ReadingInsightsScreenTest {
         compose.setContent {
             view=LocalView.current
             EBookReaderTheme(appTheme=theme,darkTheme=dark,eInkMode=eInk,appFontSize=if(large) AppFontSize.EXTRA_LARGE else AppFontSize.STANDARD,motionPreference=MotionPreference.REDUCED) {
-                StatisticsScreen(viewModel = model, readingReviewEntry = { _, _ -> }, readingJournalCard = null)
+                StatisticsScreen(viewModel = model, readingReviewEntry = { _, _ -> }, readingJournalCard = null, vocabularyCard = null)
             }
         }
         awaitStatistics { model.uiState.value.insights!=null }
@@ -136,7 +146,7 @@ class ReadingInsightsScreenTest {
         compose.setContent {
             view = LocalView.current
             EBookReaderTheme(appTheme="lumi", motionPreference=MotionPreference.REDUCED) {
-                StatisticsScreen(viewModel = model, readingReviewEntry = { _, _ -> }, readingJournalCard = null)
+                StatisticsScreen(viewModel = model, readingReviewEntry = { _, _ -> }, readingJournalCard = null, vocabularyCard = null)
             }
         }
         awaitStatistics { model.uiState.value.insights != null }

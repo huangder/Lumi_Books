@@ -5,7 +5,9 @@ import com.huangder.lumibooks.data.local.entity.BookEntity
 import com.huangder.lumibooks.domain.model.Book
 import com.huangder.lumibooks.domain.model.BookFormat
 import com.huangder.lumibooks.domain.repository.BookRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import com.huangder.lumibooks.data.local.dao.SyncStateDao
@@ -23,13 +25,13 @@ class BookRepositoryImpl @Inject constructor(
     override fun getAllBooks(): Flow<List<Book>> {
         return bookDao.getAllBooks().map { entities ->
             entities.map { it.toDomain() }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     override fun searchBooks(query: String): Flow<List<Book>> {
         return bookDao.searchBooks(query).map { entities ->
             entities.map { it.toDomain() }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     override suspend fun getBooksForWebdav(): List<Book> = bookDao.getAllBooksSnapshot().map { it.toDomain() }
