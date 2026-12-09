@@ -4,6 +4,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderOrientationEventsTest {
+    @Test fun firstMeasurementAllowsTheInitialPageToPublishWithoutNavigation() {
+        val events = ReaderOrientationEvents().apply { active = true }
+        var published = false
+
+        events.configureViewport(ReaderViewport(700, 1000))
+        assertFalse(events.viewportChanged)
+        assertFalse(events.preparationPending)
+        events.dispatch("onPageChanged", retain = true) { published = true }
+        assertTrue(published)
+        assertTrue(events.hasReadyContent)
+
+        events.configureViewport(ReaderViewport(703, 1000))
+        assertTrue(events.viewportChanged)
+        assertFalse(events.hasReadyContent)
+    }
+
     @Test fun viewportCalibrationCanRestartTheSameNavigationWithoutFailingPreparation() {
         val events = ReaderOrientationEvents().apply { active = true }
         val calls = mutableListOf<String>()

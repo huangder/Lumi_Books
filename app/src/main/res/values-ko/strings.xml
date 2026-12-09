@@ -583,6 +583,7 @@
     <string name="pdf_back">뒤로</string>
     <string name="pdf_bookmark">북마크</string>
     <string name="pdf_toc">목차</string>
+    <string name="pdf_toc_thumbnails">미리보기</string>
     <string name="pdf_close">닫기</string>
     <string name="pdf_page_desc">페이지 %d</string>
     <string name="pdf_switch_to_horizontal">좌우 페이지 넘김으로 전환</string>
@@ -1407,6 +1408,15 @@
     <string name="app_update_empty_changelog">변경 내역이 없습니다.</string>
     <string name="app_update_required_title">업데이트 필요</string>
     <string name="app_update_default_title">새 버전 있음</string>
+    <string name="update_channel_title">업데이트 채널</string>
+    <string name="update_channel_stable">정식 버전</string>
+    <string name="update_channel_beta">미리보기 및 정식 버전</string>
+    <string name="update_channel_preview_title">미리보기 업데이트를 켤까요?</string>
+    <string name="update_channel_preview_message">미리보기 버전에는 오류가 있거나 작동이 불안정할 수 있습니다. 설치하기 전에 데이터를 백업하는 것을 권장합니다.</string>
+    <string name="update_channel_preview_confirm">미리보기 켜기</string>
+    <string name="app_update_beta_title">새 베타 버전 있음</string>
+    <string name="app_update_beta_available_message">베타 %1$s 버전이 출시되었습니다. 다운로드하시겠습니까?</string>
+    <string name="app_update_beta_warning">베타 버전은 불안정할 수 있습니다. 업데이트 전에 데이터를 백업하세요.</string>
     <string name="app_update_changelog_label">변경 내역</string>
     <string name="app_update_download_new_version">업데이트 다운로드</string>
     <string name="app_update_download">다운로드</string>
@@ -1483,6 +1493,7 @@
     <string name="pdf_annotation_eraser">지우개</string>
     <string name="bookshelf_cover_flow">Cover Flow</string>
     <string name="bookshelf_spine_shelf">책등</string>
+    <string name="bookshelf_tiles">타일</string>
     <string name="bookshelf_spine_sharp_covers">표지 흐리게 하지 않기</string>
     <string name="spine_shelf_folder_count">%1$d권</string>
     <string name="spine_menu_tags">태그</string>

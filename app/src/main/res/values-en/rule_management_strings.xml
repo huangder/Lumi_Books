@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rules_section">Reading rules</string>
+    <string name="rules_replacement">Text replacement rules</string>
+    <string name="rules_toc">Table of contents rules</string>
+    <string name="rules_highlight">Highlight rules</string>
+    <string name="rules_tab_replacement">Replace</string>
+    <string name="rules_tab_toc">Contents</string>
+    <string name="rules_tab_highlight">Highlight</string>
+    <string name="rules_sheet_title">Reading rules</string>
+    <string name="rules_manage">Manage</string>
+    <string name="rules_select">Select</string>
+    <string name="rules_select_all">Select all</string>
+    <string name="rules_select_none">Deselect all</string>
+    <string name="rules_selected_count">%1$d selected</string>
+    <string name="rules_import">Import</string>
+    <string name="rules_export_all">Export all</string>
+    <string name="rules_export_selected">Export selected</string>
+    <string name="rules_export_selected_zip">Export selected (ZIP)</string>
+    <string name="rules_delete_selected">Delete selected</string>
+    <string name="rules_delete_confirm_title">Delete rules</string>
+    <string name="rules_delete_confirm_message">Delete the %1$d selected rules? They will also be turned off in every book.</string>
+    <string name="rules_empty">No rules yet</string>
+    <string name="rules_import_failed">Import failed: %1$s</string>
+    <string name="rules_export_done">Exported</string>
+    <string name="rules_export_failed">Export failed</string>
+    <string name="rules_replacement_import_result">Imported %1$d, skipped %2$d duplicates</string>
+    <string name="rules_replacement_desc">Replace or remove text in books. Rules are shared across books</string>
+    <string name="rules_toc_desc">Chapter detection rules for TXT books</string>
+    <string name="rules_highlight_desc">Add colors, underlines and other styles to matching text</string>
+    <string name="rules_toc_custom_group">Custom rules</string>
+    <string name="rules_toc_compat_group">Compatible rules</string>
+    <string name="rules_highlight_export_zip">Export all (ZIP)</string>
+    <string name="rules_toc_new_custom">New custom rule</string>
+    <string name="rules_toc_help">About rules</string>
+    <string name="rules_toc_txt_only">Available for TXT books only</string>
+    <string name="rules_item_actions">Actions for %1$s</string>
+    <string name="rules_delete_one_message">Delete “%1$s”?</string>
+    <string name="rules_change_failed">Couldn’t save the rule change. Try again.</string>
+</resources>

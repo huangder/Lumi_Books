@@ -2,6 +2,7 @@ package com.huangder.lumibooks.ui.home
 
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
+import com.huangder.lumibooks.ui.components.AppLoadingIndicator
 import com.huangder.lumibooks.ui.components.liquidGlassMenuAnchor
 import com.huangder.lumibooks.ui.icons.AppIcons
 
@@ -49,7 +50,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -426,11 +426,7 @@ private fun ImportActionsStage(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.width(20.dp),
-                    color = AppColors.Accent,
-                    strokeWidth = 2.dp
-                )
+                AppLoadingIndicator(size = 28.dp, background = AppColors.CardBg)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = stringResource(R.string.import_scanning_directory),

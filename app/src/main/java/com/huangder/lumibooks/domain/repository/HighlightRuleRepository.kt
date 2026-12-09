@@ -6,9 +6,14 @@ import kotlinx.coroutines.flow.Flow
 
 interface HighlightRuleRepository {
     fun observeRulesForBook(bookId: String): Flow<List<HighlightRule>>
+    /** Global rule definitions with their default state, independent of any book. */
+    fun observeAllRules(): Flow<List<HighlightRule>>
+    suspend fun deleteRules(ruleIds: Collection<String>)
     fun observeSettings(bookId: String): Flow<BookHighlightSettings>
     suspend fun getRulesForBook(bookId: String): List<HighlightRule>
     suspend fun saveRule(rule: HighlightRule)
+    suspend fun updateRuleDefinition(rule: HighlightRule)
+    suspend fun moveDefaultRule(ruleId: String, delta: Int)
     suspend fun saveRules(rules: List<HighlightRule>)
     suspend fun deleteRule(ruleId: String)
     suspend fun setRuleEnabled(bookId: String, ruleId: String, enabled: Boolean)

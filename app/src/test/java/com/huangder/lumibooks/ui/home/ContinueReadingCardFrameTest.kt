@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalView
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.Density
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.LiquidGlassCapability
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
+import com.huangder.lumibooks.ui.theme.LocalAppThemeVariant
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
 import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
 import com.huangder.lumibooks.ui.theme.LocalLiquidGlassCapability
@@ -48,7 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 class ContinueReadingCardFrameTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun `default cover samples background with sharp content and accessible opaque fallbacks`() {
+    @Test fun `continuing reading card uses a flat surface or samples glass with a sharp foreground`() {
         data class Scenario(
             val theme: String = "lumi",
             val dark: Boolean = false,
@@ -81,12 +83,15 @@ class ContinueReadingCardFrameTest {
             val s = scenario.value
             CompositionLocalProvider(
                 LocalAppTheme provides s.theme,
+                LocalAppThemeVariant provides s.theme,
                 LocalIsDarkTheme provides s.dark,
                 LocalLiquidGlassCapability provides LiquidGlassCapability(s.supported, false),
                 LocalEInkMode provides s.eInk,
                 LocalReduceTransparency provides s.reduceTransparency
             ) {
-                fallbackColor = AppColors.CardBg.toArgb()
+                fallbackColor = if (s.theme == "lumi" && !s.eInk) {
+                    lerp(AppColors.CardBg, AppColors.Accent, 0.07f).toArgb()
+                } else AppColors.CardBg.toArgb()
                 Box(Modifier.size(320.dp, 180.dp).background(Color.Red), contentAlignment = Alignment.Center) {
                     ContinueReadingCardFrame(
                         onClick = {}, frostedBackdrop = backdrop.takeIf { s.hasBackdrop },
@@ -101,7 +106,8 @@ class ContinueReadingCardFrameTest {
             compose.runOnIdle { scenario.value = s }
             val card = compose.onNodeWithTag("card").fetchSemanticsNode().boundsInRoot
             val label = compose.onNodeWithTag("label", true).fetchSemanticsNode().boundsInRoot
-            val frosted = s.supported && !s.eInk && !s.reduceTransparency && s.hasBackdrop
+            val frosted = s.theme == "liquid_glass" && s.supported && !s.eInk &&
+                !s.reduceTransparency && s.hasBackdrop
             compose.runOnIdle {
                 backdropDraws = 0
                 val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
@@ -110,7 +116,7 @@ class ContinueReadingCardFrameTest {
                     assertEquals("Foreground stays sharp: $s", Color.Green.toArgb(),
                         bitmap.getPixel(label.center.x.toInt(), label.center.y.toInt()))
                     if (frosted) {
-                        assertTrue("Default cover must sample its background: $s", backdropDraws > 0)
+                        assertTrue("Glass cover must sample its background: $s", backdropDraws > 0)
                     } else {
                         assertEquals("Fallback must not sample a blur layer: $s", 0, backdropDraws)
                         assertEquals("Fallback must be opaque: $s", fallbackColor,
@@ -127,7 +133,10 @@ class ContinueReadingCardFrameTest {
         var clicks = 0
         compose.setContent {
             view = LocalView.current
-            CompositionLocalProvider(LocalAppTheme provides theme.value) {
+            CompositionLocalProvider(
+                LocalAppTheme provides theme.value,
+                LocalAppThemeVariant provides theme.value
+            ) {
                 Box(Modifier.size(360.dp, 180.dp).background(Color(0xFF304050)).testTag("scene"),
                     contentAlignment = Alignment.Center) {
                     ContinueReadingCardFrame(onClick = { clicks++ },

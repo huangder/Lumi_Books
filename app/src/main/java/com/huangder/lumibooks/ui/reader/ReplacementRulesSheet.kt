@@ -107,18 +107,29 @@ private fun rememberSheetMotion(): SheetMotion {
 private val RegexFont = FontFamily.Monospace
 
 @Composable
-internal fun ReplacementRulesSheet(viewModel: ReaderViewModel, chapter: Int, onDismiss: () -> Unit) {
+internal fun ReplacementRulesPane(
+    viewModel: ReaderViewModel,
+    chapter: Int,
+    modifier: Modifier = Modifier,
+    onEditingChange: (Boolean) -> Unit = {}
+) {
     val settings by viewModel.replacementRules.collectAsState()
-    ReplacementRulesSheet(settings, chapter, viewModel::updateReplacementRules, viewModel::previewReplacement, onDismiss)
+    ReplacementRulesPane(settings, chapter, viewModel::updateReplacementRules, viewModel::previewReplacement,
+        modifier, onEditingChange)
 }
 
+/**
+ * Purification rules inside the reader's rule sheet. The list uses the sheet's header; the editor
+ * brings its own Back/Save row so Save stays reachable above the keyboard.
+ */
 @Composable
-internal fun ReplacementRulesSheet(
+internal fun ReplacementRulesPane(
     settings: BookReplacementRules,
     chapter: Int,
     updateRules: suspend ((BookReplacementRules) -> BookReplacementRules) -> Unit,
     previewChapter: suspend (Int, BookReplacementRules, ReplacementRule) -> ReplacementPreview?,
-    onDismiss: () -> Unit
+    modifier: Modifier = Modifier,
+    onEditingChange: (Boolean) -> Unit = {}
 ) {
     var draft by remember { mutableStateOf<ReplacementRule?>(null) }
     var pendingDelete by remember { mutableStateOf<ReplacementRule?>(null) }
@@ -153,7 +164,7 @@ internal fun ReplacementRulesSheet(
         if (!saving) {
             val current = draft
             when {
-                current == null -> onDismiss()
+                current == null -> Unit
                 current != (original ?: ReplacementRule(current.id, enabled = false)) -> confirmDiscard = true
                 else -> draft = null
             }
@@ -172,22 +183,17 @@ internal fun ReplacementRulesSheet(
     if (editor != null) lastDraft = editor
     val motion = rememberSheetMotion()
 
-    // Scrim taps and sheet swipes close the whole task; the back gesture steps back from the editor.
-    AppBottomSheet(onDismissRequest = onDismiss) {
-        BackHandler(enabled = editor != null, onBack = goBack)
-        // Children carry their own top gap so that collapsing rows animate their spacing too.
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = appSheetMaxHeight())
-                .imePadding().padding(appSheetPadding())
-        ) {
+    val editing = editor != null
+    LaunchedEffect(editing) { onEditingChange(editing) }
+    // The back gesture steps back from the editor; otherwise the sheet handles it.
+    BackHandler(enabled = editing, onBack = goBack)
+    // Children carry their own top gap so that collapsing rows animate their spacing too.
+    Column(modifier.fillMaxWidth()) {
+        AnimatedVisibility(editing, enter = motion.expand, exit = motion.collapse) {
             AppSheetHeader(
-                title = stringResource(when {
-                    editor == null -> R.string.replacement_title
-                    isNew -> R.string.replacement_new
-                    else -> R.string.replacement_edit
-                }),
+                title = stringResource(if (isNew) R.string.replacement_new else R.string.replacement_edit),
                 onClose = goBack,
-                onBack = if (editor != null) goBack else null,
+                onBack = goBack,
                 // Save lives in the header so it stays reachable while the keyboard covers the sheet.
                 onConfirm = if (editor != null) save else null,
                 confirmEnabled = error == null && !saving,
@@ -203,9 +209,10 @@ internal fun ReplacementRulesSheet(
                         iconSize = 20.dp,
                         normalContainerColor = AppColors.BgGray
                     )
-                    if (editor != null) Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(8.dp))
                 }
             )
+        }
             AnimatedVisibility(saveFailed, enter = motion.expand, exit = motion.collapse) {
                 Text(stringResource(R.string.replacement_save_failed), color = AppColors.Destructive,
                     fontSize = AppType.Footnote,
@@ -263,7 +270,6 @@ internal fun ReplacementRulesSheet(
                     }
                 }
             }
-        }
     }
     pendingDelete?.let { rule ->
         LiquidGlassAlertDialog(
@@ -558,9 +564,22 @@ internal fun ReplacementRuleEditor(
     chapter: Int,
     previewChapter: suspend () -> ReplacementPreview?
 ) {
-    val codeStyle = TextStyle(fontSize = AppType.BodySmall, fontFamily = RegexFont)
     Text(stringResource(R.string.replacement_shared_edit_hint), color = AppColors.TextSecondary,
         fontSize = AppType.Footnote, modifier = Modifier.padding(horizontal = 4.dp))
+    ReplacementRuleFields(draft, error, enabled, onChange) {
+        ReplacementPreviewCard(draft, error, settings, chapter, previewChapter)
+    }
+}
+
+@Composable
+internal fun ReplacementRuleFields(
+    draft: ReplacementRule,
+    error: ReplacementError?,
+    enabled: Boolean,
+    onChange: (ReplacementRule) -> Unit,
+    preview: (@Composable () -> Unit)? = null
+) {
+    val codeStyle = TextStyle(fontSize = AppType.BodySmall, fontFamily = RegexFont)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val modes = listOf(stringResource(R.string.replacement_plain), stringResource(R.string.replacement_regex))
         LiquidGlassSegmentedControl(
@@ -618,7 +637,7 @@ internal fun ReplacementRuleEditor(
         ReplacementDeleteNotice()
     }
 
-    ReplacementPreviewCard(draft, error, settings, chapter, previewChapter)
+    preview?.invoke()
 
     LumiTextField(
         draft.name, { onChange(draft.copy(name = it)) }, Modifier.fillMaxWidth(),

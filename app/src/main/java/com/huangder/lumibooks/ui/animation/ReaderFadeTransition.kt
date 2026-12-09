@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.PixelCopy
 import android.view.View
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.foundation.Image
@@ -28,10 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.huangder.lumibooks.domain.model.READER_TAP_ZONE_CENTER
+import com.huangder.lumibooks.domain.model.resolveReaderTapCell
 import androidx.compose.ui.layout.ContentScale
 import com.huangder.lumibooks.BuildConfig
 import kotlin.coroutines.resume
@@ -48,6 +53,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  * the reader opens beneath it, and on the way back a capture of the screen (or its paper) fades
  * out over the library.
  */
+/** How the reader's cover layer arrives and leaves. */
+internal enum class ReaderFadeStyle {
+    Fade,
+    Direct,
+    /** The page swings in about the screen's left edge, like a start-screen app (the tile shelf). */
+    Turnstile
+}
+
 @Stable
 internal class ReaderFadeState(private val scope: CoroutineScope) {
     /** The reader opened through this fade; its back gesture fades out the same way. */
@@ -60,8 +73,13 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
     var visible by mutableStateOf(false)
         private set
     val alpha = Animatable(0f)
+    /** Turnstile angle of the cover layer in degrees; zero for the plain fade. */
+    val swing = Animatable(0f)
+    var style by mutableStateOf(ReaderFadeStyle.Fade)
+        private set
     private var job: Job? = null
     private var readerDrawn = false
+    private var openMenuWhenDrawn = false
     private var covering = false
     /** The cover shows the stored page, so revealing the reader is a near-identical crossfade. */
     private var coverShowsPage = false
@@ -69,18 +87,37 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
     fun owns(bookId: String): Boolean = readerBookId == bookId
 
     /** Fades the page in over the library, then [navigate]s to the reader underneath it. */
-    fun open(bookId: String, paper: Color, page: ImageBitmap?, navigate: () -> Unit) {
+    fun open(
+        bookId: String,
+        paper: Color,
+        page: ImageBitmap?,
+        style: ReaderFadeStyle = ReaderFadeStyle.Fade,
+        navigate: () -> Unit
+    ) {
         job?.cancel()
+        this.style = style
         readerBookId = bookId
         paperColor = paper
         image = page
         coverShowsPage = page != null
         readerDrawn = false
+        openMenuWhenDrawn = false
         covering = false
         visible = true
         job = scope.launch {
-            alpha.snapTo(0f)
-            alpha.animateTo(1f, VisualMotion.tween(FADE_IN_MS, easing = FastOutSlowInEasing))
+            alpha.snapTo(if (style == ReaderFadeStyle.Direct) 1f else 0f)
+            if (style == ReaderFadeStyle.Turnstile) {
+                swing.snapTo(TURNSTILE_ANGLE)
+                coroutineScope {
+                    launch { alpha.animateTo(1f, VisualMotion.tween(TURNSTILE_FADE_MS, easing = LinearOutSlowInEasing)) }
+                    launch { swing.animateTo(0f, VisualMotion.tween(TURNSTILE_IN_MS, easing = TurnstileInEasing)) }
+                }
+            } else {
+                swing.snapTo(0f)
+                if (style != ReaderFadeStyle.Direct) {
+                    alpha.animateTo(1f, VisualMotion.tween(FADE_IN_MS, easing = FastOutSlowInEasing))
+                }
+            }
             covering = true
             navigate()
             if (readerDrawn) uncover()
@@ -94,6 +131,16 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
         if (covering) job = scope.launch { uncover() }
     }
 
+    fun queueMenuTap() {
+        if (visible && style == ReaderFadeStyle.Direct && !readerDrawn) openMenuWhenDrawn = true
+    }
+
+    fun consumeMenuTap(bookId: String): Boolean {
+        if (!owns(bookId) || !openMenuWhenDrawn) return false
+        openMenuWhenDrawn = false
+        return true
+    }
+
     /** The reader settled on another paper color; a capture-less close fades out in it. */
     fun updatePaper(bookId: String, paper: Color) {
         if (readerBookId == bookId) paperColor = paper
@@ -101,6 +148,11 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
 
     private suspend fun uncover() {
         covering = false
+        if (style == ReaderFadeStyle.Direct) {
+            visible = false
+            image = null
+            return
+        }
         // The reader's first frames after its page appears are still busy (insets, menus, the
         // page's neighbours); a fade started inside them would skip most of its frames.
         awaitSteadyFrames("reveal")
@@ -124,6 +176,7 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
     fun close(capture: ImageBitmap?, pop: () -> Unit) {
         job?.cancel()
         readerBookId = null
+        openMenuWhenDrawn = false
         image = capture
         coverShowsPage = false
         visible = true
@@ -136,10 +189,23 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
             // a cut. Hold the opaque cover until the library draws at a steady pace.
             awaitSteadyFrames("close")
             traced("close") {
-                alpha.animateTo(0f, VisualMotion.tween(FADE_OUT_MS, easing = FastOutSlowInEasing))
+                if (style == ReaderFadeStyle.Turnstile) {
+                    // Rewinds the opening swing while the shelf's tiles swing back in.
+                    coroutineScope {
+                        launch { swing.animateTo(TURNSTILE_ANGLE, VisualMotion.tween(TURNSTILE_OUT_MS, easing = TurnstileOutEasing)) }
+                        launch {
+                            alpha.animateTo(0f, VisualMotion.tween(TURNSTILE_FADE_MS,
+                                delayMillis = TURNSTILE_OUT_MS - TURNSTILE_FADE_MS, easing = LinearOutSlowInEasing))
+                        }
+                    }
+                } else {
+                    alpha.animateTo(0f, VisualMotion.tween(FADE_OUT_MS, easing = FastOutSlowInEasing))
+                }
             }
             visible = false
             image = null
+            swing.snapTo(0f)
+            style = ReaderFadeStyle.Fade
         }
     }
 
@@ -190,6 +256,12 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
         const val REVEAL_MS = 200
         const val REVEAL_TEXT_MS = 380
         const val FADE_OUT_MS = 360
+        const val TURNSTILE_ANGLE = 80f
+        const val TURNSTILE_IN_MS = 340
+        const val TURNSTILE_OUT_MS = 300
+        const val TURNSTILE_FADE_MS = 160
+        private val TurnstileInEasing = CubicBezierEasing(0.1f, 0.9f, 0.2f, 1f)
+        private val TurnstileOutEasing = CubicBezierEasing(0.7f, 0f, 1f, 0.5f)
         private const val STEADY_FRAMES = 3
         private const val STEADY_FRAME_NS = 24_000_000L
         private const val MAX_SETTLE_NS = 600_000_000L
@@ -214,12 +286,26 @@ internal fun ReaderFadeOverlay(state: ReaderFadeState, modifier: Modifier = Modi
             .graphicsLayer {
                 alpha = state.alpha.value
                 compositingStrategy = CompositingStrategy.ModulateAlpha
+                val angle = state.swing.value
+                if (angle != 0f) {
+                    rotationY = angle
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                    cameraDistance = 12f * density
+                }
             }
             // While it covers the screen, a tap must reach neither the reader nor the library.
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+            .pointerInput(state.style) {
+                if (state.style == ReaderFadeStyle.Direct) {
+                    detectTapGestures { point ->
+                        if (size.width > 0 && size.height > 0 &&
+                            resolveReaderTapCell(point.x / size.width, point.y / size.height) == READER_TAP_ZONE_CENTER
+                        ) state.queueMenuTap()
+                    }
+                } else {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
                     }
                 }
             }

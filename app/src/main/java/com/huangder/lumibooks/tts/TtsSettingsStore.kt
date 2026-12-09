@@ -9,10 +9,12 @@ interface TtsSettingsStore {
     val ttsProviderSelection: Flow<TtsProviderSelection>
     val externalTtsSettings: Flow<ExternalTtsSettings>
     val ttsStartChoice: Flow<TtsStartChoice?>
+    val resumableTtsBookId: Flow<String?>
 
     fun externalTtsResumePosition(bookId: String): Flow<ExternalTtsResumePosition?>
     fun ttsListeningPosition(bookId: String): Flow<TtsListeningPosition?>
     suspend fun saveTtsListeningPosition(position: TtsListeningPosition)
+    suspend fun saveResumableTtsSession(position: TtsListeningPosition?)
     suspend fun saveBookPositionUse(bookId: String, use: BookPositionUse)
     suspend fun saveTtsStartChoice(choice: TtsStartChoice?)
     suspend fun saveTtsPauseDuration(duration: TtsPauseDuration)

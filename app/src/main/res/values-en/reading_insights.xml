@@ -70,4 +70,5 @@
     <string name="insights_top_tags">Top tags</string>
     <string name="insights_since">Since %1$s</string>
     <string name="insights_read_listen_split">Read &amp; listen</string>
+    <string name="insights_expand_shortcuts">Expand statistics menu</string>
 </resources>

@@ -78,6 +78,27 @@ class ContinuousImageLayoutTest {
         assertTrue(continuousChapterImages("plain novel").isEmpty())
     }
 
+    @Test fun glossSpacingReflowsTheSameTextThroughIntermediateHeights() {
+        val chapter = SpannableStringBuilder("before\n")
+        image(chapter, 80)
+        chapter.append("after")
+        protectContinuousImageHeights(chapter, lineSpacingExtraPx = 2.5f)
+        fun layout(band: Float): StaticLayout {
+            val text = continuousTextWithGlossSpacing(chapter, band)
+            assertEquals(chapter.toString(), text.toString())
+            return StaticLayout.Builder.obtain(text, 0, text.length,
+                TextPaint().apply { textSize = 20f }, 300).setIncludePad(false).build()
+        }
+
+        val original = layout(0f).getLineTop(1)
+        for (band in listOf(4, 9, 15, 9, 4, 0)) {
+            val current = layout(band.toFloat())
+            assertEquals(original + band, current.getLineTop(1))
+            assertEquals(80, current.getLineTop(2) - current.getLineTop(1))
+        }
+        assertSame(chapter, continuousTextWithGlossSpacing(chapter, 0f))
+    }
+
     @Test fun imageHeightStaysFixedAndParagraphGapUsesTextLineSpacingOnce() {
         for (imageHeight in listOf(40, 800, 1800)) for (multiplier in listOf(1f, 1.5f, 2.8f)) {
             val text = SpannableStringBuilder("before\n")

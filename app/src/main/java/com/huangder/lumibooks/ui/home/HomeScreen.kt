@@ -3,6 +3,7 @@
 package com.huangder.lumibooks.ui.home
 
 import com.huangder.lumibooks.ui.animation.pagePushToolbarItem
+import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
 import com.huangder.lumibooks.ui.icons.ControlIcon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -50,7 +51,6 @@ import com.huangder.lumibooks.ui.components.LiquidGlassAlertDialog
 import com.huangder.lumibooks.ui.components.LiquidGlassTextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,7 +100,6 @@ import com.huangder.lumibooks.ui.animation.OverscrollBounce
 import com.huangder.lumibooks.ui.animation.OverscrollBounceState
 import com.huangder.lumibooks.ui.animation.cardPressEffect
 import com.huangder.lumibooks.ui.components.LocalMainNavigationInsets
-import com.huangder.lumibooks.ui.components.LumiImportFab
 import com.huangder.lumibooks.ui.components.BookCoverStatusBadge
 import com.huangder.lumibooks.ui.components.BookProgressStatus
 import com.huangder.lumibooks.ui.components.CloudAwareBookDeleteDialog
@@ -111,6 +110,7 @@ import com.huangder.lumibooks.ui.components.LiquidGlassIconButton
 import com.huangder.lumibooks.ui.components.LiquidGlassSurface
 import com.huangder.lumibooks.ui.components.LocalLiquidGlassBackdrop
 import com.huangder.lumibooks.ui.theme.AppColors
+import com.huangder.lumibooks.ui.theme.AppFeaturedCard
 import com.huangder.lumibooks.ui.theme.AppRadius
 import com.huangder.lumibooks.ui.theme.AppSpace
 import com.huangder.lumibooks.ui.theme.AppType
@@ -122,7 +122,7 @@ import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
 import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
 import com.huangder.lumibooks.ui.theme.SansSerif
 import com.huangder.lumibooks.ui.theme.resolveAppFontFamily
-import com.huangder.lumibooks.ui.animation.PageEntranceItem
+import com.huangder.lumibooks.ui.animation.mainTabEntrance
 import com.huangder.lumibooks.ui.animation.BookCoverTitleColor
 import com.huangder.lumibooks.ui.animation.BookCoverTitleStyle
 import com.huangder.lumibooks.ui.animation.bookCoverMemoryCacheKey
@@ -139,31 +139,28 @@ import com.huangder.lumibooks.ui.navigation.LocalMainTabBackground
 import com.huangder.lumibooks.ui.components.MainTabHeader
 import com.huangder.lumibooks.ui.components.MainTabTitle
 import com.huangder.lumibooks.ui.components.rememberCoverColors
-import com.huangder.lumibooks.ui.statistics.InsightsOvershoot
-import com.huangder.lumibooks.ui.statistics.ProvideInsightsMotion
 import com.huangder.lumibooks.ui.statistics.insightsCardSurface
 import com.huangder.lumibooks.ui.statistics.insightsDate
 import com.huangder.lumibooks.ui.statistics.insightsDuration
 import com.huangder.lumibooks.ui.statistics.insightsMotion
-import com.huangder.lumibooks.ui.statistics.rememberPlayOnce
 import com.huangder.lumibooks.ui.statistics.styledFigure
 
 @Composable
 fun HomeScreen(
-    playEntranceAnimation: Boolean = false,
     onNavigateToReader: (book: Book, sourceBounds: Rect?) -> Unit,
     onNavigateToStatistics: () -> Unit,
     onNavigateToBookshelf: () -> Unit,
     onImportClick: () -> Unit,
-    showImportButton: Boolean = true,
     onTabBarVisibleChange: (Boolean) -> Unit = {},
     showReadingGoalSheet: Boolean = false,
     onReadingGoalSheetVisibleChange: (Boolean) -> Unit = {},
     renderReadingGoalSheet: Boolean = true,
     viewModel: HomeViewModel = hiltViewModel(),
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    onStartupContentPlaced: (() -> Unit)? = null
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val screenState by viewModel.homeScreenState.collectAsStateWithLifecycle()
+    val (uiState, readingOverview) = screenState
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
     val tabBackdrop = LocalMainTabBackground.current?.backdrop
     val avatarBackdrop = tabBackdrop ?: rememberLayerBackdrop()
@@ -177,10 +174,10 @@ fun HomeScreen(
         // The side rail frees the bottom edge; only the system bar remains.
         !navigationInsets.bottomBar ->
             WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + AppSpace.lg
-        isMaterial3 ->
+        // Every theme shares the floating tab capsule, so the bottom room no longer depends on it.
+        else ->
             WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 96.dp
-        else -> 120.dp
-    }
+    } + navigationInsets.bottomAccessory
     val context = LocalContext.current
     // 版本启动提示（官方版：试用结束时弹出一次；OSS 为空实现）
     com.huangder.lumibooks.edition.EditionLaunchNotice()
@@ -193,10 +190,7 @@ fun HomeScreen(
             onReadingGoalSheetVisibleChange(visible)
         }
     }
-    val booksByLastRead = remember(uiState.books) {
-        uiState.books.sortedByDescending { it.lastReadTime }
-    }
-    val lastReadBook = booksByLastRead.firstOrNull()
+    val lastReadBook = readingOverview.lastRead
     val useDefaultCoverGlass = lastReadBook != null && lastReadBook.coverPath == null &&
         com.huangder.lumibooks.ui.theme.LocalLiquidGlassCapability.current.supported &&
         !LocalEInkMode.current && !LocalReduceTransparency.current
@@ -204,8 +198,8 @@ fun HomeScreen(
         ?: com.huangder.lumibooks.ui.theme.LocalProgressiveBlurBackgroundBackdrop.current
         ?: avatarBackdrop
     // The most recent book already headlines the Continue-reading card; don't repeat it here.
-    val recentBooks = booksByLastRead.drop(1).take(12)
-    val toReadCount = remember(uiState.books) { uiState.books.count { it.isWantToRead } }
+    val recentBooks = readingOverview.recent
+    val toReadCount = readingOverview.toReadCount
     val openToRead = com.huangder.lumibooks.edition.rememberToReadHomeAction()
 
     // 顶部下拉「松手继续阅读」：只读取下拉位移，判定与回弹都由 OverscrollBounce 维持原样。
@@ -224,10 +218,13 @@ fun HomeScreen(
     }
 
     val today = remember { java.time.LocalDate.now() }
-    ProvideInsightsMotion {
+    val startupPlacement = if (onStartupContentPlaced != null && !uiState.isLoading) {
+        Modifier.onGloballyPositioned { onStartupContentPlaced() }
+    } else Modifier
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .then(startupPlacement)
             .semantics { testTagsAsResourceId = true }
             .testTag(HOME_SCREEN_TAG)
     ) {
@@ -259,7 +256,7 @@ fun HomeScreen(
                 state = listState
             ) {
                 item(key = "header") {
-                    PageEntranceItem(play = playEntranceAnimation, index = 0, modifier = contentInsets) {
+                    Box(contentInsets.mainTabEntrance()) {
                         HomeHeader(
                             eyebrow = insightsDate(today, "MMMMdEEEE"),
                             avatarBackdrop = avatarBackdrop,
@@ -278,7 +275,7 @@ fun HomeScreen(
 
                 if (uiState.books.isEmpty()) {
                     item(key = "empty_library") {
-                        PageEntranceItem(play = playEntranceAnimation, index = 1, modifier = contentInsets) {
+                        Box(contentInsets.mainTabEntrance()) {
                             ImportHint(onImportClick = onImportClick)
                         }
                         Spacer(Modifier.height(AppSpace.lg))
@@ -287,7 +284,7 @@ fun HomeScreen(
 
                 if (lastReadBook != null) {
                     item(key = "continue_reading") {
-                        PageEntranceItem(play = playEntranceAnimation, index = 2, modifier = contentInsets) {
+                        Box(contentInsets.mainTabEntrance()) {
                             ContinueReadingCard(
                                 book = lastReadBook,
                                 backgroundBackdrop = cardBackdrop,
@@ -304,30 +301,28 @@ fun HomeScreen(
 
                 if (recentBooks.isNotEmpty()) {
                     item(key = "recently_read") {
-                        PageEntranceItem(play = playEntranceAnimation, index = 3) {
-                            Column {
-                                Box(contentInsets) {
-                                    SectionHeader(stringResource(R.string.section_recently_read))
-                                }
-                                Spacer(Modifier.height(AppSpace.md))
-                                BooksReadGrid(
-                                    books = recentBooks,
-                                    downloadStates = uiState.downloadStates,
-                                    useWideLayout = useWideLayout,
-                                    contentStartInset = contentStart,
-                                    contentEndInset = contentEnd,
-                                    onBookClick = { book, bounds ->
-                                        onNavigateToReader(book, bounds)
-                                    }
-                                )
+                        Column(Modifier.mainTabEntrance()) {
+                            Box(contentInsets) {
+                                SectionHeader(stringResource(R.string.section_recently_read))
                             }
+                            Spacer(Modifier.height(AppSpace.md))
+                            BooksReadGrid(
+                                books = recentBooks,
+                                downloadStates = uiState.downloadStates,
+                                useWideLayout = useWideLayout,
+                                contentStartInset = contentStart,
+                                contentEndInset = contentEnd,
+                                onBookClick = { book, bounds ->
+                                    onNavigateToReader(book, bounds)
+                                }
+                            )
                         }
                         Spacer(Modifier.height(AppSpace.lg))
                     }
                 }
 
                 item(key = "reading_goal") {
-                    PageEntranceItem(play = playEntranceAnimation, index = 4, modifier = contentInsets) {
+                    Box(contentInsets.mainTabEntrance()) {
                         ReadingGoalCard(
                             readingTime = uiState.todayReadingTime,
                             dailyGoal = uiState.dailyGoal,
@@ -365,43 +360,7 @@ fun HomeScreen(
             )
         }
 
-        if (showImportButton) {
-            // 非液态主题沿用原有导入 FAB；液态按钮由导航层与 Tab 同排绘制。
-            PageEntranceItem(
-                play = playEntranceAnimation,
-                index = 5,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .then(
-                        if (isMaterial3) {
-                            Modifier
-                                .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
-                                .padding(end = 24.dp, bottom = 96.dp)
-                        } else {
-                            Modifier.padding(end = 24.dp, bottom = 100.dp)
-                        }
-                    )
-            ) {
-                if (isMaterial3) {
-                    FloatingActionButton(
-                        onClick = onImportClick,
-                        modifier = Modifier.size(56.dp),
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ) {
-                        Icon(
-                            AppIcons.Plus,
-                            contentDescription = stringResource(R.string.import_books),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                } else {
-                    LumiImportFab(onClick = onImportClick)
-                }
-            }
-        }
     } // 外层 Box 结束
-    }
 }
 
 // ─── Header ──────────────────────────────────────────────────────
@@ -499,12 +458,14 @@ private fun HomeHeader(
 
 @Composable
 private fun ImportHint(onImportClick: () -> Unit) {
+    val shape = AppRoundedCornerShape(AppRadius.md)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AppSpace.lg)
-            .clip(AppRoundedCornerShape(AppRadius.md))
+            .clip(shape)
             .background(AppColors.BgGray)
+            .cardOutline(shape, includeLiquidGlass = true)
             .clickable(onClick = onImportClick)
             .padding(horizontal = AppSpace.lg, vertical = AppSpace.xl),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -559,14 +520,20 @@ private fun ContinueReadingCard(
     val coverBounds = remember { java.util.concurrent.atomic.AtomicReference(Rect.Zero) }
     val context = LocalContext.current
     val blurRadiusPx = with(LocalDensity.current) { 24.dp.roundToPx() }
-    val useCoverBackground = book.coverPath != null && !LocalEInkMode.current &&
+    val expressive = LocalUseMaterial3Theme.current
+    val flat = usesFlatLumiChrome()
+    val useCoverBackground = !expressive && !flat && book.coverPath != null && !LocalEInkMode.current &&
         !LocalReduceTransparency.current &&
         !com.huangder.lumibooks.ui.theme.LocalLumiBackgroundPresent.current
-    val primaryContentColor = if (useCoverBackground) Color.White else AppColors.TextPrimary
-    val secondaryContentColor = if (useCoverBackground) {
-        Color.White.copy(alpha = 0.78f)
-    } else {
-        AppColors.TextSecondary
+    val primaryContentColor = when {
+        expressive -> MaterialTheme.colorScheme.onPrimaryContainer
+        useCoverBackground -> Color.White
+        else -> AppColors.TextPrimary
+    }
+    val secondaryContentColor = when {
+        expressive -> primaryContentColor.copy(alpha = 0.84f)
+        useCoverBackground -> Color.White.copy(alpha = 0.78f)
+        else -> AppColors.TextSecondary
     }
     val blurredCoverRequest = remember(book.id, book.coverPath, blurRadiusPx, useCoverBackground) {
         book.coverPath?.takeIf { useCoverBackground }?.let { coverPath ->
@@ -658,9 +625,9 @@ private fun ContinueReadingCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = book.title,
-                fontSize = AppType.Body,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = resolveAppFontFamily(KaiTi),
+                fontSize = if (expressive || flat) AppType.Section else AppType.Body,
+                fontWeight = if (expressive) FontWeight.Bold else FontWeight.SemiBold,
+                fontFamily = resolveAppFontFamily(if (expressive) SansSerif else KaiTi),
                 color = primaryContentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -800,11 +767,12 @@ private fun ContinueReadingCard(
 
 @Composable
 private fun SectionHeader(title: String) {
+    val expressive = LocalUseMaterial3Theme.current
     Text(
         text = title,
         fontSize = AppType.Section,
         fontWeight = FontWeight.Bold,
-        fontFamily = resolveAppFontFamily(KaiTi),
+        fontFamily = resolveAppFontFamily(if (expressive) SansSerif else KaiTi),
         color = AppColors.TextPrimary,
         modifier = Modifier.padding(horizontal = AppSpace.lg)
     )
@@ -832,7 +800,7 @@ private fun ReadingGoalCard(
             .fillMaxWidth()
             .padding(horizontal = AppSpace.lg)
             .cardPressEffect()
-            .insightsCardSurface()
+            .insightsCardSurface(featured = AppFeaturedCard.ReadingGoal)
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = onCardClick)
             .padding(AppSpace.lg),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -899,8 +867,6 @@ private fun ReadingGoalCard(
 private fun ArcProgressBar(progress: Float, modifier: Modifier = Modifier) {
     val accentColor = AppColors.Accent
     val trackColor = AppColors.BgGray
-    // Sweeps in once per page, then follows progress with a spring; values are read in draw only.
-    val grow = rememberPlayOnce("goal-arc", 1100)
     val animated by androidx.compose.animation.core.animateFloatAsState(progress,
         if (insightsMotion()) androidx.compose.animation.core.spring(dampingRatio = .85f, stiffness = 140f)
         else androidx.compose.animation.core.snap(), label = "goalArc")
@@ -925,7 +891,7 @@ private fun ArcProgressBar(progress: Float, modifier: Modifier = Modifier) {
         drawArc(
             color = accentColor,
             startAngle = 180f,
-            sweepAngle = 180f * animated * grow.value,
+            sweepAngle = 180f * animated,
             useCenter = false,
             topLeft = topLeft,
             size = Size(diameter, diameter),
@@ -944,8 +910,6 @@ private fun WeeklyCheckIn(weeklyData: List<DailyReading> = emptyList(), dailyGoa
     val hasGoal = dailyGoal > 0
     val goalMs = dailyGoal * 60 * 1000L
     val accentColor = AppColors.Accent
-    val pop = rememberPlayOnce("week-dots", 900)
-    val motion = insightsMotion()
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -959,13 +923,7 @@ private fun WeeklyCheckIn(weeklyData: List<DailyReading> = emptyList(), dailyGoa
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    modifier = Modifier.size(34.dp).graphicsLayer {
-                        if (motion) {
-                            val p = ((pop.value - index * .07f) / .58f).coerceIn(0f, 1f)
-                            val s = .4f + .6f * InsightsOvershoot.transform(p)
-                            scaleX = s; scaleY = s; alpha = p
-                        }
-                    },
+                    modifier = Modifier.size(34.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isPast || isToday) {

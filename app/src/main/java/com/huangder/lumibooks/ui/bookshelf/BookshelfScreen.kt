@@ -3,6 +3,9 @@
 package com.huangder.lumibooks.ui.bookshelf
 
 import com.huangder.lumibooks.ui.bookshelf.spine.SpineArrangement
+import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.MaterialTheme
 import com.huangder.lumibooks.ui.icons.ControlIcon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -98,6 +101,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -129,26 +133,26 @@ import com.huangder.lumibooks.data.sync.BookDownloadState
 import com.huangder.lumibooks.domain.model.BookFormat
 import com.huangder.lumibooks.domain.model.FolderMoveResult
 import com.huangder.lumibooks.domain.model.LibraryFolder
-import com.huangder.lumibooks.domain.model.FolderPreviewPlanner
 import com.huangder.lumibooks.ui.animation.AppEasing
 import com.huangder.lumibooks.ui.animation.LumiMotion
 import com.huangder.lumibooks.ui.components.rememberLazyGridReorderState
 import com.huangder.lumibooks.ui.components.rememberLazyListReorderState
 import com.huangder.lumibooks.ui.components.reorderableItemMotion
 import com.huangder.lumibooks.ui.animation.OverscrollBounce
-import com.huangder.lumibooks.ui.animation.PageEntranceItem
 import com.huangder.lumibooks.ui.animation.mainTabEntrance
 import com.huangder.lumibooks.ui.animation.BookCoverTitleColor
 import com.huangder.lumibooks.ui.animation.BookCoverTitleStyle
 import com.huangder.lumibooks.ui.animation.BookReaderTransitionPhase
 import com.huangder.lumibooks.ui.animation.LocalBookReaderAnchorScope
 import com.huangder.lumibooks.ui.animation.bookCoverTransitionAnchor
+import com.huangder.lumibooks.ui.animation.bookCoverMemoryCacheKey
 import com.huangder.lumibooks.ui.layout.currentAdaptiveWindowInfo
 import com.huangder.lumibooks.ui.components.StatusGradientOverlay
 import com.huangder.lumibooks.ui.components.LocalMainNavigationInsets
 import com.huangder.lumibooks.ui.components.BookCoverStatusBadge
 import com.huangder.lumibooks.ui.components.BookProgressStatus
 import com.huangder.lumibooks.ui.components.CloudAwareBookDeleteDialog
+import com.huangder.lumibooks.ui.components.DeferredLoadingIndicator
 import com.huangder.lumibooks.ui.components.ProvideLiquidGlassBackdrop
 import com.huangder.lumibooks.ui.animation.coverFlowEntranceItem
 import com.huangder.lumibooks.ui.components.LocalLiquidGlassBackdrop
@@ -188,7 +192,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 @Composable
 fun BookshelfScreen(
     initialLayoutMode: Int? = null,
-    playEntranceAnimation: Boolean = false,
     onNavigateToReader: (book: Book, sourceBounds: Rect?) -> Unit,
     onAddBook: (folderId: String?) -> Unit,
     requestedFolderId: String? = null,
@@ -204,18 +207,33 @@ fun BookshelfScreen(
     onEnterCoverFlow: (((() -> Unit)) -> Unit)? = null,
     onNavigateToReaderCoverFlow: ((Book, Rect?) -> Unit)? = null,
     onNavigateToReaderZoom: ((Book, Rect?) -> Unit)? = null,
+    onNavigateToReaderTurnstile: ((Book, Rect?) -> Unit)? = null,
     onOpenHiddenLibrary: () -> Unit = {},
-    viewModel: HomeViewModel = hiltViewModel()
+    viewModel: HomeViewModel = hiltViewModel(),
+    onStartupContentPlaced: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val finishedBookCount = remember(uiState.books) { uiState.books.count { it.isReadingFinished } }
-    val effectiveLayoutMode = if (uiState.bookshelfLayoutModeLoaded) {
-        uiState.bookshelfLayoutMode
-    } else {
-        initialLayoutMode ?: uiState.bookshelfLayoutMode
-    }
+    val tilesAvailable = com.huangder.lumibooks.edition.editionHasTileBookshelf &&
+        com.huangder.lumibooks.edition.rememberTileBookshelfAvailable()
+    val tileGate = com.huangder.lumibooks.edition.rememberTileBookshelfGate()
+    // A saved tile layout shows as the grid where tiles are unavailable; the preference stays.
+    val effectiveLayoutMode = BookshelfLayout.displayed(
+        if (uiState.bookshelfLayoutModeLoaded) {
+            uiState.bookshelfLayoutMode
+        } else {
+            initialLayoutMode ?: uiState.bookshelfLayoutMode
+        },
+        tilesAvailable
+    )
+    /** Tiles draw their own scrolling title and floating capsules: no fixed header, no blur band. */
+    val tilesActive = effectiveLayoutMode == BookshelfLayout.Tiles
+    val savedSelection = if (uiState.bookshelfLocationLoaded && uiState.bookshelfLayoutModeLoaded &&
+        uiState.foldersLoaded && uiState.tagsLoaded
+    ) remember(uiState.bookshelfLastFilter, uiState.bookshelfLastFolderId, uiState.bookshelfLayoutMode,
+        uiState.folders, uiState.tags
+    ) { uiState.savedBookshelfSelection() } else null
     var selectedFilter by rememberSaveable(stateSaver = BookshelfFilterSaver) {
-        mutableStateOf<BookshelfFilter>(BookshelfFilter.All)
+        mutableStateOf(savedSelection?.filter ?: BookshelfFilter.All)
     }
     val changeLayout: (Int) -> Unit = { mode ->
         val commit = {
@@ -224,22 +242,29 @@ fun BookshelfScreen(
         }
         if (mode == BookshelfLayout.CoverFlow && effectiveLayoutMode != mode && onEnterCoverFlow != null) {
             onEnterCoverFlow(commit)
+        } else if (mode == BookshelfLayout.Tiles && effectiveLayoutMode != mode) {
+            tileGate(commit)
         } else commit()
     }
-    var currentFolderId by rememberSaveable { mutableStateOf<String?>(null) }
-    var renderedFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var currentFolderId by rememberSaveable {
+        mutableStateOf(requestedFolderId?.takeIf { id -> uiState.folders.any { it.id == id } }
+            ?: savedSelection?.folderId.takeIf { requestedFolderId == null })
+    }
+    var renderedFolderId by rememberSaveable { mutableStateOf(currentFolderId) }
     var folderNavigationForward by remember { mutableStateOf(true) }
     // The filter and folder last used survive leaving the bookshelf and restarting the app. They
     // are restored once, without a folder transition; afterwards every change is written back.
     var bookshelfLocationRestored by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(uiState.bookshelfLocationLoaded) {
-        if (bookshelfLocationRestored || !uiState.bookshelfLocationLoaded) return@LaunchedEffect
-        if (selectedFilter == BookshelfFilter.All && effectiveLayoutMode != BookshelfLayout.CoverFlow) {
-            selectedFilter = BookshelfFilter.decode(uiState.bookshelfLastFilter)
+    LaunchedEffect(savedSelection, requestedFolderId) {
+        val saved = savedSelection ?: return@LaunchedEffect
+        if (bookshelfLocationRestored) return@LaunchedEffect
+        if (selectedFilter == BookshelfFilter.All) {
+            selectedFilter = saved.filter
         }
-        if (currentFolderId == null && requestedFolderId == null) {
-            currentFolderId = uiState.bookshelfLastFolderId
-            renderedFolderId = uiState.bookshelfLastFolderId
+        if (currentFolderId == null) {
+            currentFolderId = requestedFolderId?.takeIf { id -> uiState.folders.any { it.id == id } }
+                ?: saved.folderId.takeIf { requestedFolderId == null }
+            renderedFolderId = currentFolderId
         }
         bookshelfLocationRestored = true
     }
@@ -268,17 +293,15 @@ fun BookshelfScreen(
         // The side rail frees the bottom edge; only the system bar remains.
         !navigationInsets.bottomBar ->
             WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 24.dp
-        isMaterial3 ->
-            WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 96.dp
+        // Every theme shares the floating tab capsule, so the bottom room no longer depends on it.
         else -> 24.dp
-    }
+    } + navigationInsets.bottomAccessory
     val density = LocalDensity.current
     val mainTabBackground = LocalMainTabBackground.current
     val bookshelfContentBackdrop = rememberLayerBackdrop()
     val bookshelfBackdrop = if (mainTabBackground != null && isLiquidGlass) {
         rememberCombinedBackdrop(mainTabBackground.backdrop, bookshelfContentBackdrop)
     } else bookshelfContentBackdrop
-    val bookshelfTopBlurBackdrop = rememberLayerBackdrop()
     var bookshelfHeaderHeightPx by remember { mutableStateOf(0) }
     var isEditing by remember { mutableStateOf(false) }
     var categoriesPanelExpanded by remember { mutableStateOf(false) }
@@ -383,8 +406,9 @@ fun BookshelfScreen(
         }
     }
 
-    LaunchedEffect(requestedFolderId, uiState.folders) {
+    LaunchedEffect(requestedFolderId, uiState.foldersLoaded, uiState.folders) {
         val requested = requestedFolderId ?: return@LaunchedEffect
+        if (!uiState.foldersLoaded) return@LaunchedEffect
         if (uiState.folders.any { it.id == requested }) {
             folderNavigationForward = true
             currentFolderId = requested
@@ -404,41 +428,17 @@ fun BookshelfScreen(
         }
     }
 
-    LaunchedEffect(currentFolderId, motionEnabled, eInkMode) {
-        if (currentFolderId == renderedFolderId) return@LaunchedEffect
-        if (eInkMode) {
-            renderedFolderId = currentFolderId
-            folderTransitionAlpha.snapTo(1f)
-            folderTransitionOffset.snapTo(0f)
-            return@LaunchedEffect
-        }
-        if (!motionEnabled) {
-            folderTransitionOffset.snapTo(0f)
-            folderTransitionAlpha.animateTo(0f, tween(70, easing = AppEasing.Standard))
-            renderedFolderId = currentFolderId
-            folderTransitionAlpha.snapTo(0f)
-            folderTransitionAlpha.animateTo(1f, tween(90, easing = AppEasing.Standard))
-            return@LaunchedEffect
-        }
-        val direction = if (folderNavigationForward) -1f else 1f
-        coroutineScope {
-            launch { folderTransitionAlpha.animateTo(0f, tween(160, easing = AppEasing.Accelerate)) }
-            launch { folderTransitionOffset.animateTo(32f * direction, tween(180, easing = AppEasing.Accelerate)) }
-        }
-        renderedFolderId = currentFolderId
-        folderTransitionAlpha.snapTo(0f)
-        folderTransitionOffset.snapTo(-32f * direction)
-        coroutineScope {
-            launch { folderTransitionAlpha.animateTo(1f, tween(220, easing = AppEasing.Decelerate)) }
-            launch { folderTransitionOffset.animateTo(0f, tween(240, easing = AppEasing.Smooth)) }
-        }
-    }
-
     LaunchedEffect(uiState.books) {
-        val existingIds = uiState.books.mapTo(mutableSetOf()) { it.id }
-        selectedBookIds = selectedBookIds.intersect(existingIds)
-        if (expandedSearchBookId !in existingIds) expandedSearchBookId = null
-        if (expandedListBookId !in existingIds) expandedListBookId = null
+        if (selectedBookIds.isNotEmpty()) {
+            selectedBookIds = uiState.books.asSequence().map { it.id }
+                .filter { it in selectedBookIds }.toSet()
+        }
+        expandedSearchBookId?.let { id ->
+            if (uiState.books.none { it.id == id }) expandedSearchBookId = null
+        }
+        expandedListBookId?.let { id ->
+            if (uiState.books.none { it.id == id }) expandedListBookId = null
+        }
     }
 
     LaunchedEffect(deletingBookIds) {
@@ -475,6 +475,8 @@ fun BookshelfScreen(
     var coverSourceBook by remember { mutableStateOf<Book?>(null) }
     var pendingContextMenuAction by remember { mutableStateOf<PendingBookMenuAction?>(null) }
     var pendingFolderMenuAction by remember { mutableStateOf<PendingFolderMenuAction?>(null) }
+    val exportBooks = rememberBookExportAction()
+    val exportSelectedBooks = { exportBooks(uiState.books.filter { it.id in selectedBookIds }) }
 
     // 删除动画：记录正在删除的书本 ID
     var tagTargetBook by remember { mutableStateOf<Book?>(null) }
@@ -544,6 +546,7 @@ fun BookshelfScreen(
                 PendingBookMenuActionType.CustomCover -> coverSourceBook = currentBook
                 PendingBookMenuActionType.RemoveCustomCover -> viewModel.removeCustomCover(currentBook)
                 PendingBookMenuActionType.BookmarksNotes -> openBookNotes(currentBook)
+                PendingBookMenuActionType.Export -> exportBooks(listOf(currentBook))
                 PendingBookMenuActionType.Tags -> {
                     tagTargetBook = currentBook
                     showTagSheet = true
@@ -584,112 +587,66 @@ fun BookshelfScreen(
         pendingFolderMenuAction = null
     }
 
-    val tagsById = remember(uiState.tags) { uiState.tags.associateBy { it.id } }
-    val tagIdsByBook = remember(uiState.bookTagLinks, tagsById) {
-        uiState.bookTagLinks
-            .groupBy { it.bookId }
-            .mapValues { (_, links) -> links.flatMapTo(mutableSetOf()) { it.effectiveTagIds(tagsById) } }
+    val selection = BookshelfSelection(renderedFolderId, selectedFilter)
+    LaunchedEffect(selection, bookshelfLocationRestored) {
+        if (bookshelfLocationRestored) viewModel.setBookshelfSelection(selection)
     }
-    val tagNamesByBook = remember(uiState.tags, uiState.bookTagLinks) {
-        val tagNamesById = uiState.tags.associate { it.id to it.name }
-        uiState.bookTagLinks
-            .groupBy { it.bookId }
-            .mapValues { (_, links) ->
-                links.mapNotNull { link -> tagNamesById[link.tagId] }
-            }
+    val preparedListing by viewModel.preparedBookshelf.collectAsStateWithLifecycle()
+    val emptyListing = remember { BookshelfListing() }
+    // Never show an older snapshot after books have moved into the hidden library.
+    val visibleListing = preparedListing?.takeIf {
+        it.hiddenBooks == uiState.hiddenBooks && it.selection.folderId == renderedFolderId &&
+            (bookshelfLocationRestored || it.selection == selection)
     }
-    val currentPath = remember(uiState.folders, renderedFolderId) {
-        folderPath(uiState.folders, renderedFolderId)
+    val listing = visibleListing?.listing ?: emptyListing
+    val listingReady = visibleListing?.selection == selection
+    LaunchedEffect(currentFolderId, motionEnabled, eInkMode) {
+        if (currentFolderId == renderedFolderId) return@LaunchedEffect
+        if (eInkMode) {
+            renderedFolderId = currentFolderId
+            folderTransitionAlpha.snapTo(1f)
+            folderTransitionOffset.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (!motionEnabled) {
+            folderTransitionOffset.snapTo(0f)
+            folderTransitionAlpha.animateTo(0f, tween(70, easing = AppEasing.Standard))
+            renderedFolderId = currentFolderId
+            snapshotFlow { preparedListing?.selection == BookshelfSelection(renderedFolderId, selectedFilter) }.first { it }
+            folderTransitionAlpha.snapTo(0f)
+            folderTransitionAlpha.animateTo(1f, tween(90, easing = AppEasing.Standard))
+            return@LaunchedEffect
+        }
+        val direction = if (folderNavigationForward) -1f else 1f
+        coroutineScope {
+            launch { folderTransitionAlpha.animateTo(0f, tween(160, easing = AppEasing.Accelerate)) }
+            launch { folderTransitionOffset.animateTo(32f * direction, tween(180, easing = AppEasing.Accelerate)) }
+        }
+        renderedFolderId = currentFolderId
+        snapshotFlow { preparedListing?.selection == BookshelfSelection(renderedFolderId, selectedFilter) }.first { it }
+        folderTransitionAlpha.snapTo(0f)
+        folderTransitionOffset.snapTo(-32f * direction)
+        coroutineScope {
+            launch { folderTransitionAlpha.animateTo(1f, tween(220, easing = AppEasing.Decelerate)) }
+            launch { folderTransitionOffset.animateTo(0f, tween(240, easing = AppEasing.Smooth)) }
+        }
     }
-    // Folder membership of visible books only: counts and cover collages must not reveal hidden books.
-    val shelfFolderLinks = remember(uiState.books, uiState.bookFolderLinks) {
-        val visibleIds = uiState.books.mapTo(HashSet()) { it.id }
-        uiState.bookFolderLinks.filter { it.bookId in visibleIds }
-    }
-    val currentLevelBooks = remember(uiState.books, shelfFolderLinks, renderedFolderId) {
-        booksAtFolderLevel(uiState.books, shelfFolderLinks, renderedFolderId)
-    }
+
+    val filteredBooks = listing.books
+    val visibleFolders = listing.folders
+    val currentPath = listing.path
+    val allFolderCounts = listing.totalFolderCounts
+    val displayedFolderCounts = listing.folderCounts
+    val displayedFolderFinishedCounts = listing.finishedFolderCounts
+    val finishedBookCount = listing.finishedBookCount
+    val folderPreviewBooks = listing.folderPreviews
+    val tagIdsByBook = listing.tagIdsByBook
+    val tagNamesByBook = listing.tagNamesByBook
     val spinePoses = remember(uiState.spinePoses) {
         uiState.spinePoses.mapNotNull { (id, stored) ->
             com.huangder.lumibooks.ui.bookshelf.spine.SpinePose.fromStorageKey(stored)?.let { id to it }
         }.toMap()
     }
-    // Every layout, CoverFlow included, shows only the current folder level; sub-folders get
-    // their own cards or spines instead of spilling their books into this level.
-    val layoutBooks = currentLevelBooks
-    val allFolderCounts = remember(uiState.folders, shelfFolderLinks) {
-        folderBookCounts(uiState.folders, shelfFolderLinks)
-    }
-    val matchingBookIds = remember(uiState.books, tagIdsByBook, selectedFilter) {
-        when (val filter = selectedFilter) {
-            BookshelfFilter.All -> null
-            BookshelfFilter.EpubMobi -> uiState.books.filter(Book::isEpubMobi).mapTo(mutableSetOf()) { it.id }
-            BookshelfFilter.Pdf -> uiState.books.filter { it.format == BookFormat.PDF }.mapTo(mutableSetOf()) { it.id }
-            BookshelfFilter.Markdown -> uiState.books.filter { it.format == BookFormat.MARKDOWN }.mapTo(mutableSetOf()) { it.id }
-            BookshelfFilter.Txt -> uiState.books.filter { it.format == BookFormat.TXT }.mapTo(mutableSetOf()) { it.id }
-            BookshelfFilter.Comic -> uiState.books.filter { it.format == BookFormat.CBZ }.mapTo(mutableSetOf()) { it.id }
-            BookshelfFilter.Favorites -> uiState.books.filter { it.isFavorite }.mapTo(mutableSetOf()) { it.id }
-            is BookshelfFilter.Tag -> uiState.books
-                .filter { book -> filter.tagId in tagIdsByBook[book.id].orEmpty() }
-                .mapTo(mutableSetOf()) { it.id }
-        }
-    }
-    val displayedFolderCounts = remember(
-        uiState.folders,
-        shelfFolderLinks,
-        matchingBookIds
-    ) {
-        folderBookCounts(uiState.folders, shelfFolderLinks, matchingBookIds)
-    }
-    val finishedBookIds = remember(uiState.books, matchingBookIds) {
-        uiState.books.asSequence()
-            .filter { it.isReadingFinished && (matchingBookIds == null || it.id in matchingBookIds) }
-            .mapTo(mutableSetOf()) { it.id }
-    }
-    val displayedFolderFinishedCounts = remember(uiState.folders, shelfFolderLinks, finishedBookIds) {
-        folderBookCounts(uiState.folders, shelfFolderLinks, finishedBookIds)
-    }
-    val visibleFolders = remember(
-        uiState.folders,
-        renderedFolderId,
-        displayedFolderCounts,
-        matchingBookIds
-    ) {
-        foldersWithMatchingBooks(
-            folders = uiState.folders,
-            parentId = renderedFolderId,
-            folderBookCounts = displayedFolderCounts,
-            filterActive = matchingBookIds != null
-        )
-    }
-    val booksById = remember(uiState.books) { uiState.books.associateBy { it.id } }
-    val folderPreviewBookIds = remember(uiState.folders, shelfFolderLinks) {
-        uiState.folders.associate { folder ->
-            folder.id to shelfFolderLinks
-                .asSequence()
-                .filter { it.folderId in descendantFolderIds(uiState.folders, folder.id) }
-                .map { it.bookId }
-                .toSet()
-        }
-    }
-    val folderPreviewBooks = remember(uiState.folders, uiState.books, shelfFolderLinks) {
-        uiState.folders.associate { folder ->
-            // Prefer the live folder membership so a newly moved/imported book appears in the
-            // collage immediately, while the persisted snapshot is refreshed in the background.
-            val livePreviewIds = FolderPreviewPlanner.selectBookIds(
-                booksInLibraryOrder = uiState.books,
-                folders = uiState.folders,
-                links = shelfFolderLinks,
-                folderId = folder.id
-            )
-            folder.id to FolderPreviewPlanner.slots(
-                previewBookIds = livePreviewIds.takeIf { it.isNotEmpty() } ?: folder.previewBookIds,
-                booksById = booksById,
-                presentBookIds = folderPreviewBookIds[folder.id].orEmpty()
-            )
-        }
-    }
-    val filteredBooks = matchingBookIds?.let { ids -> layoutBooks.filter { it.id in ids } } ?: layoutBooks
 
     val openFolder: (LibraryFolder) -> Unit = { folder ->
         isEditing = false
@@ -808,6 +765,10 @@ fun BookshelfScreen(
         expandedListBookId = null
         openBookNotes(book)
     }
+    val exportBookFromList: (Book) -> Unit = { book ->
+        expandedListBookId = null
+        exportBooks(listOf(book))
+    }
     val renameFolderFromList: (LibraryFolder) -> Unit = { folder ->
         expandedListFolderId = null
         renameFolder = folder
@@ -887,7 +848,7 @@ fun BookshelfScreen(
             maxOf(
                 if (reduceTransparency) 0f else 20f * contextMenuState.scrimAlpha.value,
                 if (reduceTransparency) 0f else 20f * folderContextMenuState.scrimAlpha.value,
-                with(density) { 34.dp.toPx() } * searchBlurProgress,
+                if (tilesActive) 0f else with(density) { 34.dp.toPx() } * searchBlurProgress,
                 if (reduceTransparency) 0f else with(density) { 28.dp.toPx() } * gateMotion.presence
             )
         }
@@ -929,12 +890,88 @@ fun BookshelfScreen(
         }
     }
 
+    val tileMenuOptions = if (com.huangder.lumibooks.edition.editionHasTileBookshelf) {
+        BookshelfTileMenuOptions(
+            showLayout = true,
+            extraItems = if (tilesActive) com.huangder.lumibooks.edition.rememberTileBookshelfMenuItems() else emptyList()
+        )
+    } else null
+    val toggleTileMoreMenu = rememberBookshelfMoreMenu(
+        layoutMode = effectiveLayoutMode,
+        isSyncing = uiState.isWebdavSyncing,
+        onSyncClick = { viewModel.syncWebdavNow() },
+        onRefreshClick = onRefreshAuthorizedDirectories,
+        onLayoutModeChange = changeLayout,
+        onCreateFolder = { showCreateFolderDialog = true },
+        onAddBook = { onAddBook(renderedFolderId) },
+        onEdit = {
+            isEditing = true
+            expandedListBookId = null
+            expandedListFolderId = null
+        },
+        sortBy = uiState.sortBy,
+        onSortByChange = viewModel::setSortBy,
+        onSyncStatusClick = { showSyncStatusSheet = true },
+        tileOptions = tileMenuOptions,
+        width = 220.dp
+    )
+    val selectedFilterLabel = filterTabs.firstOrNull { it.filter == selectedFilter }?.label
+        ?: stringResource(R.string.filter_all)
+    val tileChrome = if (!tilesActive) null else com.huangder.lumibooks.ui.bookshelf.tiles.TileShelfChrome(
+        libraryBookCount = uiState.books.size,
+        libraryFinishedBookCount = finishedBookCount,
+        folderPath = currentPath,
+        onNavigateToFolder = navigateToFolder,
+        filterLabel = selectedFilterLabel,
+        filterActive = selectedFilter != BookshelfFilter.All,
+        onBrowseFilters = { bounds -> showBookshelfCategoriesPanel(bounds) },
+        onSearch = {
+            isEditing = false
+            selectedBookIds = emptySet()
+            expandedSearchBookId = null
+            isSearchActive = true
+        },
+        onMoreMenu = toggleTileMoreMenu,
+        isSyncing = uiState.isWebdavSyncing,
+        syncAttention = (webdavSyncStatus as? com.huangder.lumibooks.data.sync.WebdavSyncStatus.Failed)
+            ?.let { it.finishedAt != dismissedSyncFailureAt } == true,
+        selectedCount = selectedBookIds.size,
+        onEditToggle = {
+            isEditing = !isEditing
+            expandedListBookId = null
+            expandedListFolderId = null
+            if (!isEditing) selectedBookIds = emptySet()
+        },
+        onSelectAll = toggleSelectAll,
+        onMoveSelected = { showBatchMoveSheet = true },
+        onTagSelected = { showBatchTagSheet = true },
+        onDeleteSelected = {
+            booksPendingDeletion = uiState.books.filter { it.id in selectedBookIds }
+            showBatchDeleteConfirm = true
+        },
+        onHideSelected = { requestHideBooks(selectedBookIds) },
+        onExportSelected = exportSelectedBooks,
+        onRepairMetadata = { metadataRepairBookIds = selectedBookIds.toSet() },
+        syncBanner = {
+            WebdavSyncBanner(
+                status = webdavSyncStatus,
+                dismissedFailureAt = dismissedSyncFailureAt,
+                onDismissFailure = viewModel::dismissSyncFailure,
+                onOpenStatus = { showSyncStatusSheet = true }
+            )
+        }
+    )
     val pageBackground = if (mainTabBackground == null) Modifier.background(AppColors.PageBg) else Modifier
+    val startupPlacement = if (onStartupContentPlaced != null && !uiState.isLoading &&
+        bookshelfLocationRestored && listingReady &&
+        (uiState.foldersLoaded || uiState.error != null)
+    ) Modifier.onGloballyPositioned { onStartupContentPlaced() } else Modifier
     ProvideLiquidGlassBackdrop(bookshelfBackdrop.takeIf { isLiquidGlass }) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .then(pageBackground)
+            .then(startupPlacement)
             .semantics { testTagsAsResourceId = true }
             .testTag(BOOKSHELF_SCREEN_TAG)
     ) {
@@ -974,8 +1011,7 @@ fun BookshelfScreen(
                         folderFinishedBookCounts = displayedFolderFinishedCounts,
                         folderPreviewBooks = folderPreviewBooks,
                         tagNamesByBook = tagNamesByBook,
-                        isLoading = uiState.isLoading,
-                        playEntranceAnimation = playEntranceAnimation,
+                        isLoading = uiState.isLoading || visibleListing == null,
                         deletingBookIds = deletingBookIds + hidingBookIds,
                         isEditing = isEditing,
                         selectedBookIds = selectedBookIds,
@@ -986,7 +1022,11 @@ fun BookshelfScreen(
                         expandedListBookId = expandedListBookId,
                         expandedListFolderId = expandedListFolderId,
                         topPadding = liquidCollectionTopPadding,
-                        bottomPadding = if (navigationInsets.bottomBar) 120.dp else collectionBottomPadding,
+                        bottomPadding = if (navigationInsets.bottomBar) {
+                            120.dp + navigationInsets.bottomAccessory
+                        } else {
+                            collectionBottomPadding
+                        },
                         onHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                         onSelectionToggle = toggleBookSelection,
                         onExpandedBookChange = {
@@ -1001,6 +1041,7 @@ fun BookshelfScreen(
                             when (effectiveLayoutMode) {
                                 BookshelfLayout.CoverFlow -> (onNavigateToReaderCoverFlow ?: onNavigateToReader)(book, bounds)
                                 BookshelfLayout.Spine -> (onNavigateToReaderZoom ?: onNavigateToReader)(book, bounds)
+                                BookshelfLayout.Tiles -> (onNavigateToReaderTurnstile ?: onNavigateToReader)(book, bounds)
                                 else -> onNavigateToReader(book, bounds)
                             }
                         },
@@ -1037,9 +1078,11 @@ fun BookshelfScreen(
                         onRemoveCustomCover = removeCoverFromList,
                         onTags = editTagsFromList,
                         onBookmarksNotes = openNotesFromList,
+                        onExportBook = exportBookFromList,
                         onToggleHidden = { book -> requestHideBooks(setOf(book.id)) },
                         onArchive = { book -> viewModel.archiveBook(book.id) },
                         onToggleReadStatus = { book -> viewModel.updateBook(book.toggleReadStatus()) },
+                        tileChrome = tileChrome,
                         modifier = Modifier
                             // Before widthIn, so the capped shelf centers beside the side rail.
                             .padding(start = navigationInsets.start)
@@ -1068,7 +1111,7 @@ fun BookshelfScreen(
                         .fillMaxSize()
                         .align(Alignment.TopCenter)
                 ) {
-                    BookshelfCapsuleHeader(
+                    if (!tilesActive) BookshelfCapsuleHeader(
                         filterTabs = filterTabs,
                         selectedFilter = selectedFilter,
                         isEditing = isEditing,
@@ -1090,6 +1133,7 @@ fun BookshelfScreen(
                         onMoveSelected = { showBatchMoveSheet = true },
                         onHideSelected = { requestHideBooks(selectedBookIds) },
                         onRepairMetadata = { metadataRepairBookIds = selectedBookIds.toSet() },
+                        onExportSelected = exportSelectedBooks,
                         folderPath = currentPath,
                         onNavigateToFolder = navigateToFolder,
                         onCreateFolder = { showCreateFolderDialog = true },
@@ -1119,6 +1163,7 @@ fun BookshelfScreen(
                         onLayoutModeChange = changeLayout,
                         spineSharpCovers = uiState.spineSharpCovers,
                         onSpineSharpCoversChange = viewModel::setSpineSharpCovers,
+                        tileMenuOptions = tileMenuOptions,
                         sortBy = uiState.sortBy,
                         onSortByChange = viewModel::setSortBy,
                         onAddBook = { onAddBook(renderedFolderId) },
@@ -1138,8 +1183,7 @@ fun BookshelfScreen(
                         folderFinishedBookCounts = displayedFolderFinishedCounts,
                         folderPreviewBooks = folderPreviewBooks,
                         tagNamesByBook = tagNamesByBook,
-                        isLoading = uiState.isLoading,
-                        playEntranceAnimation = playEntranceAnimation,
+                        isLoading = uiState.isLoading || visibleListing == null,
                         deletingBookIds = deletingBookIds + hidingBookIds,
                         isEditing = isEditing,
                         selectedBookIds = selectedBookIds,
@@ -1165,6 +1209,7 @@ fun BookshelfScreen(
                             when (effectiveLayoutMode) {
                                 BookshelfLayout.CoverFlow -> (onNavigateToReaderCoverFlow ?: onNavigateToReader)(book, bounds)
                                 BookshelfLayout.Spine -> (onNavigateToReaderZoom ?: onNavigateToReader)(book, bounds)
+                                BookshelfLayout.Tiles -> (onNavigateToReaderTurnstile ?: onNavigateToReader)(book, bounds)
                                 else -> onNavigateToReader(book, bounds)
                             }
                         },
@@ -1201,9 +1246,11 @@ fun BookshelfScreen(
                         onRemoveCustomCover = removeCoverFromList,
                         onTags = editTagsFromList,
                         onBookmarksNotes = openNotesFromList,
+                        onExportBook = exportBookFromList,
                         onToggleHidden = { book -> requestHideBooks(setOf(book.id)) },
                         onArchive = { book -> viewModel.archiveBook(book.id) },
                         onToggleReadStatus = { book -> viewModel.updateBook(book.toggleReadStatus()) },
+                        tileChrome = tileChrome,
                         modifier = Modifier
                             .weight(1f)
                             .graphicsLayer {
@@ -1232,29 +1279,75 @@ fun BookshelfScreen(
         // ── 长按上下文菜单覆盖层（在内容层之外，不被模糊） ──
         }
 
-        if (isLiquidGlass) {
-            val blurHeight = if (bookshelfHeaderHeightPx > 0) {
-                with(density) { bookshelfHeaderHeightPx.toDp() } - 10.dp
-            } else {
-                154.dp
-            }
-            val sampleHeaderBlur = !reduceTransparency && LocalLiquidGlassSamplingQuality.current.scale < 1f
-            StatusGradientOverlay(
-                backdrop = bookshelfBackdrop,
-                exportedBackdrop = bookshelfTopBlurBackdrop,
-                height = blurHeight,
-                blurRadius = 38.dp,
-                solidFraction = 0.68f,
-                sampleBlurOverLiveContent = sampleHeaderBlur,
-                // The full-width blur band would carry a copy of the glow across the swipe.
-                visibility = mainTabBackground?.let { background ->
-                    { if (background.isTransitioning()) 0f else 1f }
-                },
+        if (tilesActive) {
+            // A plain fade under the status bar keeps its icons legible over the tiles. It sits
+            // outside the pull-down bounce, so pulling the shelf does not drag a band of it along.
+            // PageBg is transparent over a background; follow the background's own colour.
+            val fadeColor = AppColors.ChromeTint
+            val eInkFade = LocalEInkMode.current
+            val statusFadeHeight = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding() + 8.dp
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(statusFadeHeight)
+                    .drawBehind {
+                        if (eInkFade) {
+                            drawRect(fadeColor)
+                        } else {
+                            drawRect(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    listOf(fadeColor.copy(alpha = 0.85f), fadeColor.copy(alpha = 0f))
+                                )
+                            )
+                        }
+                    }
             )
-            val controlsBackdrop = if (sampleHeaderBlur || mainTabBackground != null) {
-                rememberCombinedBackdrop(bookshelfBackdrop, bookshelfTopBlurBackdrop)
+            val dimColor = AppColors.WindowBg
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val alpha = 0.6f * searchBlurProgress
+                        if (alpha > 0.001f) drawRect(dimColor.copy(alpha = alpha))
+                    }
+            )
+        }
+
+        if (visibleListing == null && uiState.error == null &&
+            effectiveLayoutMode != BookshelfLayout.CoverFlow
+        ) {
+            DeferredLoadingIndicator(Modifier.align(Alignment.Center))
+        }
+
+        if (isLiquidGlass && !tilesActive) {
+            val controlsBackdrop = if (effectiveLayoutMode == BookshelfLayout.CoverFlow) {
+                bookshelfBackdrop
             } else {
-                bookshelfTopBlurBackdrop
+                val topBlurBackdrop = rememberLayerBackdrop()
+                val blurHeight = if (bookshelfHeaderHeightPx > 0) {
+                    with(density) { bookshelfHeaderHeightPx.toDp() } - 10.dp
+                } else {
+                    154.dp
+                }
+                val sampleHeaderBlur = !reduceTransparency && LocalLiquidGlassSamplingQuality.current.scale < 1f
+                StatusGradientOverlay(
+                    backdrop = bookshelfBackdrop,
+                    exportedBackdrop = topBlurBackdrop,
+                    height = blurHeight,
+                    blurRadius = 38.dp,
+                    solidFraction = 0.68f,
+                    sampleBlurOverLiveContent = sampleHeaderBlur,
+                    // The full-width blur band would carry a copy of the glow across the swipe.
+                    visibility = mainTabBackground?.let { background ->
+                        { if (background.isTransitioning()) 0f else 1f }
+                    },
+                )
+                if (sampleHeaderBlur || mainTabBackground != null) {
+                    rememberCombinedBackdrop(bookshelfBackdrop, topBlurBackdrop)
+                } else {
+                    topBlurBackdrop
+                }
             }
             ProvideLiquidGlassBackdrop(controlsBackdrop) {
                 BookshelfCapsuleHeader(
@@ -1279,6 +1372,7 @@ fun BookshelfScreen(
                     onMoveSelected = { showBatchMoveSheet = true },
                     onHideSelected = { requestHideBooks(selectedBookIds) },
                     onRepairMetadata = { metadataRepairBookIds = selectedBookIds.toSet() },
+                    onExportSelected = exportSelectedBooks,
                     folderPath = currentPath,
                     onNavigateToFolder = navigateToFolder,
                     onCreateFolder = { showCreateFolderDialog = true },
@@ -1308,6 +1402,7 @@ fun BookshelfScreen(
                     onLayoutModeChange = changeLayout,
                     spineSharpCovers = uiState.spineSharpCovers,
                     onSpineSharpCoversChange = viewModel::setSpineSharpCovers,
+                    tileMenuOptions = tileMenuOptions,
                     sortBy = uiState.sortBy,
                     onSortByChange = viewModel::setSortBy,
                     onAddBook = { onAddBook(renderedFolderId) },
@@ -1384,6 +1479,10 @@ fun BookshelfScreen(
                     expandedSearchBookId = null
                     openBookNotes(book)
                 },
+                onExportBook = { book ->
+                    expandedSearchBookId = null
+                    exportBooks(listOf(book))
+                },
                 onToggleReadStatus = { book ->
                     expandedSearchBookId = null
                     viewModel.updateBook(book.toggleReadStatus())
@@ -1417,6 +1516,9 @@ fun BookshelfScreen(
             },
             onBookmarksNotes = { book ->
                 pendingContextMenuAction = PendingBookMenuAction(PendingBookMenuActionType.BookmarksNotes, book)
+            },
+            onExportBook = { book ->
+                pendingContextMenuAction = PendingBookMenuAction(PendingBookMenuActionType.Export, book)
             },
             onTags = { book ->
                 pendingContextMenuAction = PendingBookMenuAction(PendingBookMenuActionType.Tags, book)
@@ -1807,7 +1909,6 @@ internal fun BookshelfCollection(
     books: List<Book>,
     tagNamesByBook: Map<String, List<String>>,
     isLoading: Boolean,
-    playEntranceAnimation: Boolean,
     deletingBookIds: Set<String>,
     isEditing: Boolean,
     selectedBookIds: Set<String>,
@@ -1834,6 +1935,7 @@ internal fun BookshelfCollection(
     onRemoveCustomCover: (Book) -> Unit,
     onTags: (Book) -> Unit,
     onBookmarksNotes: (Book) -> Unit,
+    onExportBook: ((Book) -> Unit)? = null,
     folders: List<LibraryFolder> = emptyList(),
     folderBookCounts: Map<String, Int> = emptyMap(),
     folderFinishedBookCounts: Map<String, Int> = emptyMap(),
@@ -1866,9 +1968,14 @@ internal fun BookshelfCollection(
     spineStacked: Set<String> = emptySet(),
     spinePoses: Map<String, com.huangder.lumibooks.ui.bookshelf.spine.SpinePose> = emptyMap(),
     onSpinePoseChange: ((String, com.huangder.lumibooks.ui.bookshelf.spine.SpinePose?) -> Unit)? = null,
+    /** Title, filter and actions for the tile layout, which draws them itself; null elsewhere. */
+    tileChrome: com.huangder.lumibooks.ui.bookshelf.tiles.TileShelfChrome? = null,
     modifier: Modifier = Modifier
 ) {
-    val targetMode = BookshelfLayout.normalize(layoutMode)
+    // Tiles need their chrome; screens that never pass it (hidden library, categories) keep the grid.
+    val targetMode = BookshelfLayout.normalize(layoutMode).let {
+        if (it == BookshelfLayout.Tiles && tileChrome == null) BookshelfLayout.Grid else it
+    }
     val coverFlowStates = rememberSaveableStateHolder()
     val useWideLayout = currentAdaptiveWindowInfo().usesWideLayout
     var renderedMode by remember { mutableStateOf(targetMode) }
@@ -1902,7 +2009,9 @@ internal fun BookshelfCollection(
     }
 
     LaunchedEffect(closingBookId, books, folders, renderedMode, isLoading) {
-        if (renderedMode == BookshelfLayout.CoverFlow || renderedMode == BookshelfLayout.Spine) return@LaunchedEffect
+        // Tiles bring the closing book back into view themselves.
+        if (renderedMode == BookshelfLayout.CoverFlow || renderedMode == BookshelfLayout.Spine ||
+            renderedMode == BookshelfLayout.Tiles) return@LaunchedEffect
         val bookId = closingBookId ?: return@LaunchedEffect
         val index = books.indexOfFirst { it.id == bookId }
         if (index < 0) return@LaunchedEffect
@@ -1950,6 +2059,7 @@ internal fun BookshelfCollection(
                 }
 
                 renderedMode = targetMode
+                if (targetMode == BookshelfLayout.Tiles) return@LaunchedEffect
                 transitionAlpha.snapTo(0f)
                 transitionScale.snapTo(0.93f)
 
@@ -1982,7 +2092,9 @@ internal fun BookshelfCollection(
     // List mode intentionally keeps only the glass tint, border, and highlight. Its background is
     // solid, so blur/refraction adds cost without adding useful visual detail.
     ProvideLiquidGlassBackdrop(
-        backdrop = if (renderedMode == 1 || transitionInProgress) null else inheritedBackdrop
+        // Tiles are solid colour blocks too, with solid capsules: no backdrop sampling at all.
+        backdrop = if (renderedMode == 1 || renderedMode == BookshelfLayout.Tiles || transitionInProgress) null
+            else inheritedBackdrop
     ) {
         val transitionModifier = if (transitionInProgress) {
             modifier.graphicsLayer {
@@ -1994,7 +2106,37 @@ internal fun BookshelfCollection(
             modifier
         }
         Box(modifier = transitionModifier) {
-            if (renderedMode == BookshelfLayout.CoverFlow) {
+            if (renderedMode == BookshelfLayout.Tiles && tileChrome != null) {
+                val statusBarTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+                com.huangder.lumibooks.edition.EditionTileBookshelf(
+                    params = com.huangder.lumibooks.ui.bookshelf.tiles.TileShelfParams(
+                        books = books, folders = folders, folderBookCounts = folderBookCounts,
+                        folderPreviewBooks = folderPreviewBooks,
+                        isLoading = isLoading, isEditing = isEditing,
+                        selectedBookIds = selectedBookIds, deletingBookIds = deletingBookIds,
+                        downloadStates = downloadStates,
+                        topPadding = statusBarTop, bottomPadding = bottomPadding,
+                        enabled = coverFlowEnabled && !transitionInProgress,
+                        sceneKey = coverFlowStateKey,
+                        actions = CoverFlowBookActions(
+                            open = onBookClick, details = onBookDetails, favorite = onFavorite,
+                            editInfo = onEditInfo, customCover = onCustomCover, removeCustomCover = onRemoveCustomCover,
+                            tags = onTags, notes = onBookmarksNotes, move = onMoveToFolder, delete = onDelete,
+                            hide = onToggleHidden, archive = onArchive, export = onExportBook
+                        ),
+                        onToggleReadStatus = onToggleReadStatus,
+                        onSelectionToggle = onSelectionToggle, onHaptic = onHaptic,
+                        onMenuVisibleChange = onCoverFlowMenuVisibleChange,
+                        onFolderClick = onFolderClick, onFolderRename = onFolderRename,
+                        onFolderDelete = onFolderDelete, onFolderSetCover = onFolderSetCover,
+                        onFolderRemoveCover = onFolderRemoveCover, onFolderMove = onFolderMove,
+                        onReorder = onReorder.takeIf { !transitionInProgress },
+                        onAddBook = onAddBook,
+                        chrome = tileChrome
+                    ),
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else if (renderedMode == BookshelfLayout.CoverFlow) {
                 coverFlowStates.SaveableStateProvider(coverFlowStateKey) {
                     CoverFlowBookshelf(
                         modifier = Modifier.mainTabEntrance(),
@@ -2008,7 +2150,7 @@ internal fun BookshelfCollection(
                             open = onBookClick, details = onBookDetails, favorite = onFavorite,
                             editInfo = onEditInfo, customCover = onCustomCover, removeCustomCover = onRemoveCustomCover,
                             tags = onTags, notes = onBookmarksNotes, move = onMoveToFolder, delete = onDelete,
-                            hide = onToggleHidden, archive = onArchive
+                            hide = onToggleHidden, archive = onArchive, export = onExportBook
                         ),
                         onMenuVisibleChange = onCoverFlowMenuVisibleChange,
                         onHaptic = onHaptic, onSelectionToggle = onSelectionToggle, onAddBook = onAddBook,
@@ -2023,7 +2165,7 @@ internal fun BookshelfCollection(
                 com.huangder.lumibooks.ui.bookshelf.spine.SpineBookshelf(
                     params = com.huangder.lumibooks.ui.bookshelf.spine.SpineShelfParams(
                         books = books, folders = folders, folderBookCounts = folderBookCounts,
-                        isLoading = isLoading, isEditing = isEditing,
+                        isEditing = isEditing,
                         selectedBookIds = selectedBookIds, deletingBookIds = deletingBookIds,
                         topPadding = topPadding, bottomPadding = bottomPadding,
                         enabled = coverFlowEnabled && !transitionInProgress,
@@ -2036,7 +2178,7 @@ internal fun BookshelfCollection(
                             open = onBookClick, details = onBookDetails, favorite = onFavorite,
                             editInfo = onEditInfo, customCover = onCustomCover, removeCustomCover = onRemoveCustomCover,
                             tags = onTags, notes = onBookmarksNotes, move = onMoveToFolder, delete = onDelete,
-                            hide = onToggleHidden, archive = onArchive
+                            hide = onToggleHidden, archive = onArchive, export = onExportBook
                         ),
                         onFolderClick = onFolderClick,
                         onSelectionToggle = onSelectionToggle, onHaptic = onHaptic,
@@ -2179,6 +2321,7 @@ internal fun BookshelfCollection(
                                 onRemoveCustomCover = { onRemoveCustomCover(book) },
                                 onTags = { onTags(book) },
                                 onBookmarksNotes = { onBookmarksNotes(book) },
+                                onExportBook = onExportBook?.let { export -> { export(book) } },
                                 onToggleReadStatus = { onToggleReadStatus(book) },
                                 selectionMode = isEditing,
                                 selected = book.id in selectedBookIds,
@@ -2220,8 +2363,8 @@ internal fun BookshelfCollection(
                     folders,
                     key = { _, folder -> "folder_grid_${renderedMode}_${folder.id}" },
                     contentType = { _, _ -> "folder_grid" }
-                ) { index, folder ->
-                    PageEntranceItem(play = playEntranceAnimation, index = index + 2) {
+                ) { _, folder ->
+                    Box(Modifier.mainTabEntrance()) {
                         FolderGridItem(
                             folder = folder,
                             bookCount = folderBookCounts[folder.id] ?: 0,
@@ -2235,7 +2378,7 @@ internal fun BookshelfCollection(
                     }
                 }
                 val gridBooks = gridReorder.draftOrder ?: books
-                itemsIndexed(gridBooks, key = { _, book -> "grid_${renderedMode}_${book.id}" }, contentType = { _, _ -> "book_grid" }) { index, book ->
+                itemsIndexed(gridBooks, key = { _, book -> "grid_${renderedMode}_${book.id}" }, contentType = { _, _ -> "book_grid" }) { _, book ->
                     val gridDrag: ((() -> Unit) -> BookDragCallbacks)? =
                         if (onReorder != null && !isEditing && !transitionInProgress) {
                             { openMenu ->
@@ -2316,7 +2459,7 @@ internal fun BookshelfCollection(
                                 scaleY = gridLiftScale
                             }
                     ) {
-                    PageEntranceItem(play = playEntranceAnimation, index = folders.size + index + 2) {
+                    Box(Modifier.mainTabEntrance()) {
                         AnimatedBookGridItem(
                             book = book,
                             isDeleting = book.id in deletingBookIds,
@@ -2336,10 +2479,7 @@ internal fun BookshelfCollection(
                 }
                 if (showAddBook && !isLoading && !isEditing) {
                     item(key = "add_book_grid_$renderedMode") {
-                        PageEntranceItem(
-                            play = playEntranceAnimation,
-                            index = folders.size + books.size + 2
-                        ) {
+                        Box(Modifier.mainTabEntrance()) {
                             AddBookItem(onClick = onAddBook)
                         }
                     }
@@ -2405,8 +2545,20 @@ private const val BOOKSHELF_SCREEN_TAG = "bookshelf_screen"
 private val BookshelfTitleActionSize = 36.dp
 private val BookshelfTitleActionIconSize = 17.dp
 
+/** Tile-mode extras for the bookshelf "more" menu; null where the edition has no tiles. */
+internal class BookshelfTileMenuOptions(
+    /** Official builds without Premium still list the layout; choosing it explains the feature. */
+    val showLayout: Boolean,
+    /** Extra rows appended while tiles are shown (live tiles, size presets). */
+    val extraItems: List<LiquidGlassMenuItem> = emptyList()
+)
+
+/**
+ * The bookshelf "more" menu: edit, import, sort, folders, sync and layout. Returns a toggle that
+ * opens it under an anchor (or closes it), so the title row and the tile action capsule share it.
+ */
 @Composable
-private fun BookshelfHeaderActions(
+private fun rememberBookshelfMoreMenu(
     layoutMode: Int,
     isSyncing: Boolean,
     onSyncClick: () -> Unit,
@@ -2420,13 +2572,11 @@ private fun BookshelfHeaderActions(
     spineSharpCovers: Boolean = false,
     onSpineSharpCoversChange: (Boolean) -> Unit = {},
     onSyncStatusClick: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    val isLiquidGlass = LocalAppTheme.current == "liquid_glass"
-    val contentColor = if (isLiquidGlass) AppColors.TextPrimary else Color.White
+    tileOptions: BookshelfTileMenuOptions? = null,
+    width: Dp = 196.dp
+): (Rect) -> Unit {
     val menuHost = LocalLiquidGlassMenuHost.current
     var menuExpanded by remember { mutableStateOf(false) }
-    var menuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     val syncLabel = stringResource(if (isSyncing) R.string.webdav_syncing else R.string.webdav_sync_now)
     val syncStatusLabel = stringResource(R.string.webdav_sync_status_menu)
     val standardGridLabel = stringResource(R.string.bookshelf_standard_grid)
@@ -2434,6 +2584,7 @@ private fun BookshelfHeaderActions(
     val listLayoutLabel = stringResource(R.string.bookshelf_list_layout)
     val coverFlowLabel = stringResource(R.string.bookshelf_cover_flow)
     val spineShelfLabel = stringResource(R.string.bookshelf_spine_shelf)
+    val tilesLabel = stringResource(R.string.bookshelf_tiles)
     val spineSharpLabel = stringResource(R.string.bookshelf_spine_sharp_covers)
     val createFolderLabel = stringResource(R.string.new_category_folder)
     val refreshLabel = stringResource(R.string.refresh_authorized_folders)
@@ -2453,6 +2604,176 @@ private fun BookshelfHeaderActions(
         SortBy.AUTHOR -> sortAuthorLabel
         SortBy.CUSTOM -> sortCustomLabel
     }
+    return { anchorBounds ->
+        if (menuExpanded) {
+            menuHost?.dismiss()
+        } else if (menuHost != null && anchorBounds != Rect.Zero) {
+            menuExpanded = true
+            menuHost.show(
+                LiquidGlassMenuSpec(
+                    anchorBounds = anchorBounds,
+                    width = width,
+                    onDismiss = { menuExpanded = false },
+                    items = buildList {
+                        if (onEdit != null) add(LiquidGlassMenuItem(editLabel, AppIcons.PencilSimple, onClick = onEdit))
+                        if (onAddBook != null) add(LiquidGlassMenuItem(importLabel, AppIcons.Plus, onClick = onAddBook))
+                        add(
+                            LiquidGlassMenuItem(
+                                label = sortGroupLabel,
+                                icon = AppIcons.ArrowsDownUp,
+                                subtitle = currentSortLabel,
+                                dividerBefore = true,
+                                submenuItems = listOf(
+                                    LiquidGlassMenuItem(sortLastReadLabel,
+                                        selected = sortBy == SortBy.LAST_READ,
+                                        onClick = { onSortByChange(SortBy.LAST_READ) }),
+                                    LiquidGlassMenuItem(sortDateAddedLabel,
+                                        selected = sortBy == SortBy.DATE_ADDED,
+                                        onClick = { onSortByChange(SortBy.DATE_ADDED) }),
+                                    LiquidGlassMenuItem(sortTitleLabel,
+                                        selected = sortBy == SortBy.TITLE,
+                                        onClick = { onSortByChange(SortBy.TITLE) }),
+                                    LiquidGlassMenuItem(sortAuthorLabel,
+                                        selected = sortBy == SortBy.AUTHOR,
+                                        onClick = { onSortByChange(SortBy.AUTHOR) }),
+                                    LiquidGlassMenuItem(sortCustomLabel,
+                                        selected = sortBy == SortBy.CUSTOM,
+                                        onClick = { onSortByChange(SortBy.CUSTOM) })
+                                )
+                            )
+                        )
+                        add(LiquidGlassMenuItem(label = createFolderLabel, icon = AppIcons.FolderPlus, onClick = onCreateFolder))
+                        add(LiquidGlassMenuItem(label = refreshLabel, icon = AppIcons.ArrowClockwise, onClick = onRefreshClick))
+                        // Sync and its status form one group: a divider above, and the
+                        // layout group title below supplies the closing divider.
+                        add(
+                            LiquidGlassMenuItem(
+                                label = syncLabel,
+                                icon = AppIcons.ArrowsClockwise,
+                                dividerBefore = true,
+                                onClick = { if (!isSyncing) onSyncClick() }
+                            )
+                        )
+                        add(LiquidGlassMenuItem(label = syncStatusLabel, icon = AppIcons.Cloud, onClick = onSyncStatusClick))
+                        add(
+                            LiquidGlassMenuItem(
+                                label = standardGridLabel,
+                                groupTitle = layoutGroupLabel,
+                                icon = layoutIcon(layoutMode = 2, compact = false),
+                                selected = layoutMode == 2,
+                                onClick = { onLayoutModeChange(2) }
+                            )
+                        )
+                        add(
+                            LiquidGlassMenuItem(
+                                label = compactGridLabel,
+                                icon = layoutIcon(layoutMode = 3, compact = false),
+                                selected = layoutMode == 3,
+                                onClick = { onLayoutModeChange(3) }
+                            )
+                        )
+                        add(
+                            LiquidGlassMenuItem(
+                                label = listLayoutLabel,
+                                icon = AppIcons.List,
+                                selected = layoutMode == 1,
+                                onClick = { onLayoutModeChange(1) }
+                            )
+                        )
+                        add(
+                            LiquidGlassMenuItem(
+                                label = coverFlowLabel,
+                                icon = AppIcons.Cards,
+                                selected = layoutMode == BookshelfLayout.CoverFlow,
+                                onClick = { onLayoutModeChange(BookshelfLayout.CoverFlow) }
+                            )
+                        )
+                        add(
+                            LiquidGlassMenuItem(
+                                label = spineShelfLabel,
+                                icon = AppIcons.Books,
+                                selected = layoutMode == BookshelfLayout.Spine,
+                                onClick = { onLayoutModeChange(BookshelfLayout.Spine) }
+                            )
+                        )
+                        if (tileOptions?.showLayout == true) add(
+                            LiquidGlassMenuItem(
+                                label = tilesLabel,
+                                icon = AppIcons.SquaresFour,
+                                selected = layoutMode == BookshelfLayout.Tiles,
+                                onClick = { onLayoutModeChange(BookshelfLayout.Tiles) }
+                            )
+                        )
+                        if (layoutMode == BookshelfLayout.Spine) add(
+                            LiquidGlassMenuItem(
+                                label = spineSharpLabel,
+                                icon = AppIcons.Image,
+                                selected = spineSharpCovers,
+                                dividerBefore = true,
+                                onClick = { onSpineSharpCoversChange(!spineSharpCovers) }
+                            )
+                        )
+                        if (layoutMode == BookshelfLayout.Tiles) {
+                            tileOptions?.extraItems?.forEachIndexed { index, item ->
+                                add(if (index == 0) item.copy(dividerBefore = true) else item)
+                            }
+                        }
+                    }
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun BookshelfHeaderActions(
+    layoutMode: Int,
+    isSyncing: Boolean,
+    onSyncClick: () -> Unit,
+    onRefreshClick: () -> Unit,
+    onLayoutModeChange: (Int) -> Unit,
+    onCreateFolder: () -> Unit,
+    onAddBook: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    sortBy: SortBy = SortBy.DATE_ADDED,
+    onSortByChange: (SortBy) -> Unit = {},
+    spineSharpCovers: Boolean = false,
+    onSpineSharpCoversChange: (Boolean) -> Unit = {},
+    onSyncStatusClick: () -> Unit = {},
+    tileOptions: BookshelfTileMenuOptions? = null,
+    modifier: Modifier = Modifier
+) {
+    val isLiquidGlass = LocalAppTheme.current == "liquid_glass"
+    val expressive = LocalUseMaterial3Theme.current
+    val flat = usesFlatLumiChrome()
+    val scheme = MaterialTheme.colorScheme
+    val contentColor = when {
+        expressive -> scheme.onTertiaryContainer
+        flat || isLiquidGlass -> AppColors.TextPrimary
+        else -> AppColors.OnAccent
+    }
+    val container = when {
+        expressive -> scheme.tertiaryContainer
+        flat -> AppColors.BgGray
+        else -> AppColors.Accent
+    }
+    var menuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
+    val toggleMenu = rememberBookshelfMoreMenu(
+        layoutMode = layoutMode,
+        isSyncing = isSyncing,
+        onSyncClick = onSyncClick,
+        onRefreshClick = onRefreshClick,
+        onLayoutModeChange = onLayoutModeChange,
+        onCreateFolder = onCreateFolder,
+        onAddBook = onAddBook,
+        onEdit = onEdit,
+        sortBy = sortBy,
+        onSortByChange = onSortByChange,
+        spineSharpCovers = spineSharpCovers,
+        onSpineSharpCoversChange = onSpineSharpCoversChange,
+        onSyncStatusClick = onSyncStatusClick,
+        tileOptions = tileOptions
+    )
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2461,135 +2782,12 @@ private fun BookshelfHeaderActions(
         LiquidGlassIconButton(
             imageVector = AppIcons.DotsThreeVertical,
             contentDescription = stringResource(R.string.more_options),
-            onClick = {
-                if (menuExpanded) {
-                    menuHost?.dismiss()
-                } else if (menuHost != null && menuAnchorBounds != Rect.Zero) {
-                    menuExpanded = true
-                    menuHost.show(
-                        LiquidGlassMenuSpec(
-                            anchorBounds = menuAnchorBounds,
-                            width = 196.dp,
-                            onDismiss = { menuExpanded = false },
-                            items = buildList {
-                                if (onEdit != null) add(LiquidGlassMenuItem(editLabel, AppIcons.PencilSimple, onClick = onEdit))
-                                if (onAddBook != null) add(LiquidGlassMenuItem(importLabel, AppIcons.Plus, onClick = onAddBook))
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = sortGroupLabel,
-                                        icon = AppIcons.ArrowsDownUp,
-                                        subtitle = currentSortLabel,
-                                        dividerBefore = true,
-                                        submenuItems = listOf(
-                                            LiquidGlassMenuItem(sortLastReadLabel,
-                                                selected = sortBy == SortBy.LAST_READ,
-                                                onClick = { onSortByChange(SortBy.LAST_READ) }),
-                                            LiquidGlassMenuItem(sortDateAddedLabel,
-                                                selected = sortBy == SortBy.DATE_ADDED,
-                                                onClick = { onSortByChange(SortBy.DATE_ADDED) }),
-                                            LiquidGlassMenuItem(sortTitleLabel,
-                                                selected = sortBy == SortBy.TITLE,
-                                                onClick = { onSortByChange(SortBy.TITLE) }),
-                                            LiquidGlassMenuItem(sortAuthorLabel,
-                                                selected = sortBy == SortBy.AUTHOR,
-                                                onClick = { onSortByChange(SortBy.AUTHOR) }),
-                                            LiquidGlassMenuItem(sortCustomLabel,
-                                                selected = sortBy == SortBy.CUSTOM,
-                                                onClick = { onSortByChange(SortBy.CUSTOM) })
-                                        )
-                                    )
-                                )
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = createFolderLabel,
-                                        icon = AppIcons.FolderPlus,
-                                        onClick = onCreateFolder
-                                    )
-                                )
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = refreshLabel,
-                                        icon = AppIcons.ArrowClockwise,
-                                        onClick = onRefreshClick
-                                    )
-                                )
-                                // Sync and its status form one group: a divider above, and the
-                                // layout group title below supplies the closing divider.
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = syncLabel,
-                                        icon = AppIcons.ArrowsClockwise,
-                                        dividerBefore = true,
-                                        onClick = { if (!isSyncing) onSyncClick() }
-                                    )
-                                )
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = syncStatusLabel,
-                                        icon = AppIcons.Cloud,
-                                        onClick = onSyncStatusClick
-                                    )
-                                )
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = standardGridLabel,
-                                        groupTitle = layoutGroupLabel,
-                                        icon = layoutIcon(layoutMode = 2, compact = false),
-                                        selected = layoutMode == 2,
-                                        onClick = { onLayoutModeChange(2) }
-                                    )
-                                )
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = compactGridLabel,
-                                        icon = layoutIcon(layoutMode = 3, compact = false),
-                                        selected = layoutMode == 3,
-                                        onClick = { onLayoutModeChange(3) }
-                                    )
-                                )
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = listLayoutLabel,
-                                        icon = AppIcons.List,
-                                        selected = layoutMode == 1,
-                                        onClick = { onLayoutModeChange(1) }
-                                    )
-                                )
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = coverFlowLabel,
-                                        icon = AppIcons.Cards,
-                                        selected = layoutMode == BookshelfLayout.CoverFlow,
-                                        onClick = { onLayoutModeChange(BookshelfLayout.CoverFlow) }
-                                    )
-                                )
-                                add(
-                                    LiquidGlassMenuItem(
-                                        label = spineShelfLabel,
-                                        icon = AppIcons.Books,
-                                        selected = layoutMode == BookshelfLayout.Spine,
-                                        onClick = { onLayoutModeChange(BookshelfLayout.Spine) }
-                                    )
-                                )
-                                if (layoutMode == BookshelfLayout.Spine) add(
-                                    LiquidGlassMenuItem(
-                                        label = spineSharpLabel,
-                                        icon = AppIcons.Image,
-                                        selected = spineSharpCovers,
-                                        dividerBefore = true,
-                                        onClick = { onSpineSharpCoversChange(!spineSharpCovers) }
-                                    )
-                                )
-                            }
-                        )
-                    )
-                }
-            },
+            onClick = { toggleMenu(menuAnchorBounds) },
             size = if (layoutMode == BookshelfLayout.CoverFlow) 44.dp else BookshelfTitleActionSize,
             iconSize = if (layoutMode == BookshelfLayout.CoverFlow) 20.dp else BookshelfTitleActionIconSize,
             pressFeedbackEnabled = layoutMode == BookshelfLayout.CoverFlow,
             contentColor = contentColor,
-            normalContainerColor = AppColors.Accent,
+            normalContainerColor = container,
             liquidContainerColor = AppColors.CardBg,
             liquidScrimColor = AppColors.CardBg.copy(alpha = 0.58f),
             modifier = Modifier.liquidGlassMenuAnchor().onGloballyPositioned { menuAnchorBounds = it.boundsInRoot() }
@@ -2622,6 +2820,7 @@ private fun BookshelfCapsuleHeader(
     onMoveSelected: () -> Unit,
     onHideSelected: () -> Unit,
     onRepairMetadata: () -> Unit,
+    onExportSelected: () -> Unit,
     folderPath: List<LibraryFolder>,
     onNavigateToFolder: (String?) -> Unit,
     onCreateFolder: () -> Unit,
@@ -2640,6 +2839,7 @@ private fun BookshelfCapsuleHeader(
     onCoverFlowAddBook: () -> Unit = {},
     spineSharpCovers: Boolean = false,
     onSpineSharpCoversChange: (Boolean) -> Unit = {},
+    tileMenuOptions: BookshelfTileMenuOptions? = null,
     onSyncStatusClick: () -> Unit = {},
     syncBanner: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
@@ -2649,9 +2849,10 @@ private fun BookshelfCapsuleHeader(
     var filterAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     var browseAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     var filterExpanded by remember { mutableStateOf(false) }
+    val motionEnabled = LocalMotionEnabled.current
     val arrowRotation by animateFloatAsState(
         targetValue = if (filterExpanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        animationSpec = if (motionEnabled) spring(dampingRatio = 0.78f, stiffness = 420f) else snap(),
         label = "bookshelfFilterArrow"
     )
     val selectedLabel = filterTabs.firstOrNull { it.filter == selectedFilter }?.label
@@ -2671,7 +2872,7 @@ private fun BookshelfCapsuleHeader(
                 BookshelfHeaderActions(layoutMode, isWebdavSyncing, onSyncClick, onRefreshClick,
                     onLayoutModeChange, onCreateFolder, onAddBook = onCoverFlowAddBook, onEdit = onEditToggle,
                     sortBy = sortBy, onSortByChange = onSortByChange,
-                    onSyncStatusClick = onSyncStatusClick,
+                    onSyncStatusClick = onSyncStatusClick, tileOptions = tileMenuOptions,
                     modifier = Modifier.coverFlowEntranceItem(0))
                 Spacer(Modifier.width(8.dp))
                 if (folderPath.isNotEmpty()) {
@@ -2755,6 +2956,7 @@ private fun BookshelfCapsuleHeader(
                         onSortByChange = onSortByChange,
                         spineSharpCovers = spineSharpCovers,
                         onSpineSharpCoversChange = onSpineSharpCoversChange,
+                        tileOptions = tileMenuOptions,
                         onSyncStatusClick = onSyncStatusClick
                     )
                 }
@@ -2848,7 +3050,8 @@ private fun BookshelfCapsuleHeader(
                         BookshelfSelectionMoreButton(
                             enabled = selectedCount > 0,
                             onMoveSelected = onMoveSelected,
-                            onRepairMetadata = onRepairMetadata
+                            onRepairMetadata = onRepairMetadata,
+                            onExportSelected = onExportSelected
                         )
                     }
                 } else {
@@ -2864,6 +3067,7 @@ private fun BookshelfCapsuleHeader(
                         Spacer(Modifier.width(12.dp))
                         BookshelfFilterCapsule(
                             selectedLabel = selectedLabel,
+                            expanded = filterExpanded,
                             arrowRotation = arrowRotation,
                             height = headerCapsuleHeight,
                             onBrowseAnchor = { browseAnchorBounds = it },
@@ -2939,12 +3143,14 @@ private fun BookshelfCapsuleHeader(
 private fun BookshelfSelectionMoreButton(
     enabled: Boolean,
     onMoveSelected: () -> Unit,
-    onRepairMetadata: () -> Unit
+    onRepairMetadata: () -> Unit,
+    onExportSelected: () -> Unit
 ) {
     val menuHost = LocalLiquidGlassMenuHost.current
     var anchorBounds by remember { mutableStateOf(Rect.Zero) }
     val moveLabel = stringResource(R.string.move_to_folder)
     val repairLabel = stringResource(R.string.book_metadata_repair_action)
+    val exportLabel = stringResource(R.string.book_export_action)
 
     LiquidGlassIconButton(
         imageVector = AppIcons.DotsThreeVertical,
@@ -2957,7 +3163,8 @@ private fun BookshelfSelectionMoreButton(
                         width = 196.dp,
                         items = listOf(
                             LiquidGlassMenuItem(moveLabel, AppIcons.FolderSimple, onClick = onMoveSelected),
-                            LiquidGlassMenuItem(repairLabel, AppIcons.TextT, onClick = onRepairMetadata)
+                            LiquidGlassMenuItem(repairLabel, AppIcons.TextT, onClick = onRepairMetadata),
+                            LiquidGlassMenuItem(exportLabel, AppIcons.DownloadSimple, onClick = onExportSelected)
                         )
                     )
                 )
@@ -2982,6 +3189,7 @@ private fun BookshelfSelectionMoreButton(
 @Composable
 private fun BookshelfFilterCapsule(
     selectedLabel: String,
+    expanded: Boolean,
     arrowRotation: Float,
     height: androidx.compose.ui.unit.Dp,
     onBrowseAnchor: (Rect) -> Unit,
@@ -2989,10 +3197,28 @@ private fun BookshelfFilterCapsule(
     onFilterClick: () -> Unit,
     onBrowseClick: () -> Unit
 ) {
+    val expressive = LocalUseMaterial3Theme.current
+    val flat = usesFlatLumiChrome()
+    val scheme = MaterialTheme.colorScheme
+    val background by animateColorAsState(
+        targetValue = when {
+            expressive && expanded -> scheme.primaryContainer
+            expressive -> scheme.secondaryContainer
+            flat -> AppColors.BgGray
+            else -> AppColors.CardBg
+        },
+        animationSpec = if (expressive && LocalMotionEnabled.current) tween(150) else snap(),
+        label = "shelfFilterTone"
+    )
+    val foreground = when {
+        expressive && expanded -> scheme.onPrimaryContainer
+        expressive -> scheme.onSecondaryContainer
+        else -> AppColors.TextPrimary
+    }
     LiquidGlassSurface(
         controlEdge = true,
-        shape = CircleShape,
-        fallbackColor = AppColors.CardBg,
+        shape = if (expressive) MaterialTheme.shapes.large else CircleShape,
+        fallbackColor = background,
         contentScrimColor = AppColors.CardBg.copy(alpha = 0.58f),
         decorationModifier = Modifier,
         modifier = Modifier
@@ -3016,7 +3242,7 @@ private fun BookshelfFilterCapsule(
             ) {
                 Text(
                     text = selectedLabel,
-                    color = AppColors.TextPrimary,
+                    color = foreground,
                     fontSize = AppType.BodySmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -3027,7 +3253,7 @@ private fun BookshelfFilterCapsule(
                 ControlIcon(
                     imageVector = AppIcons.CaretDown,
                     contentDescription = null,
-                    tint = AppColors.TextPrimary,
+                    tint = foreground,
                     modifier = Modifier
                         .size(17.dp)
                         .graphicsLayer { rotationZ = arrowRotation }
@@ -3048,7 +3274,7 @@ private fun BookshelfFilterCapsule(
                 ControlIcon(
                     imageVector = AppIcons.ListBullets,
                     contentDescription = stringResource(R.string.bookshelf_categories_title),
-                    tint = AppColors.TextPrimary,
+                    tint = foreground,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -3062,6 +3288,7 @@ private enum class PendingBookMenuActionType {
     CustomCover,
     RemoveCustomCover,
     BookmarksNotes,
+    Export,
     Tags,
     EditInfo,
     BookDetails,
@@ -3371,11 +3598,15 @@ private fun BookGridItem(
         ) {
             if (book.coverPath != null) {
                 val imgContext = LocalContext.current
+                val coverPath = book.coverPath
+                val request = remember(imgContext, book.id, coverPath) {
+                    ImageRequest.Builder(imgContext)
+                        .data(coverPath)
+                        .memoryCacheKey(bookCoverMemoryCacheKey(book.id, coverPath))
+                        .build()
+                }
                 AsyncImage(
-                    model = ImageRequest.Builder(imgContext)
-                        .data(book.coverPath)
-                        .memoryCacheKey("${book.id}_${book.coverPath}") // book.id 区分同名书，coverPath 变化时刷新
-                        .build(),
+                    model = request,
                     contentDescription = book.title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop

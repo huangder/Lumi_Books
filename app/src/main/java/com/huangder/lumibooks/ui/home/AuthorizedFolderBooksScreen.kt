@@ -1,6 +1,7 @@
 package com.huangder.lumibooks.ui.home
 
 import androidx.compose.runtime.setValue
+import com.huangder.lumibooks.ui.components.AppLoadingIndicator
 import com.huangder.lumibooks.ui.components.LocalCollapsingPageTopInset
 import com.huangder.lumibooks.ui.components.CollapsingPageScaffold
 
@@ -41,7 +42,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items as lazyListItems
 import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -751,11 +751,7 @@ private fun FolderBooksEmptyState(
             verticalArrangement = Arrangement.spacedBy(AppSpace.sm)
         ) {
             if (isScanning) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    color = AppColors.Accent,
-                    strokeWidth = 2.dp
-                )
+                AppLoadingIndicator(size = 32.dp)
             }
             if (isScanning) {
                 Text(

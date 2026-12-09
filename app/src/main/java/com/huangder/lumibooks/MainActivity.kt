@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.ViewModelProvider
+import com.huangder.lumibooks.ui.home.HomeViewModel
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.huangder.lumibooks.data.local.DataStoreManager
@@ -170,7 +172,8 @@ private data class PendingAppUpdate(
     val message: String,
     val changelog: String,
     val releaseUrl: String,
-    val force: Boolean
+    val force: Boolean,
+    val isBeta: Boolean = false
 )
 
 /** Build types driven by the macrobenchmark and Baseline Profile generator. */
@@ -220,9 +223,6 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var ttsController: dagger.Lazy<TtsController>
-
-    @Inject
-    lateinit var floatingSubtitleOverlayController: com.huangder.lumibooks.service.FloatingSubtitleOverlayController
 
     @Inject
     lateinit var authorizedFolderSnapshotStore: AuthorizedFolderSnapshotStore
@@ -802,6 +802,13 @@ class MainActivity : ComponentActivity() {
         performStartupUpdateCheck()
 
         val isExternalBookOpen = intent.extractImportUris().isNotEmpty()
+        val homeViewModel by lazy {
+            ViewModelProvider(this)[HomeViewModel::class.java].apply {
+                if (!isExternalBookOpen && !requestedOpenHiddenLibrary && requestedOpenBookId == null) {
+                    deferLibraryMaintenanceUntilFirstFrame()
+                } else onStartupFrameDrawn()
+            }
+        }
         val splashEnabledAtLaunch = if (isExternalBookOpen) {
             false
         } else if (intent.hasExtra(LaunchThemeController.EXTRA_SPLASH_ENABLED)) {
@@ -829,6 +836,7 @@ class MainActivity : ComponentActivity() {
             val liquidGlassHdrHighlightEnabled by dataStoreManager.liquidGlassHdrHighlightEnabled.collectAsState(initial = launchTheme.liquidGlassHdrHighlightEnabled)
             val cardOutlinesEnabled by dataStoreManager.cardOutlinesEnabled.collectAsState(initial = launchTheme.cardOutlinesEnabled)
             val coverReadingProgressEnabled by dataStoreManager.coverReadingProgressEnabled.collectAsState(initial = false)
+            val showReaderStatusBar by dataStoreManager.showReaderStatusBar.collectAsState(initial = false)
             val darkMode by dataStoreManager.darkMode.collectAsState(initial = launchTheme.darkMode)
             val entranceAnimationsEnabled by dataStoreManager.entranceAnimationsEnabled.collectAsState(initial = true)
             val motionPreferenceValue by dataStoreManager.motionPreference.collectAsState(initial = launchTheme.motionPreference)
@@ -884,6 +892,8 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(startupInteractive) {
                     if (startupInteractive) {
                         withFrameNanos { }
+                        withFrameNanos { }
+                        homeViewModel.onStartupFrameDrawn()
                         com.huangder.lumibooks.util.performance.ReaderClassWarmup.start(classLoader)
                     }
                 }
@@ -914,6 +924,7 @@ class MainActivity : ComponentActivity() {
             val reduceTransparencyEnabled by dataStoreManager.reduceTransparencyEnabled
                 .collectAsState(initial = launchTheme.reduceTransparencyEnabled)
             EBookReaderTheme(
+                themePageGroup = com.huangder.lumibooks.ui.theme.AppPageGroup.GLOBAL,
                 liquidGlassStyle = liquidGlassStyle,
                 liquidGlassSamplingQuality = liquidGlassSamplingQuality,
                 reduceTransparencyEnabled = reduceTransparencyEnabled,
@@ -971,9 +982,6 @@ class MainActivity : ComponentActivity() {
                             navCurrentEntry?.destination?.route,
                             navVisibleEntries.map { it.destination.route }
                         )
-                        LaunchedEffect(onReaderRoute) {
-                            floatingSubtitleOverlayController.setReaderVisible(onReaderRoute)
-                        }
                         val globalGlassDialogVisible = !onReaderRoute && (
                             pendingAppUpdate != null ||
                                 pendingEarlyDonorNotice || pendingRemoteNotice != null ||
@@ -1012,13 +1020,16 @@ class MainActivity : ComponentActivity() {
                                     else -> Screen.Home.route
                                 }
                                 MainNavGraph(
+                                    showReaderStatusBar = showReaderStatusBar,
                                     navController = navController,
                                     startDestination = startupRoute,
                                     initialBookshelfLayoutMode = navigation.bookshelfLayoutMode,
                                     // A tab is composed when it is first shown. Preparing all three after
-                                    // launch janked the first seconds and let hidden tabs run their
-                                    // entrance effects, such as the spine shelf's landing ticks.
+                                    // launch caused frame drops during the first seconds.
                                     precomposeInactiveTabs = false,
+                                    homeViewModel = homeViewModel,
+                                    reduceTabSamplingInMotion = BuildConfig.DEBUG &&
+                                        intent.getBooleanExtra("measure_tab_motion_sampling", false),
                                     onStartupContentPlaced = if (startupContentReady) null else {
                                         { startupContentReady = true }
                                     },
@@ -1064,6 +1075,7 @@ class MainActivity : ComponentActivity() {
                                 updateMessage = appUpdate.message,
                                 changelog = appUpdate.changelog,
                                 force = appUpdate.force,
+                                isBeta = appUpdate.isBeta,
                                 onDownloadStarted = {
                                     if (!appUpdate.force) pendingAppUpdate = null
                                 },
@@ -1250,13 +1262,15 @@ class MainActivity : ComponentActivity() {
                 val acceptedTerms = dataStoreManager.acceptedTermsVersion.first()
                 val acceptedPrivacy = dataStoreManager.acceptedPrivacyVersion.first()
                 val ignoredAppUpdateVersionCode = dataStoreManager.ignoredAppUpdateVersionCode.first()
+                val updateChannel = dataStoreManager.appUpdateChannel.first()
 
                 val result = UpdateChecker.evaluate(
                     config = config,
                     currentVersion = currentVersion,
                     currentVersionCode = currentVersionCode,
                     acceptedTerms = acceptedTerms,
-                    acceptedPrivacy = acceptedPrivacy
+                    acceptedPrivacy = acceptedPrivacy,
+                    channel = updateChannel
                 )
 
                 val remoteNotice = result.notice
@@ -1278,7 +1292,8 @@ class MainActivity : ComponentActivity() {
                             message = it.updateMessage,
                             changelog = it.changelog,
                             releaseUrl = it.releaseUrl,
-                            force = it.isForceUpdate
+                            force = it.isForceUpdate,
+                            isBeta = it.isBeta
                         )
                     }
                 val nextNotice = remoteNotice

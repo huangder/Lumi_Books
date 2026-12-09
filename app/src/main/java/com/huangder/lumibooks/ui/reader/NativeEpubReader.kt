@@ -310,7 +310,8 @@ internal class NativeEpubSurface(context: Context, private val session: EpubRend
             firstLineIndentChars = st.textSpacing.firstLineIndent.takeUnless { abs(it - 2f) <= 0.001f }
                 ?.coerceIn(0f, 4f),
             publisherNightShade = st.publisherNightShade, overridePublisherFont = st.fontType != "system",
-            readerFontWeight = st.weight.toInt().coerceIn(100, 900), density = metrics.density)
+            readerFontWeight = st.weight.toInt().coerceIn(100, 900), density = metrics.density,
+            pageBottomAligned = st.textSpacing.pageBottomAligned)
         val signature = nativeEpubPaginationSignature(identity,
             readerPaginationFontKey(context, st.fontType, st.fontPath, st.weight), next)
         if (next == config) {

@@ -115,7 +115,10 @@ internal class ReaderOrientationEvents {
         retained.keys.any { it in setOf("onPage", "onPageChanged", "onFirstContentDrawn") }
     fun configureViewport(next: ReaderViewport) {
         if (viewport == next) return
-        viewport = next; viewportChanged = true
+        // The first active renderer restores its locator during its initial pagination.
+        // Viewport changes after that first measurement may need a separate restore.
+        viewportChanged = viewport != null
+        viewport = next
         retained.keys.removeAll(setOf("onPage", "onPageChanged", "onSpreadChanged", "onViewportAnchor", "onChapterVisible", "onVisibleCharacters"))
     }
     val preparationPending get() = expectedOperation != null && expectedOperation != completedOperation

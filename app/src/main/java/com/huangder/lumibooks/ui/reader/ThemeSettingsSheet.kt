@@ -61,6 +61,9 @@ import androidx.compose.foundation.shape.CircleShape
 import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
 import com.huangder.lumibooks.ui.theme.drawAppShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
@@ -112,7 +115,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
@@ -142,10 +144,10 @@ import coil.compose.AsyncImage
 import androidx.core.graphics.ColorUtils
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
-import com.huangder.lumibooks.ui.theme.LocalEInkMode
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
-import androidx.compose.animation.core.snap
-import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
+import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
+import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
+import com.huangder.lumibooks.ui.theme.LocalEInkMode
 import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
 import com.huangder.lumibooks.ui.theme.LocalLiquidGlassTransparency
 import com.huangder.lumibooks.ui.theme.resolveAppFontFamily
@@ -160,7 +162,9 @@ import com.huangder.lumibooks.domain.model.ReaderCornerContent
 import com.huangder.lumibooks.domain.model.ReaderCornerMargins
 import com.huangder.lumibooks.domain.model.ReaderImageAdjustments
 import com.huangder.lumibooks.domain.model.ReaderVolumeKeyAction
+import com.huangder.lumibooks.domain.model.ReaderPunctuationWidth
 import com.huangder.lumibooks.domain.model.ReaderTextAlignment
+import com.huangder.lumibooks.ui.components.LocalReaderStatusBarVisible
 import com.huangder.lumibooks.domain.model.ReaderWritingMode
 import com.huangder.lumibooks.domain.model.ReaderPageCorner
 import com.huangder.lumibooks.domain.model.CustomFontPreset
@@ -2644,6 +2648,9 @@ fun AdvancedSettingsSheet(
     volumeKeyDownAction: ReaderVolumeKeyAction = ReaderVolumeKeyAction.SYSTEM_VOLUME,
     bookmarkRemarkPromptEnabled: Boolean = true,
     bionicReadingEnabled: Boolean = false,
+    punctuationWidth: ReaderPunctuationWidth = ReaderPunctuationWidth.DEFAULT,
+    onPunctuationWidthChange: (ReaderPunctuationWidth) -> Unit = {},
+    onShowReaderStatusBarChange: (Boolean) -> Unit = {},
     /** Null hides the row (base edition, or a layout without foreign-language mode). */
     foreignLanguageModeEnabled: Boolean? = null,
     pageBottomAligned: Boolean = false,
@@ -2808,13 +2815,14 @@ fun AdvancedSettingsSheet(
                             val density = LocalDensity.current
                             val sizePx = with(density) { currentFontSizeSp.sp.toPx() }
                             val trackingPx = with(density) { previewLetterSpacing.dp.toPx() }
-                            val preview = remember(paragraph, sizePx, previewFirstLineIndent, currentTextAlignment) {
+                            val preview = remember(paragraph, sizePx, previewFirstLineIndent, currentTextAlignment, punctuationWidth) {
                                 val formatted = com.huangder.lumibooks.ui.reader.engine.ReaderParagraphFormatter.applyFirstLineIndent(
                                     paragraph, previewFirstLineIndent, sizePx, 0f, false
                                 )
                                 val aligned = applyReaderTextAlignment(formatted, currentTextAlignment)
                                 val styled = prepareReaderEnglishHyphenation(aligned)
-                                if (usesReaderEnglishHyphenation(styled)) styled else
+                                if (punctuationWidth == ReaderPunctuationWidth.FULL || usesReaderEnglishHyphenation(styled)) styled
+                                else
                                     com.huangder.lumibooks.ui.reader.engine.applyReaderPunctuationCompression(styled)
                             }
                             AndroidView(
@@ -3126,6 +3134,27 @@ fun AdvancedSettingsSheet(
                                 forceSolidMenu = eInkModeEnabled || (preservePublisherLayout && LocalLiquidGlassBackdrop.current == null),
                                 onSelected = onTextAlignmentChange
                             )
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                stringResource(R.string.reader_punctuation_width),
+                                fontSize = AppType.BodySmall,
+                                color = AppColors.TextPrimary
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            val options = ReaderPunctuationWidth.entries
+                            LiquidGlassSegmentedControl(
+                                itemCount = options.size,
+                                selectedIndex = punctuationWidth.ordinal,
+                                onSelected = { onPunctuationWidthChange(options[it]) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { index, _ ->
+                                val label = when (options[index]) {
+                                    ReaderPunctuationWidth.DEFAULT -> R.string.reader_punctuation_default
+                                    ReaderPunctuationWidth.HALF -> R.string.reader_punctuation_half
+                                    ReaderPunctuationWidth.FULL -> R.string.reader_punctuation_full
+                                }
+                                Text(stringResource(label), fontSize = AppType.Footnote, color = AppColors.TextPrimary)
+                            }
                             if (!eInkModeEnabled) {
                                 Spacer(Modifier.height(16.dp))
                                 AdvancedToggleRow(
@@ -3207,6 +3236,8 @@ fun AdvancedSettingsSheet(
                             collapsible = false,
                             eInkModeEnabled = eInkModeEnabled
                         ) {
+                            ReaderStatusBarToggle(onShowReaderStatusBarChange)
+                            Spacer(Modifier.height(16.dp))
                             // 左上角只占内容宽度的选择 tag：决定下面四个滑块调正文还是页眉/页脚。
                             var marginTarget by rememberSaveable { mutableStateOf(ReaderMarginTarget.BODY) }
                             ReaderMarginTargetTag(
@@ -3628,10 +3659,19 @@ private fun AdvancedSettingsSection(
         }
         return
     }
+    val expressive = !eInkModeEnabled && LocalUseMaterial3Theme.current
+    val motion = !eInkModeEnabled && LocalMotionEnabled.current
+    val scheme = MaterialTheme.colorScheme
+    val headerColor by animateColorAsState(
+        targetValue = if (expressive && expanded) scheme.secondaryContainer else Color.Transparent,
+        animationSpec = if (expressive && motion) tween(160) else snap(),
+        label = "readerSectionTone"
+    )
     Column(Modifier.fillMaxWidth().readerPanelSectionSurface(eInkModeEnabled)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(headerColor)
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
@@ -3653,8 +3693,8 @@ private fun AdvancedSettingsSection(
         }
         AnimatedVisibility(
             visible = expanded,
-            enter = if (eInkModeEnabled) androidx.compose.animation.EnterTransition.None else expandVertically(tween(220)) + fadeIn(tween(160)),
-            exit = if (eInkModeEnabled) androidx.compose.animation.ExitTransition.None else shrinkVertically(tween(180)) + fadeOut(tween(100))
+            enter = if (motion) expandVertically(tween(220)) + fadeIn(tween(160)) else androidx.compose.animation.EnterTransition.None,
+            exit = if (motion) shrinkVertically(tween(180)) + fadeOut(tween(100)) else androidx.compose.animation.ExitTransition.None
         ) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content)
         }
@@ -3693,6 +3733,11 @@ internal fun Modifier.readerPanelSectionSurface(eInkModeEnabled: Boolean): Modif
                 ),
                 shape
             )
+    } else if (!eInkModeEnabled && LocalUseMaterial3Theme.current) {
+        val panelShape = MaterialTheme.shapes.large
+        this.clip(panelShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    } else if (!eInkModeEnabled && usesFlatLumiChrome()) {
+        this.clip(shape).background(LightCardBg).border(0.5.dp, AppColors.Divider, shape)
     } else {
         this.clip(shape).background(LightBgGray.copy(alpha = 0.42f))
     }
@@ -3715,6 +3760,16 @@ private fun ImageAdjustmentEntry(enabled: Boolean, onClick: () -> Unit) {
         }
         Icon(AppIcons.CaretRight, contentDescription = null, tint = LightTextSecondary, modifier = Modifier.size(18.dp))
     }
+}
+
+@Composable
+internal fun ReaderStatusBarToggle(onCheckedChange: (Boolean) -> Unit) {
+    AdvancedToggleRow(
+        title = stringResource(R.string.reader_show_status_bar),
+        hint = stringResource(R.string.reader_show_status_bar_hint),
+        checked = LocalReaderStatusBarVisible.current,
+        onCheckedChange = onCheckedChange
+    )
 }
 
 @Composable

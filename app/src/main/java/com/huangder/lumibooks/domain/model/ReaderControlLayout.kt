@@ -75,6 +75,9 @@ enum class ReaderControl(
     /** Tap zones only: opens the reader menu. */
     MENU("menu", raster = true),
 
+    /** Tap zones only: starts, pauses or resumes listening. */
+    TTS_PLAY_PAUSE("tts_play_pause", raster = true),
+
     /** Tap zones only: the cell does nothing. */
     NONE("none", raster = true);
 
@@ -99,7 +102,7 @@ enum class ReaderControl(
 
     /** True when this control may be placed in [bar] of the [kind] reader. */
     fun fits(bar: ReaderBar, kind: ReaderKind): Boolean = when {
-        this == MENU || this == NONE || isStep -> false
+        this == MENU || this == TTS_PLAY_PAUSE || this == NONE || isStep -> false
         this == MORE || this == BACK || this == TITLE -> bar == ReaderBar.TOP && supports(kind)
         isSlider -> bar == ReaderBar.BOTTOM && supports(kind)
         else -> supports(kind)

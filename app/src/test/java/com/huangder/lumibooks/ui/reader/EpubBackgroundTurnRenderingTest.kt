@@ -115,6 +115,8 @@ class EpubBackgroundTurnRenderingTest {
     private fun withHost(transition: String, block: (EpubPageTurnHost, java.io.File) -> Unit) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup()
         val host = EpubPageTurnHost(activity.get(), Color.BLACK)
+        host.ensurePreloadView(EpubPageTurnHost.PreloadSlot.PREVIOUS)
+        host.ensurePreloadView(EpubPageTurnHost.PreloadSlot.NEXT)
         val image = temporaryFolder.newFile("background-${System.nanoTime()}.png")
         Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).also { bitmap ->
             bitmap.eraseColor(Color.WHITE)

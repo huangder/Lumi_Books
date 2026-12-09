@@ -26,6 +26,19 @@ object UpdateChecker {
     /** GitHub repository Raw config URL. Do not use a custom domain for mobile reliability. */
     private const val CONFIG_URL = "https://raw.githubusercontent.com/huangder/Lumi_Books/main/docs/app-config.json"
 
+    /** Which release lines the user wants to be offered. */
+    enum class Channel(val storageValue: String) {
+        /** Only stable releases from the "update" block. */
+        STABLE("stable"),
+        /** Stable releases plus pre-releases from the optional "beta" block. */
+        BETA("beta");
+
+        companion object {
+            fun fromStorage(value: String?): Channel =
+                entries.firstOrNull { it.storageValue == value } ?: STABLE
+        }
+    }
+
     /** Network request timeout. */
     private const val TIMEOUT_MS = 10_000
 
@@ -55,7 +68,22 @@ object UpdateChecker {
         val privacyVersion: Int,
         val notice: NoticeConfig?,
         val remoteFonts: List<RemoteFontConfig> = emptyList(),
-        val blockedOpdsUrls: List<String> = emptyList()
+        val blockedOpdsUrls: List<String> = emptyList(),
+        /** Optional pre-release, offered only to [Channel.BETA] users. */
+        val beta: BetaRelease? = null
+    )
+
+    /**
+     * Pre-release advertised by the "beta" block of app-config.json. A versionCode is required:
+     * beta names like "2.4.0-beta1" cannot be ordered reliably against stable names.
+     */
+    data class BetaRelease(
+        val versionName: String,
+        val versionCode: Long,
+        val releaseUrl: String,
+        val title: String,
+        val message: String,
+        val changelog: String
     )
 
     /** Remote downloadable font config (docs/app-config.json "fonts" section). */
@@ -82,7 +110,9 @@ object UpdateChecker {
         val termsVersion: Int = 0,
         val hasPrivacyUpdate: Boolean = false,
         val privacyVersion: Int = 0,
-        val isNetworkError: Boolean = false
+        val isNetworkError: Boolean = false,
+        /** True when the offered update is the pre-release from the beta channel. */
+        val isBeta: Boolean = false
     )
 
     // Public models: keep fields compatible with the old update_config.json and the new app-config.json.
@@ -140,7 +170,8 @@ object UpdateChecker {
                     (0 until array.length()).mapNotNull { index ->
                         array.optString(index).trim().takeIf(String::isNotBlank)
                     }
-                }.orEmpty()
+                }.orEmpty(),
+                beta = parseBeta(json.optJSONObject("beta"))
             )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch update config: ${e.message}")
@@ -190,6 +221,22 @@ object UpdateChecker {
             releasePath.removePrefix(releasePrefix) != asset[0]
         ) return fallback
         return candidate
+    }
+
+    internal fun parseBeta(json: JSONObject?): BetaRelease? {
+        if (json == null || !json.optBoolean("enabled", true)) return null
+        val versionCode = json.optLong("latest_version_code", 0L)
+        val versionName = json.optStringCompat(arrayOf("latest_version_name", "latest_version"), "")
+        val releaseUrl = resolveUpdateDownloadUrl(json, "")
+        if (versionCode <= 0L || versionName.isBlank() || releaseUrl.isBlank()) return null
+        return BetaRelease(
+            versionName = versionName,
+            versionCode = versionCode,
+            releaseUrl = releaseUrl,
+            title = json.optStringCompat(arrayOf("title"), ""),
+            message = json.optStringCompat(arrayOf("message"), ""),
+            changelog = json.optChangelog(fallback = "")
+        )
     }
 
     internal fun parseNotice(json: JSONObject?): NoticeConfig? {
@@ -258,20 +305,33 @@ object UpdateChecker {
      * @param currentVersionCode Current app versionCode; preferred for update comparison.
      * @param acceptedTerms      Terms version accepted by the user.
      * @param acceptedPrivacy    Privacy policy version accepted by the user.
+     * @param channel            Update channel chosen by the user. The beta release is offered only
+     *                           on [Channel.BETA] and only when it is newer than the stable release;
+     *                           otherwise beta users are moved back onto the next stable release.
      */
     fun evaluate(
         config: UpdateConfig,
         currentVersion: String,
         currentVersionCode: Long = 0L,
         acceptedTerms: Int,
-        acceptedPrivacy: Int
+        acceptedPrivacy: Int,
+        channel: Channel = Channel.STABLE
     ): CheckResult {
-        val hasAppUpdate = if (config.latestVersionCode > 0L && currentVersionCode > 0L) {
+        val beta = config.beta?.takeIf { release ->
+            channel == Channel.BETA &&
+                currentVersionCode > 0L &&
+                release.versionCode > currentVersionCode &&
+                release.versionCode > config.latestVersionCode
+        }
+        val hasStableUpdate = if (config.latestVersionCode > 0L && currentVersionCode > 0L) {
             config.latestVersionCode > currentVersionCode
         } else {
             config.latestVersion.isNotEmpty() && isRemoteVersionNewer(config.latestVersion, currentVersion)
         }
 
+        val hasAppUpdate = hasStableUpdate || beta != null
+
+        // Force updates are driven only by the stable line; a newer beta also satisfies them.
         val isForceUpdate = config.forceUpdateBelowVersionCode > 0L &&
                 currentVersionCode > 0L &&
                 currentVersionCode < config.forceUpdateBelowVersionCode
@@ -287,17 +347,18 @@ object UpdateChecker {
         return CheckResult(
             hasAppUpdate = hasAppUpdate || isForceUpdate,
             isForceUpdate = isForceUpdate,
-            appVersion = config.latestVersion,
-            latestVersionCode = config.latestVersionCode,
-            releaseUrl = config.releaseUrl,
-            updateTitle = config.updateTitle,
-            updateMessage = config.updateMessage,
-            changelog = config.changelog,
+            appVersion = beta?.versionName ?: config.latestVersion,
+            latestVersionCode = beta?.versionCode ?: config.latestVersionCode,
+            releaseUrl = beta?.releaseUrl ?: config.releaseUrl,
+            updateTitle = beta?.title ?: config.updateTitle,
+            updateMessage = beta?.message ?: config.updateMessage,
+            changelog = beta?.changelog ?: config.changelog,
             notice = eligibleNotice,
             hasTermsUpdate = hasTermsUpdate,
             termsVersion = config.termsVersion,
             hasPrivacyUpdate = hasPrivacyUpdate,
-            privacyVersion = config.privacyVersion
+            privacyVersion = config.privacyVersion,
+            isBeta = beta != null
         )
     }
 

@@ -167,23 +167,19 @@ internal class VerticalTextView(context: Context) : View(context) {
         val end = chapterStartOffset + spannable.getSpanEnd(span)
         if (start >= end) return
         val density = resources.displayMetrics.density
-        val spokenGlyphs = page.glyphs.filter { it.endOffset > start && it.startOffset < end }
-        if (span.appearance.style == TtsHighlightStyle.LINE_BAND) {
-            val inset = 8f * density
-            spokenGlyphs.groupBy { it.columnIndex }.values.forEach { column ->
-                val left = column.minOf { it.bounds.left }
-                val right = column.maxOf { it.bounds.right }
-                drawReaderGuideBand(canvas, RectF(left, inset - paddingTop, right, height - inset - paddingTop),
-                    density, span.appearance.color)
+        val bounds = RectF()
+        page.glyphs.forEach { glyph ->
+            if (glyph.endOffset > start && glyph.startOffset < end) {
+                bounds.union(glyph.bounds.left, glyph.bounds.top, glyph.bounds.right, glyph.bounds.bottom)
             }
+        }
+        if (bounds.isEmpty) return
+        if (span.appearance.style == TtsHighlightStyle.LINE_BAND) {
+            bounds.inset(0f, -6f * density)
+            drawReaderGuideBand(canvas, bounds, density, span.appearance.color)
             return
         }
         val gap = 1.5f * density
-        val bounds = RectF()
-        spokenGlyphs.forEach { glyph ->
-            bounds.union(glyph.bounds.left, glyph.bounds.top, glyph.bounds.right, glyph.bounds.bottom)
-        }
-        if (bounds.isEmpty) return
         val inlinePadding = 3f * density
         bounds.set(bounds.left + gap, (bounds.top - inlinePadding).coerceAtLeast(0f),
             bounds.right - gap, (bounds.bottom + inlinePadding).coerceAtMost(page.height))

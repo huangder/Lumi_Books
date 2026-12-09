@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huangder.lumibooks.R
+import com.huangder.lumibooks.ui.components.AppLoadingIndicator
 import com.huangder.lumibooks.ui.theme.AppType
 
 @Composable
@@ -68,7 +67,7 @@ internal fun EpubNavigationLoadingOverlay(
                 modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = contentColor, strokeWidth = 2.dp)
+                AppLoadingIndicator(size = 24.dp, background = backgroundColor)
                 Text(status, modifier = Modifier.weight(1f).padding(horizontal = 12.dp), color = contentColor)
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel), color = contentColor) }
             }
@@ -80,11 +79,7 @@ internal fun EpubNavigationLoadingOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(32.dp),
-                color = contentColor,
-                strokeWidth = 2.dp
-            )
+            AppLoadingIndicator(size = 40.dp, background = backgroundColor)
             Text(
                 text = chapterTitle,
                 modifier = Modifier.padding(top = 24.dp),

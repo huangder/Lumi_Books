@@ -215,7 +215,7 @@ object AppIcons {
         val Tags = FluentIcons.Filled.Tag
         val Reading = FluentIcons.Filled.TextFont
         val Display = FluentIcons.Filled.WeatherSunny
-        val Language = FluentIcons.Filled.Translate
+        val Language = SettingsLanguageIcon
         val Privacy = FluentIcons.Filled.ShieldLock
         val Storage = FluentIcons.Filled.Storage
         val Backup = FluentIcons.Filled.Archive

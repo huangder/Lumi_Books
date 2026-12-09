@@ -110,25 +110,41 @@ class ReaderLineGuideTest {
     }
 
     @Test
-    fun listeningBandFollowsWrappedLinesWithoutShadingTheRestOfThePage() {
+    fun listeningBandEnclosesWrappedLinesInOneFrameWithoutShadingThePage() {
         val text = SpannableString("First line\nSecond line\nThird line")
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, TextPaint().apply {
             textSize = 20f
-        }, 200).setLineSpacing(10f, 1f).build()
+        }, 160).setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).setLineSpacing(10f, 1f).build()
         val bitmap = Bitmap.createBitmap(200, 150, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(Color.WHITE)
+        val canvas = Canvas(bitmap)
+        val offsetX = 23
+        val offsetY = 12
+        canvas.translate(offsetX.toFloat(), offsetY.toFloat())
         val painter = ReaderHighlightPainter(android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), 1f)
-        painter.drawTts(Canvas(bitmap), layout, text, ReaderLineGeometry(layout, text), 2, 15,
-            TtsHighlightAppearance.onPaper(Color.WHITE, TtsHighlightStyle.LINE_BAND), 8f, 192f)
+        val geometry = ReaderLineGeometry(layout, text)
+        painter.drawTts(canvas, layout, text, geometry, 2, 15,
+            TtsHighlightAppearance.onPaper(Color.WHITE, TtsHighlightStyle.LINE_BAND))
 
-        for ((index, line) in readableGuideLines(text, layout, 8f, 192f, 0f).withIndex()) {
-            val band = line.bounds
-            val rows = band.top.toInt().coerceAtLeast(0)..band.bottom.toInt().coerceAtMost(bitmap.height - 1)
-            val shadedEdge = rows.any { bitmap.getPixel(175, it) != Color.WHITE }
-            assertEquals("line $index", index < 2, shadedEdge)
-            assertEquals(Color.WHITE, bitmap.getPixel(100, band.centerY().toInt()))
-        }
-        assertEquals(Color.WHITE, bitmap.getPixel(2, 20))
+        val firstGlyphs = requireNotNull(geometry.horizontalRange(0, 2, 10))
+        val secondGlyphs = requireNotNull(geometry.horizontalRange(1, 11, 15))
+        val left = minOf(firstGlyphs.left, secondGlyphs.left).toInt() + offsetX
+        val right = maxOf(firstGlyphs.right, secondGlyphs.right).toInt() + offsetX
+        val center = (left + right) / 2
+        val (first, second, third) = readableGuideLines(text, layout, 0f, 160f, offsetY.toFloat())
+        val betweenLines = ((first.bounds.bottom + second.bounds.top) / 2f).toInt()
+        val beforeLineBreak = first.bounds.bottom.toInt() - 2
+        org.junit.Assert.assertNotEquals("outer side continues between the two lines",
+            Color.WHITE, bitmap.getPixel(left - 4, betweenLines))
+        org.junit.Assert.assertNotEquals("right edge follows the text",
+            Color.WHITE, bitmap.getPixel(right + 4, betweenLines))
+        assertEquals("no bottom border on the first line", Color.WHITE, bitmap.getPixel(center, beforeLineBreak))
+        assertEquals("inside of the frame keeps its original color",
+            Color.WHITE, bitmap.getPixel(center, second.bounds.centerY().toInt()))
+        assertEquals("outside of the frame keeps its original color",
+            Color.WHITE, bitmap.getPixel(left - 10, betweenLines))
+        assertEquals("the next sentence stays outside the frame",
+            Color.WHITE, bitmap.getPixel(left - 4, third.bounds.centerY().toInt()))
     }
 
     @Test

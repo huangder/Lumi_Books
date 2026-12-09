@@ -209,7 +209,6 @@ fun HiddenLibraryScreen(
                         books = books,
                         tagNamesByBook = emptyMap(),
                         isLoading = uiState.isLoading,
-                        playEntranceAnimation = false,
                         deletingBookIds = leavingIds,
                         isEditing = isEditing,
                         selectedBookIds = selectedIds,

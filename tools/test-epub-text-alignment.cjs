@@ -18,7 +18,7 @@ const readerScript = scriptParts
   .map(([, name, script]) => script + (name === 'READER_SCRIPT_PART_1' ? alignmentScript : '')).join('');
 const readerCss = source.match(/private const val READER_CSS = """([\s\S]*?)"""/)[1];
 
-function verifyAlignment() {
+async function verifyAlignment() {
   let checks = 0;
   const equal = (actual, expected, label) => {
     if (actual !== expected) throw Error(label + ': expected ' + expected + ', got ' + actual);
@@ -102,6 +102,62 @@ function verifyAlignment() {
       spacingRestored(flow + ' reset spacing');
       equal(document.getElementById('lumi-reader-overrides'), null, flow + ' spacing override removed');
     }
+    for (const element of fixtures) element.remove();
+    const copy = document.getElementById('bottom-alignment-copy');
+    copy.hidden = false;
+    const originalText = copy.textContent;
+    const reader = window.LumiReader;
+    const viewport = { width: 420, height: 605 };
+    const margins = { top: 22, bottom: 43, left: 24, right: 24 };
+    const applyBottomAlignment = (enabled, flow = 'paginated', insets = margins) => {
+      configure(flow, { viewport, insets, pageBottomAligned: enabled, transition: 'none' });
+    };
+    const pageGeometry = page => {
+      reader.goToPage(page);
+      const range = document.createRange();
+      const visible = [];
+      const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        range.selectNodeContents(node);
+        visible.push(...[...range.getClientRects()].filter(rect => rect.left >= 0 && rect.right <= viewport.width && rect.width));
+      }
+      return { top: Math.min(...visible.map(rect => rect.top)), bottom: Math.max(...visible.map(rect => rect.bottom)) };
+    };
+    const pageContents = count => Array.from({ length: count }, (_, index) => reader.pageText(index).text.trim());
+    applyBottomAlignment(false);
+    for (let attempt = 0; attempt < 40 && document.body.style.visibility !== 'visible'; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    const count = reader.currentPosition().pageCount;
+    if (count < 3) throw Error('Bottom alignment fixture requires at least three pages');
+    const baseText = pageContents(count);
+    const firstPage = pageGeometry(0);
+    const chapterEnd = pageGeometry(count - 1);
+    pageGeometry(1);
+    const anchor = reader.currentLocator();
+    applyBottomAlignment(true);
+    equal(reader.currentPosition().pageIndex, 1, 'Toggle keeps the current page');
+    equal(reader.pageText(1).text.includes(anchor.exact), true, 'Toggle retains the original reading text');
+    equal(reader.currentPosition().pageCount, count, 'Alignment preserves the page count');
+    equal(JSON.stringify(pageContents(count)), JSON.stringify(baseText), 'Alignment preserves page breaks');
+    const alignedPage = pageGeometry(0);
+    const target = viewport.height - parseFloat(document.body.style.getPropertyValue('--lumi-inset-bottom'));
+    equal(Math.abs(alignedPage.bottom - target) < 1, true, 'Last line reaches the bottom inset');
+    equal(alignedPage.bottom - firstPage.bottom > 4, true, 'Extra space moves the last line down');
+    equal(alignedPage.top, firstPage.top, 'First line stays at its original position');
+    equal(pageGeometry(count - 1).bottom, chapterEnd.bottom, 'Chapter end keeps its natural height');
+    applyBottomAlignment(true, 'paginated', { ...margins, bottom: margins.bottom + 6 });
+    equal(Math.abs(pageGeometry(0).bottom - (target - 6)) < 1, true, 'Alignment follows live bottom margin');
+    applyBottomAlignment(false);
+    equal(pageGeometry(0).bottom, firstPage.bottom, 'Disabling restores publisher spacing');
+    equal(copy.querySelector('[data-lumi-page-bottom-spacing]'), null, 'Disabling removes the inline shifts');
+    applyBottomAlignment(true);
+    applyBottomAlignment(true, 'scrolled');
+    equal(copy.querySelector('[data-lumi-page-bottom-spacing]'), null, 'Scrolling uses publisher spacing');
+    applyBottomAlignment(true);
+    equal(Math.abs(pageGeometry(0).bottom - target) < 1, true, 'Returning to page turns restores alignment');
+    equal(copy.textContent, originalText, 'Toggles preserve all publisher text');
     document.getElementById('alignment-result').textContent = JSON.stringify({ passed: true, checks });
   } catch (error) {
     document.getElementById('alignment-result').textContent = JSON.stringify({ passed: false, checks, error: error.message });
@@ -129,17 +185,22 @@ try {
     <p id="signature" class="signature" data-alignment-fixture>右对齐署名</p>
     <p id="left-paragraph" class="left-copy" data-alignment-fixture>左对齐正文</p>
     <p id="body-paragraph" data-alignment-fixture>继承原书两端对齐的正文。</p>
-    <pre id="alignment-result"></pre>
+    <section id="bottom-alignment-copy" hidden style="font:18px/31px monospace;text-align:left">
+      <p>${'The same line of words continues across the chapter. '.repeat(42)}
+        <em>${'Italic text remains in the same place on the page. '.repeat(10)}</em>
+        ${'The last paragraph has a few lines left. '.repeat(18)}</p>
+    </section>
+    <pre id="alignment-result" hidden></pre>
     <script>${readerScript}</script><script>(${verifyAlignment.toString()})()</script>
     </body></html>`);
   const result = spawnSync(process.env.EPUB_PROBE_BROWSER ||
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
       '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-      '--user-data-dir=' + join(directory, 'profile'), '--dump-dom', pathToFileURL(fixture).href,
+      '--user-data-dir=' + join(directory, 'profile'), '--virtual-time-budget=3000', '--dump-dom', pathToFileURL(fixture).href,
     ], { windowsHide: true, encoding: 'utf8', timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
   if (result.error) throw result.error;
   assert.equal(result.status, 0, result.stderr);
-  const match = result.stdout.match(/<pre id="alignment-result">([^<]+)<\/pre>/);
+  const match = result.stdout.match(/<pre id="alignment-result"[^>]*>([^<]+)<\/pre>/);
   assert.ok(match, 'Browser did not produce an alignment result');
   const report = JSON.parse(match[1]);
   assert.ok(report.passed, report.error);

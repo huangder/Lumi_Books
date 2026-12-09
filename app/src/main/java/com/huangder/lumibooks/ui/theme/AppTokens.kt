@@ -25,6 +25,9 @@ val LocalUseMaterial3Theme = staticCompositionLocalOf { false }
 val LocalAppTheme = staticCompositionLocalOf { "lumi" }
 /** Raw persisted theme id, retained when a theme resolves to liquid glass. */
 val LocalAppThemeVariant = staticCompositionLocalOf { "lumi" }
+
+@Composable
+internal fun usesFlatLumiChrome(): Boolean = LocalAppThemeVariant.current == "lumi" && !LocalEInkMode.current
 val LocalAppAccentHex = staticCompositionLocalOf { DEFAULT_APP_ACCENT_HEX }
 val LocalAppAccentColor = staticCompositionLocalOf { Color(parseAppAccentArgb(DEFAULT_APP_ACCENT_HEX)) }
 val LocalOnAppAccentColor = staticCompositionLocalOf { Color.White }
@@ -41,12 +44,18 @@ val LocalMotionEnabled = staticCompositionLocalOf { true }
 val LocalCardOutlinesEnabled = staticCompositionLocalOf { false }
 val LocalCoverReadingProgressEnabled = staticCompositionLocalOf { false }
 
-/** Adds the optional high-contrast edge used by standard (non-liquid) cards. */
+/** Adds the optional high-contrast edge. Content cards can also use it under Liquid Glass. */
 @Composable
-fun Modifier.cardOutline(shape: Shape): Modifier {
-    if (!LocalCardOutlinesEnabled.current || LocalAppTheme.current == "liquid_glass") return this
-    val outlineColor = if (LocalIsDarkTheme.current) Color.White else Color.Black
-    return border(width = 0.5.dp, color = outlineColor, shape = shape)
+fun Modifier.cardOutline(
+    shape: Shape,
+    includeLiquidGlass: Boolean = false,
+    fallback: Color = Color.Unspecified
+): Modifier {
+    val enabled = LocalCardOutlinesEnabled.current && (includeLiquidGlass || LocalAppTheme.current != "liquid_glass")
+    val color = if (enabled) {
+        if (LocalIsDarkTheme.current) Color.White else Color.Black
+    } else fallback
+    return if (color == Color.Unspecified) this else border(width = 0.5.dp, color = color, shape = shape)
 }
 
 enum class MotionPreference {
@@ -101,6 +110,8 @@ fun resolveAppFontFamily(defaultFontFamily: FontFamily): FontFamily =
     if (LocalGlobalFontMode.current == GlobalFontMode.SYSTEM) FontFamily.Default else defaultFontFamily
 
 // ─── 颜色（自动适配深色模式）───
+internal val LumiLightWindowBackground = Color(0xFFF8F8F9)
+
 object AppColors {
     // 浅色
     private val LightWindowBg = Color(0xFFFBFBFC)
@@ -139,9 +150,27 @@ object AppColors {
     } else Color(0x06000000)
 
     // Material 3 uses the system palette; Default and Liquid Glass use the configured accent.
-    val WindowBg: Color @Composable get() = if (LocalEInkMode.current) Color.White else if (LocalUseMaterial3Theme.current) MaterialTheme.colorScheme.background else if (LocalIsDarkTheme.current) DarkWindowBg else LightWindowBg
+    val WindowBg: Color @Composable get() = windowBackground(LocalIsDarkTheme.current)
+    internal @Composable fun windowBackground(dark: Boolean, scheme: androidx.compose.material3.ColorScheme = MaterialTheme.colorScheme): Color = when {
+        LocalEInkMode.current -> Color.White
+        LocalUseMaterial3Theme.current -> scheme.background
+        dark -> DarkWindowBg
+        LocalAppThemeVariant.current == "lumi" -> LumiLightWindowBackground
+        else -> LightWindowBg
+    }
+    /**
+     * Colour for fades, scrims and reduced-transparency bands over the page. Follows a
+     * customized background (its visible colour) and otherwise equals [WindowBg].
+     */
+    val ChromeTint: Color @Composable get() = LocalAppSurfaceBackground.current?.chromeTint?.takeUnless { LocalEInkMode.current } ?: WindowBg
     val PageBg: Color @Composable get() = if (LocalLumiBackgroundPresent.current) Color.Transparent else WindowBg
-    val CardBg: Color @Composable get() = if (LocalEInkMode.current) Color.White else if (LocalUseMaterial3Theme.current) MaterialTheme.colorScheme.surfaceContainerLow else if (LocalIsDarkTheme.current) DarkCardBg else LightCardBg
+    val CardBg: Color @Composable get() = cardBackground(LocalIsDarkTheme.current)
+    internal @Composable fun cardBackground(dark: Boolean, scheme: androidx.compose.material3.ColorScheme = MaterialTheme.colorScheme): Color = when {
+        LocalEInkMode.current -> Color.White
+        LocalUseMaterial3Theme.current -> scheme.surfaceContainerLow
+        dark -> DarkCardBg
+        else -> LightCardBg
+    }
     val TextPrimary: Color @Composable get() = if (LocalEInkMode.current) Color.Black else if (LocalUseMaterial3Theme.current) MaterialTheme.colorScheme.onBackground else if (LocalIsDarkTheme.current) DarkTextPrimary else LightTextPrimary
     val TextSecondary: Color @Composable get() = if (LocalEInkMode.current) Color(0xFF444444) else if (LocalUseMaterial3Theme.current) MaterialTheme.colorScheme.onSurfaceVariant else if (LocalIsDarkTheme.current) DarkTextSecondary else LightTextSecondary
     val BgGray: Color @Composable get() = if (LocalEInkMode.current) Color(0xFFF4F4F4) else if (LocalUseMaterial3Theme.current) MaterialTheme.colorScheme.surfaceVariant else if (LocalIsDarkTheme.current) DarkBgGray else LightBgGray

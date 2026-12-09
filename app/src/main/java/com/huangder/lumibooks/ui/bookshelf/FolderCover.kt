@@ -51,7 +51,7 @@ internal fun FolderCover(
     modifier: Modifier = Modifier
 ) {
     val coverPath = folder.coverPath
-    val hasPreview = coverPath == null && folder.previewBookIds?.isNotEmpty() == true
+    val hasPreview = coverPath == null && previewBooks.any { it != null }
     var imageLoaded by remember(coverPath) { mutableStateOf(false) }
     val useDarkBadge by produceState<Boolean?>(initialValue = null, coverPath) {
         value = coverPath?.let { path ->

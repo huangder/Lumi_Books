@@ -34,7 +34,7 @@ internal fun drawReaderGuideOverlay(
     density: Float
 ) {
     if (band.isEmpty) return
-    val radius = band.height() / 2f
+    val radius = min(band.width(), band.height()) / 2f
     val highlight = Path().apply {
         addRoundRect(band, radius, radius, Path.Direction.CW)
     }
@@ -47,18 +47,24 @@ internal fun drawReaderGuideOverlay(
         canvas.drawPath(mask, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shadeColor })
     }
 
-    drawReaderGuideBand(canvas, band, density, 0x05000000, highlight)
+    drawReaderGuideBand(canvas, band, density, 0x05000000, highlight, radius)
 }
 
 internal fun drawReaderGuideBand(canvas: Canvas, band: RectF, density: Float, color: Int) {
     if (band.isEmpty) return
-    val radius = min(band.width(), band.height()) / 2f
+    val radius = minOf(20f * density, band.width() / 2f, band.height() / 2f)
     val highlight = Path().apply { addRoundRect(band, radius, radius, Path.Direction.CW) }
-    drawReaderGuideBand(canvas, band, density, color, highlight)
+    drawReaderGuideBand(canvas, band, density, color, highlight, radius)
 }
 
-private fun drawReaderGuideBand(canvas: Canvas, band: RectF, density: Float, color: Int, highlight: Path) {
-    val radius = min(band.width(), band.height()) / 2f
+private fun drawReaderGuideBand(
+    canvas: Canvas,
+    band: RectF,
+    density: Float,
+    color: Int,
+    highlight: Path,
+    radius: Float
+) {
     val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
     for ((depthDp, alpha) in listOf(9f to 2, 5f to 3, 2f to 5)) {
         val depth = depthDp * density
@@ -154,6 +160,32 @@ internal fun readableGuideLines(
         add(ReaderGuideLine(start, RectF(
             left, top, right, bottom
         )))
+    }
+}
+
+internal fun addListeningGuideBounds(
+    bounds: RectF,
+    layout: Layout,
+    geometry: ReaderLineGeometry,
+    range: IntRange,
+    density: Float,
+    offsetX: Float = 0f,
+    offsetY: Float = 0f
+) {
+    val text = layout.text
+    val padding = 6f * density
+    val lines = readableGuideLines(text, layout, 0f, layout.width.toFloat(), offsetY,
+        density = density, textRange = range)
+    for (line in lines) {
+        val index = layout.getLineForOffset(line.startOffset)
+        val start = maxOf(line.startOffset, range.first)
+        val end = minOf(layout.getLineEnd(index), range.last + 1)
+        val glyphs = geometry.horizontalRange(index, start, end) ?: continue
+        val left = minOf(glyphs.left, glyphs.right)
+        val right = maxOf(glyphs.left, glyphs.right)
+        if (right <= left) continue
+        bounds.union(offsetX + left - padding, line.bounds.top,
+            offsetX + right + padding, line.bounds.bottom)
     }
 }
 

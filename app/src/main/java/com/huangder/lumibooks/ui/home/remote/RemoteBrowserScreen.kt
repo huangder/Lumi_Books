@@ -2,6 +2,7 @@ package com.huangder.lumibooks.ui.home.remote
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.huangder.lumibooks.ui.components.AppLoadingIndicator
 import com.huangder.lumibooks.ui.components.LocalCollapsingPageTopInset
 import com.huangder.lumibooks.ui.components.CollapsingPageScaffold
 
@@ -38,7 +39,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -243,7 +243,7 @@ internal fun RemoteBrowserScreen(
             ) {
                 when {
                     page == null && level.loading -> Box(Modifier.fillMaxSize().padding(top = LocalCollapsingPageTopInset.current), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = AppColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+                        AppLoadingIndicator(size = 40.dp)
                     }
                     page == null -> RemoteEmptyState(
                         message = stringResource((level.error ?: RemoteErrorKind.UNKNOWN).messageRes()),
@@ -375,7 +375,7 @@ private fun LoadMoreFooter(loadingMore: Boolean, onLoadMore: () -> Unit) {
     LaunchedEffect(Unit) { onLoadMore() }
     Box(Modifier.fillMaxWidth().padding(AppSpace.md), contentAlignment = Alignment.Center) {
         if (loadingMore) {
-            CircularProgressIndicator(color = AppColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+            AppLoadingIndicator(size = 32.dp)
         } else {
             RemoteHeaderPill(stringResource(R.string.remote_library_load_more), onLoadMore)
         }

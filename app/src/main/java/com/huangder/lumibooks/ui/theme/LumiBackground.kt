@@ -52,6 +52,11 @@ fun LumiBackgroundHost(
     backgroundBackdrop: LayerBackdrop? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val customBackground = rememberResolvedCustomBackground()
+    if (customBackground != null) {
+        CustomBackgroundHost(customBackground, modifier, backgroundBackdrop, content)
+        return
+    }
     if (LocalAppThemeVariant.current != LumiEasterEgg.THEME) {
         Box(modifier, content = content)
         return
@@ -74,6 +79,41 @@ fun LumiBackgroundHost(
             LocalLumiBackgroundPresent provides true,
             LocalLumiBackgroundBackdrop provides backdrop.takeIf { glass },
             LocalProgressiveBlurBackgroundBackdrop provides backdrop.takeIf { progressiveBackground }
+        ) { content() }
+    }
+}
+
+/** Edition-supplied background for the current page group and appearance, or null. */
+@Composable
+fun rememberResolvedCustomBackground(): AppSurfaceBackground? {
+    if (LocalEInkMode.current) return null
+    return LocalAppSurfaceCustomization.current?.background(LocalAppPageGroup.current, LocalIsDarkTheme.current)
+}
+
+/** Same layering as the Lumi artwork: only the background sibling is recorded for glass. */
+@Composable
+private fun CustomBackgroundHost(
+    background: AppSurfaceBackground,
+    modifier: Modifier,
+    backgroundBackdrop: LayerBackdrop?,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val localBackdrop = rememberLayerBackdrop()
+    val backdrop = backgroundBackdrop ?: localBackdrop
+    val glass = LocalAppTheme.current == "liquid_glass"
+    val progressiveBackground = progressiveBlurEnabled(
+        LocalLiquidGlassCapability.current.supported, LocalEInkMode.current, LocalReduceTransparency.current
+    )
+    // Content cards frost from a pre-blurred copy; recording is only needed for glass controls
+    // and the progressive edge blur.
+    val capture = glass || progressiveBackground
+    Box(modifier) {
+        background.Layer(Modifier.matchParentSize().then(if (capture) Modifier.layerBackdrop(backdrop) else Modifier))
+        CompositionLocalProvider(
+            LocalLumiBackgroundPresent provides true,
+            LocalLumiBackgroundBackdrop provides backdrop.takeIf { glass },
+            LocalProgressiveBlurBackgroundBackdrop provides backdrop.takeIf { progressiveBackground },
+            LocalAppSurfaceBackground provides background
         ) { content() }
     }
 }

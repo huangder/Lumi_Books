@@ -55,7 +55,6 @@ class SpineMenuTest {
         var menuVisible = false
         lateinit var infoLabel: String
         val sceneKey = "spine-menu-test"
-        SpineShelfSession.markDropPlayed(sceneKey)
 
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -66,7 +65,6 @@ class SpineMenuTest {
                         books = listOf(book),
                         folders = emptyList(),
                         folderBookCounts = emptyMap(),
-                        isLoading = false,
                         isEditing = false,
                         selectedBookIds = emptySet(),
                         deletingBookIds = emptySet(),
@@ -124,7 +122,6 @@ class SpineMenuTest {
         )
         var arrangement: SpineArrangement? = null
         val sceneKey = "spine-folder-drag-test"
-        SpineShelfSession.markDropPlayed(sceneKey)
         compose.mainClock.autoAdvance = false
         compose.setContent {
             EBookReaderTheme(appTheme = "lumi", darkTheme = false) {
@@ -133,7 +130,6 @@ class SpineMenuTest {
                         books = listOf(book),
                         folders = listOf(folder),
                         folderBookCounts = emptyMap(),
-                        isLoading = false,
                         isEditing = false,
                         selectedBookIds = emptySet(),
                         deletingBookIds = emptySet(),

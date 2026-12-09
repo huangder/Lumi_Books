@@ -171,7 +171,6 @@ internal fun ReaderCustomizationOverview(onOpen: (category: String) -> Unit, onB
             SettingsDivider()
             SettingsNavigationRow(
                 label = stringResource(R.string.reader_custom_taps_title),
-                supportingText = stringResource(R.string.reader_custom_taps_hint),
                 icon = AppIcons.SquaresFour
             ) { onOpen(ReaderCustomization.CATEGORY_TAPS) }
         }

@@ -28,7 +28,7 @@ import com.huangder.lumibooks.ui.components.LiquidGlassAlertDialog
 import com.huangder.lumibooks.ui.components.LiquidGlassButton
 import com.huangder.lumibooks.ui.components.LiquidGlassTextButton
 import com.huangder.lumibooks.ui.components.LiquidGlassSwitch
-import com.huangder.lumibooks.ui.components.lumiCardSurface
+import com.huangder.lumibooks.ui.components.LumiCardWithControlBackdrop
 import com.huangder.lumibooks.ui.settings.DetailActivity
 import com.huangder.lumibooks.ui.settings.FeedbackActivity
 import com.huangder.lumibooks.ui.theme.*
@@ -197,15 +197,14 @@ internal fun DictionaryManagementButton(
 
 @Composable
 private fun DictionarySectionCard(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(AppRoundedCornerShape(AppRadius.md))
-            .lumiCardSurface(shape = AppRoundedCornerShape(AppRadius.md))
-            .padding(AppSpace.md),
-        verticalArrangement = Arrangement.spacedBy(AppSpace.sm),
-        content = content
-    )
+    val shape = AppRoundedCornerShape(AppRadius.md)
+    LumiCardWithControlBackdrop(Modifier.fillMaxWidth().clip(shape), shape) { contentModifier ->
+        Column(
+            modifier = contentModifier.fillMaxWidth().padding(AppSpace.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpace.sm),
+            content = content
+        )
+    }
 }
 
 @Composable

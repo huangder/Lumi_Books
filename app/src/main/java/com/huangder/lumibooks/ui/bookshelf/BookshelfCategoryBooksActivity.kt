@@ -87,6 +87,7 @@ class BookshelfCategoryBooksActivity : ComponentActivity() {
                 appTheme = appTheme,
                 coverReadingProgressEnabled = coverReadingProgressEnabled,
                 lumiBackgroundScene = com.huangder.lumibooks.ui.theme.LumiBackgroundScene.SECONDARY,
+                themePageGroup = com.huangder.lumibooks.ui.theme.AppPageGroup.LIBRARY,
                 appAccentColor = appAccentColor,
                 liquidGlassTransparency = liquidGlassTransparency,
                 liquidGlassHdrHighlightEnabled = liquidGlassHdrHighlightEnabled && !eInkMode,

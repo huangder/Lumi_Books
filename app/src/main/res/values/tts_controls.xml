@@ -6,7 +6,7 @@
     <string name="tts_collapse_controls">收起听书控件</string>
     <string name="tts_exit_title">退出后继续听书？</string>
     <string name="tts_exit_setting">退出书籍时听书</string>
-    <string name="tts_exit_message">继续听书会在书外显示悬浮字幕，打开其他书籍时将停止朗读。</string>
+    <string name="tts_exit_message">继续听书时首页底栏会显示播放条，离开应用后显示悬浮字幕。打开其他书籍时将停止朗读。</string>
     <string name="tts_exit_message_without_subtitles">退出后继续后台朗读，悬浮字幕保持关闭。打开其他书籍时将停止朗读。</string>
     <string name="tts_exit_continue">继续听书</string>
     <string name="tts_exit_stop">停止并退出</string>
@@ -23,4 +23,6 @@
     <string name="tts_highlight_style">高亮样式</string>
     <string name="tts_highlight_text">文字高亮</string>
     <string name="tts_highlight_line_band">行带高亮</string>
+    <string name="home_bar_expand">展开导航栏</string>
+    <string name="listening_mini_player_desc">正在听书：%1$s</string>
 </resources>

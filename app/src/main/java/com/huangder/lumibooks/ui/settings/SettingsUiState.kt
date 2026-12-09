@@ -45,6 +45,9 @@ data class UpdateCheckDisplay(
     val updateTitle: String = "",
     val updateMessage: String = "",
     val changelog: String = "",
+    val isBeta: Boolean = false,
+    val channel: com.huangder.lumibooks.util.UpdateChecker.Channel =
+        com.huangder.lumibooks.util.UpdateChecker.Channel.STABLE,
     val hasTermsUpdate: Boolean = false,
     val termsVersion: Int = 0,
     val hasPrivacyUpdate: Boolean = false,

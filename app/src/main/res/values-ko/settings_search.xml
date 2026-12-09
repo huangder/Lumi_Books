@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_hint">설정 검색</string>
+    <string name="settings_search_suggestions">제안</string>
+    <string name="settings_search_recents">최근에 연 항목</string>
+</resources>

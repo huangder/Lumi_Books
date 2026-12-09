@@ -60,6 +60,32 @@ class NativeEpubChapterRendererTest {
             }
         } finally { layout.close() }
     }
+
+    @Test fun bottomAlignmentSpreadsFullPagesAndKeepsTextOffsets() {
+        val doc = document("<p>${"A line of original text continues here. ".repeat(44)}</p>",
+            "p{margin:0;line-height:1.5}")
+        val settings = config.copy(height = 505)
+        NativeEpubChapterRenderer.layout(doc, settings) { null }.use { natural ->
+            NativeEpubChapterRenderer.layout(doc, settings.copy(pageBottomAligned = true)) { null }.use { aligned ->
+                assertTrue(natural.pages.size > 2)
+                assertEquals(natural.pages.map { it.start to it.end }, aligned.pages.map { it.start to it.end })
+                val original = natural.pages.first().items.single() as NativeEpubHorizontalItem
+                val lines = aligned.pages.first().items.filterIsInstance<NativeEpubHorizontalItem>()
+                assertTrue(lines.size > 1)
+                assertEquals(original.y, lines.first().y, 0.01f)
+                val last = lines.last()
+                assertTrue(last.bottom > original.bottom)
+                assertEquals(settings.height - settings.bottom, last.bottom, 0.01f)
+                val hit = last.hit(last.x + last.layout.getLineLeft(last.firstLine) + 1f, last.y + 2f)
+                assertNotNull(hit)
+                assertTrue(hit!!.start in last.start until last.end)
+                assertEquals(natural.pages.last().items.size, aligned.pages.last().items.size)
+                assertEquals((natural.pages.last().items.last() as NativeEpubHorizontalItem).bottom,
+                    (aligned.pages.last().items.last() as NativeEpubHorizontalItem).bottom, 0.01f)
+            }
+        }
+    }
+
     @Test fun rubyReservesMetricsAndVerticalAnnotationUsesSourceRange() {
         val base = NativeEpubChapterRenderer.layout(document("<p>漢字</p>", "p{margin:0}"), config) { null }
         val ruby = NativeEpubChapterRenderer.layout(document("<p><ruby>漢字<rt>かんじ</rt></ruby></p>", "p{margin:0}"), config) { null }

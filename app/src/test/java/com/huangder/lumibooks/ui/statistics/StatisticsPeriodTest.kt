@@ -1,6 +1,7 @@
 package com.huangder.lumibooks.ui.statistics
 
 import com.huangder.lumibooks.domain.model.Bookmark
+import com.huangder.lumibooks.domain.model.ActivityDuration
 import com.huangder.lumibooks.domain.model.Note
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -8,6 +9,27 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 class StatisticsPeriodTest {
+    @Test
+    fun yearlyChartsGroupBothKindsOfActivityAndOpenAtTheCurrentWeek() {
+        val today = LocalDate.of(2028, 2, 29)
+        val period = StatisticsPeriod.year(today.year)
+        val charts = prepareStatisticsCharts(
+            StatisticsSelection(scope = StatisticsScope.YEAR, year = today.year),
+            ReadingInsights(period, today, mapOf(
+                today.minusDays(1) to ActivityDuration(8L, 12L),
+                today to ActivityDuration(12L, 8L)
+            )),
+            today
+        )
+
+        assertEquals(12, charts.bars.days.size)
+        assertEquals(40L, charts.bars.values[1])
+        assertEquals(20L, charts.bars.average)
+        val calendar = requireNotNull(charts.calendar)
+        assertEquals(true, today in calendar.weeks[calendar.todayWeek])
+        assertEquals(366, calendar.weeks.flatten().count { it != null })
+    }
+
     @Test
     fun weekRunsSundayToSaturdayAndShiftsByOffset() {
         val wednesday = LocalDate.of(2026, 7, 15)

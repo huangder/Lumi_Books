@@ -32,6 +32,7 @@ internal fun RasterImageAdjustmentSheet(
     onCropModeChange: (Int) -> Unit, onManualCropChange: (RasterManualCrop) -> Unit,
     onManualCropPreview: (RasterManualCrop) -> Unit,
     onBrightness: (Float) -> Unit, onContrast: (Float) -> Unit, onSharpen: (Float) -> Unit,
+    onShowReaderStatusBarChange: (Boolean) -> Unit,
     onReset: () -> Unit, onDismiss: () -> Unit
 ) {
     val offset = remember { Animatable(1f) }
@@ -58,6 +59,8 @@ internal fun RasterImageAdjustmentSheet(
                     modifier = Modifier.height(40.dp)
                 )
             }
+            Spacer(Modifier.height(20.dp))
+            ReaderStatusBarToggle(onShowReaderStatusBarChange)
             Spacer(Modifier.height(20.dp))
             Text(stringResource(R.string.reader_raster_horizontal_crop), fontSize = AppType.BodySmall,
                 fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)

@@ -6,7 +6,7 @@
     <string name="tts_collapse_controls">Collapse listening controls</string>
     <string name="tts_exit_title">Keep listening outside the book?</string>
     <string name="tts_exit_setting">Listening when leaving a book</string>
-    <string name="tts_exit_message">Floating subtitles stay visible outside the reader. Opening another book stops playback.</string>
+    <string name="tts_exit_message">A player bar appears above the home tabs, and floating subtitles show after you leave the app. Opening another book stops playback.</string>
     <string name="tts_exit_message_without_subtitles">Playback continues in the background with floating subtitles off. Opening another book stops playback.</string>
     <string name="tts_exit_continue">Keep listening</string>
     <string name="tts_exit_stop">Stop and exit</string>
@@ -23,4 +23,6 @@
     <string name="tts_highlight_style">Highlight style</string>
     <string name="tts_highlight_text">Text highlight</string>
     <string name="tts_highlight_line_band">Line band</string>
+    <string name="home_bar_expand">Expand navigation bar</string>
+    <string name="listening_mini_player_desc">Now listening: %1$s</string>
 </resources>

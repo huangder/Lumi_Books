@@ -6,3 +6,4 @@ import com.huangder.lumibooks.domain.model.LiquidGlassSamplingQuality
 val LocalLiquidGlassSamplingQuality = compositionLocalOf { LiquidGlassSamplingQuality.BALANCED }
 
 internal val LocalSelectedLiquidGlassSamplingQuality = compositionLocalOf<LiquidGlassSamplingQuality?> { null }
+internal val LocalReduceMainTabGlassSampling = compositionLocalOf { false }

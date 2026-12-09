@@ -141,7 +141,15 @@ class CoverFlowGeometryTest {
 
     @Test fun `spine layout is stored but never becomes an import or category grid`() {
         assertEquals(5, BookshelfLayout.normalize(5))
-        assertEquals(5, BookshelfLayout.normalize(9))
         assertEquals(2, BookshelfLayout.conventional(5))
+    }
+
+    @Test fun `tile layout is stored, clamps the top, and falls back to grid where unavailable`() {
+        assertEquals(6, BookshelfLayout.normalize(6))
+        assertEquals(6, BookshelfLayout.normalize(9))
+        assertEquals(2, BookshelfLayout.conventional(6))
+        assertEquals(6, BookshelfLayout.displayed(6, tilesAvailable = true))
+        assertEquals(2, BookshelfLayout.displayed(6, tilesAvailable = false))
+        assertEquals(5, BookshelfLayout.displayed(5, tilesAvailable = false))
     }
 }

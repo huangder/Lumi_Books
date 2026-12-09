@@ -65,7 +65,6 @@ import com.huangder.lumibooks.ui.theme.AppSpace
 import com.huangder.lumibooks.ui.theme.AppType
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
-import com.huangder.lumibooks.ui.theme.cardOutline
 import com.kyant.backdrop.Backdrop
 import com.huangder.lumibooks.ui.theme.AppPresentation
 
@@ -190,7 +189,6 @@ private fun SelectionMenuActionCard(
             .fillMaxWidth()
             .testTag("selection-menu-${action.storageKey}")
             .shadow(8.dp, shape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow)
-            .cardOutline(shape)
             .clip(shape)
             .lumiCardSurface(shape = shape)
             .heightIn(min = 60.dp)

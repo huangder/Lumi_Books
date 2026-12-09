@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_export_action">导出书籍</string>
+    <string name="book_export_archive_name">LumiBooks-书籍</string>
+    <string name="book_export_saving">正在导出书籍…</string>
+    <string name="book_export_success">书籍已导出</string>
+    <string name="book_export_failed">导出失败，请重试。</string>
+    <string name="book_export_incomplete">无法删除未完成的导出文件，请在保存位置检查。</string>
+    <string name="book_export_download_first">请先下载所选书籍中的云端书籍。</string>
+    <string name="book_export_unavailable">部分所选书籍的文件不可用。</string>
+    <string name="book_export_save_to_file">保存到文件</string>
+    <string name="book_export_share">分享</string>
+    <string name="book_export_preparing_share">正在准备分享…</string>
+</resources>

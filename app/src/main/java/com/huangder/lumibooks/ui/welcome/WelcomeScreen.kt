@@ -273,7 +273,7 @@ fun WelcomeScreen(
             } else if (!motionEnabled) {
                 fadeIn(tween(140)) togetherWith fadeOut(tween(120))
             } else if (setOf(initialState, targetState) == setOf(WelcomePage.INTRODUCTION, WelcomePage.FEATURES)) {
-                // Same backdrop on both sides: crossfade while "Filmy" flies between them.
+                // Same backdrop on both sides: crossfade while codename flies between them.
                 fadeIn(tween(460, delayMillis = 140, easing = AppEasing.Decelerate)) togetherWith
                     fadeOut(tween(260, easing = AppEasing.Accelerate))
             } else if (targetState.ordinal > initialState.ordinal) {

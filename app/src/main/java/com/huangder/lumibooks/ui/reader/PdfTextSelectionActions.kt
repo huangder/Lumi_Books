@@ -2,14 +2,18 @@ package com.huangder.lumibooks.ui.reader
 
 import android.widget.Toast
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.domain.model.Book
 import com.huangder.lumibooks.domain.model.Note
 import com.huangder.lumibooks.ui.excerpt.ExcerptRequest
 import com.huangder.lumibooks.ui.excerpt.ExcerptSheet
+import com.huangder.lumibooks.ui.theme.AppColors
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -25,8 +29,12 @@ internal class PdfSelectionActions {
     var externalDictionary by mutableStateOf<DictionaryLookupRequest?>(null)
     var searchVisible by mutableStateOf(false)
     var query by mutableStateOf("")
+        private set
     var submittedQuery by mutableStateOf("")
+        private set
     var revision by mutableIntStateOf(0)
+        private set
+    val searchResults = ReaderSearchResults()
     val sheetOpen get() = excerpt != null || dictionary != null || webQuery != null || searchVisible
 
     fun excerpt(book: Book, text: String, note: String, pageTitle: String) {
@@ -35,9 +43,27 @@ internal class PdfSelectionActions {
 
     fun search(text: String) {
         query = text
-        submittedQuery = text.trim()
-        revision++
+        submitSearch()
         searchVisible = true
+    }
+
+    fun updateQuery(text: String) {
+        if (query == text) return
+        query = text
+        submittedQuery = ""
+        searchResults.replace()
+        revision++
+    }
+
+    fun submitSearch() {
+        submittedQuery = query.trim()
+        searchResults.replace()
+        revision++
+    }
+
+    fun closeSearch() {
+        searchVisible = false
+        updateQuery("")
     }
 }
 
@@ -45,46 +71,73 @@ internal class PdfSelectionActions {
 @Composable
 internal fun PdfSelectionActionSheets(
     actions: PdfSelectionActions, controller: PdfTextAnnotationController, pageCount: Int,
-    backdrop: Backdrop?, onJump: (Note) -> Unit
+    backdrop: Backdrop?, showSearchNavigation: Boolean, searchNavigationModifier: Modifier,
+    solidSearchNavigation: Boolean, onJump: (Note) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var results by remember(controller) { mutableStateOf<List<ReaderViewModel.SearchResult>>(emptyList()) }
-    var searching by remember { mutableStateOf(false) }
-    var searched by remember { mutableStateOf(false) }
-    LaunchedEffect(actions.searchVisible, actions.revision) {
-        if (!actions.searchVisible) { searching = false; return@LaunchedEffect }
-        results = emptyList()
-        searched = false
+    var jumpJob by remember(controller) { mutableStateOf<Job?>(null) }
+    var searching by remember(controller, actions.revision) { mutableStateOf(false) }
+    var searched by remember(controller, actions.revision) { mutableStateOf(false) }
+    LaunchedEffect(actions, actions.revision, pageCount) {
         val query = actions.submittedQuery
-        if (query.isEmpty()) return@LaunchedEffect
+        if (query.isEmpty() || pageCount <= 0) return@LaunchedEffect
         searching = true
         try {
-            results = searchPdfText(controller.session, pageCount, query, pageTitle = { page ->
+            val results = searchPdfText(controller.session, pageCount, query, pageTitle = { page ->
                 context.getString(R.string.pdf_page_number, page + 1)
             })
+            actions.searchResults.replace(results)
             searched = true
         } finally { searching = false }
     }
-    SearchSheet(visible = actions.searchVisible, query = actions.query, results = results,
-        isSearching = searching, hasSearched = searched,
-        onQueryChange = { actions.query = it },
-        onSearch = { actions.submittedQuery = actions.query.trim(); actions.revision++ },
-        onResultClick = { result ->
-            scope.launch {
+    fun openResult(index: Int) {
+        actions.searchResults.open(index) { result ->
+            val query = actions.submittedQuery
+            jumpJob?.cancel()
+            jumpJob = scope.launch {
                 val model = try { controller.session.page(result.chapterIndex) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
                 val locator = model?.locator(result.charOffset, result.charOffset + result.matchLength)
-                actions.searchVisible = false
                 onJump(Note(bookId = "", chapterIndex = result.chapterIndex,
                     startPosition = locator?.start ?: result.charOffset,
                     endPosition = locator?.end ?: (result.charOffset + result.matchLength),
-                    selectedText = locator?.quote ?: actions.submittedQuery,
+                    selectedText = locator?.quote ?: query,
                     startLocatorJson = locator?.encode(), endLocatorJson = locator?.encode(),
                     note = "", color = DefaultReaderHighlightColorWithAlpha, createdAt = System.currentTimeMillis()))
             }
-        }, onDismiss = { actions.searchVisible = false })
+            actions.searchVisible = false
+            true
+        }
+    }
+    if (showSearchNavigation && !actions.sheetOpen) {
+        ReaderSearchNavigation(
+            results = actions.searchResults,
+            backgroundColor = if (solidSearchNavigation) Color.White else AppColors.CardBg,
+            contentColor = if (solidSearchNavigation) Color.Black else AppColors.TextPrimary,
+            backdrop = backdrop,
+            forceSolid = solidSearchNavigation || backdrop == null,
+            modifier = searchNavigationModifier,
+            onShowResults = { actions.searchVisible = true },
+            onResultClick = ::openResult,
+            onClose = actions::closeSearch
+        )
+    }
+    SearchSheet(
+        visible = actions.searchVisible,
+        query = actions.query,
+        results = actions.searchResults.matches,
+        selectedIndex = actions.searchResults.selectedIndex,
+        isSearching = searching,
+        hasSearched = searched,
+        onQueryChange = actions::updateQuery,
+        onSearch = actions::submitSearch,
+        onResultClick = ::openResult,
+        onDismiss = {
+            if (actions.searchResults.selectedIndex >= 0) actions.searchVisible = false else actions.closeSearch()
+        }
+    )
     LocalDictionarySheet(query = actions.dictionary, glassBackdrop = backdrop, forceSolid = false,
         onDismiss = { actions.dictionary = null; controller.clear() },
         onExternal = {

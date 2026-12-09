@@ -23,14 +23,24 @@ class MarkdownParser(private val context: Context? = null) : BookParser, BookSea
         private set
     private var readingHeadings: List<MarkdownOutline> = emptyList()
 
-    fun headingAnchorAt(offset: Int): String? {
+    private fun headingIndexAt(offset: Int): Int {
         var low = 0
         var high = readingHeadings.lastIndex
         while (low <= high) {
             val mid = (low + high).ushr(1)
             if (readingHeadings[mid].offset <= offset) low = mid + 1 else high = mid - 1
         }
-        return readingHeadings.getOrNull(high)?.anchor
+        return high
+    }
+
+    fun headingAnchorAt(offset: Int): String? =
+        readingHeadings.getOrNull(headingIndexAt(offset))?.anchor
+
+    internal fun headingRangeAt(offset: Int): IntRange {
+        val index = headingIndexAt(offset)
+        val start = readingHeadings.getOrNull(index)?.offset ?: 0
+        val end = readingHeadings.getOrNull(index + 1)?.offset ?: searchText.length
+        return start until end
     }
     override var paragraphSpacingDp = 0f
     override var firstLineIndentChars = 0f

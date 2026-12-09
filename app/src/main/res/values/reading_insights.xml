@@ -70,4 +70,5 @@
     <string name="insights_top_tags">常用标签</string>
     <string name="insights_since">自 %1$s 起</string>
     <string name="insights_read_listen_split">读听分布</string>
+    <string name="insights_expand_shortcuts">展开统计菜单</string>
 </resources>

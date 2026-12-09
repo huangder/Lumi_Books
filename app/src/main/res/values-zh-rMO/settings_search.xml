@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_hint">搜尋設定</string>
+    <string name="settings_search_suggestions">建議</string>
+    <string name="settings_search_recents">最近使用</string>
+</resources>

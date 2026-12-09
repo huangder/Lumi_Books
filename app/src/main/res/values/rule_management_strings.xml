@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rules_section">阅读规则</string>
+    <string name="rules_replacement">净化规则</string>
+    <string name="rules_toc">目录规则</string>
+    <string name="rules_highlight">高亮规则</string>
+    <string name="rules_tab_replacement">净化</string>
+    <string name="rules_tab_toc">目录</string>
+    <string name="rules_tab_highlight">高亮</string>
+    <string name="rules_sheet_title">阅读规则</string>
+    <string name="rules_manage">管理</string>
+    <string name="rules_select">选择</string>
+    <string name="rules_select_all">全选</string>
+    <string name="rules_select_none">取消全选</string>
+    <string name="rules_selected_count">已选 %1$d 项</string>
+    <string name="rules_import">导入</string>
+    <string name="rules_export_all">导出全部</string>
+    <string name="rules_export_selected">导出所选</string>
+    <string name="rules_export_selected_zip">导出所选 (ZIP)</string>
+    <string name="rules_delete_selected">删除所选</string>
+    <string name="rules_delete_confirm_title">删除规则</string>
+    <string name="rules_delete_confirm_message">确定删除所选的 %1$d 条规则吗？此操作会同步移除所有书籍中的启用状态。</string>
+    <string name="rules_empty">暂无规则</string>
+    <string name="rules_import_failed">导入失败：%1$s</string>
+    <string name="rules_export_done">已导出</string>
+    <string name="rules_export_failed">导出失败</string>
+    <string name="rules_replacement_import_result">已导入 %1$d 条，跳过重复 %2$d 条</string>
+    <string name="rules_replacement_desc">替换或删除正文中的文字，规则在所有书籍间共享</string>
+    <string name="rules_toc_desc">TXT 书籍的章节识别规则</string>
+    <string name="rules_highlight_desc">按正则为正文添加颜色、下划线等样式</string>
+    <string name="rules_toc_custom_group">自定义规则</string>
+    <string name="rules_toc_compat_group">兼容规则</string>
+    <string name="rules_highlight_export_zip">导出全部 (ZIP)</string>
+    <string name="rules_toc_new_custom">新建自定义规则</string>
+    <string name="rules_toc_help">规则说明</string>
+    <string name="rules_toc_txt_only">仅 TXT 书籍可用</string>
+    <string name="rules_item_actions">「%1$s」的操作</string>
+    <string name="rules_delete_one_message">确定删除「%1$s」吗？</string>
+    <string name="rules_change_failed">无法保存规则更改，请重试</string>
+</resources>

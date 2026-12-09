@@ -549,7 +549,8 @@ class TtsController(
             startCharacterOffset = resume?.characterOffset,
             seekCharacterOffset = requestedOffset?.takeIf {
                 resume == null && (locatedPage != null || listeningPosition != null)
-            }
+            },
+            speakWhenPlaying = false
         )
         if (generation != sessionGeneration) return@withContext Result.success(Unit)
         if (!moved) {
@@ -557,6 +558,13 @@ class TtsController(
             stopInternal()
             return@withContext Result.failure(error)
         }
+        val startLocation = checkNotNull(_currentPage.value).location
+        val startOffset = if (resume != null) listeningPosition?.characterOffset else null
+        saveResumableSession(TtsListeningPosition(
+            bookId, startLocation.chapterIndex, startLocation.pageIndex,
+            startOffset ?: segments[sentenceIndex].startCharacterOffset, System.currentTimeMillis()
+        ))
+        speakCurrentSegment()
         recordListeningUse(positionUse)
         Result.success(Unit)
         }
@@ -641,15 +649,21 @@ class TtsController(
         }
     }
 
-    fun stop() {
+    fun stop() = stopSession(dismissMiniPlayer = true)
+
+    fun interrupt() = stopSession(dismissMiniPlayer = false)
+
+    private fun stopSession(dismissMiniPlayer: Boolean) {
         scope.launch {
             commandMutex.withLock {
+                if (dismissMiniPlayer) saveResumableSession(null)
+                val active = _playbackState.value != TtsPlaybackState.IDLE
                 logTtsCommand(
                     "STOP",
-                    accepted = _playbackState.value != TtsPlaybackState.IDLE,
-                    reason = if (_playbackState.value == TtsPlaybackState.IDLE) "already_idle" else null
+                    accepted = active,
+                    reason = if (active) null else "already_idle"
                 )
-                stopInternal()
+                if (active) stopInternal()
             }
         }
     }
@@ -2062,6 +2076,16 @@ class TtsController(
         }
     }
 
+    private suspend fun saveResumableSession(position: TtsListeningPosition?) {
+        try {
+            dataStoreManager.saveResumableTtsSession(position)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            DiagnosticLoggerRegistry.logger?.log("tts", "resumable_session_save_failed", throwable = error)
+        }
+    }
+
         fun setSleepTimer(minutes: Int) {
         scope.launch {
             val targetMs = minutes * 60_000L
@@ -2079,7 +2103,7 @@ class TtsController(
                     _sleepTimerRemainingMs.value = remaining
                     if (remaining <= 0) {
                         cancelSleepTimer()
-                        stop()
+                        interrupt()
                         break
                     }
                 }

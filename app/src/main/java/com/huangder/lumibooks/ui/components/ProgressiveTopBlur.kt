@@ -193,9 +193,9 @@ internal fun ProgressiveSurface(
         if (canBlur && Build.VERSION.SDK_INT >= 33) runCatching { MiuixProgressiveBlurEffect() }.getOrNull()
         else null
     }
-    val fallbackTint = (tint ?: AppColors.WindowBg).copy(alpha = 1f)
+    val fallbackTint = (tint ?: AppColors.ChromeTint).copy(alpha = 1f)
     // PageBg is intentionally transparent for artwork themes; making it opaque would be black.
-    val pageBackground = AppColors.WindowBg.copy(alpha = 1f)
+    val pageBackground = AppColors.ChromeTint.copy(alpha = 1f)
     val artworkBackdrop = LocalProgressiveBlurBackgroundBackdrop.current ?: LocalLumiBackgroundBackdrop.current
     val activeBackdrop = if (artworkBackdrop != null && backdrop != null && artworkBackdrop !== backdrop)
         rememberCombinedBackdrop(artworkBackdrop, backdrop) else backdrop

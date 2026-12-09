@@ -25,9 +25,7 @@ internal data class SpineTraits(
     val pose: SpinePose,
     /** Lean magnitude in degrees; only used when the book ends up leaning. */
     val leanDegrees: Float,
-    val dropJitterMs: Int,
-    /** Rotation while falling, settled to the final angle on landing. */
-    val dropTilt: Float
+    val stackJitter: Int
 )
 
 /**
@@ -55,10 +53,7 @@ internal data class PlacedSpine(
     val height: Float,
     val lift: Float,
     val pose: SpinePose,
-    val angle: Float,
-    /** Position in the page, for the drop stagger. */
-    val order: Int,
-    val traits: SpineTraits
+    val angle: Float
 )
 
 internal data class SpineRow(val items: List<PlacedSpine>)
@@ -127,9 +122,7 @@ internal object SpineLayout {
         }
         val lean = 7f + random.nextFloat() * 6f
         val jitter = random.nextInt(0, 70)
-        val tiltRange = if (pose == SpinePose.Flat) 25f else 8f
-        val tilt = (random.nextFloat() * 2f - 1f) * tiltRange
-        return SpineTraits(thickness, heightFraction, pose, lean, jitter, tilt)
+        return SpineTraits(thickness, heightFraction, pose, lean, jitter)
     }
 
     /**
@@ -148,7 +141,6 @@ internal object SpineLayout {
         val pageRows = mutableListOf<SpineRow>()
         val row = mutableListOf<PlacedSpine>()
         var cursor = 0f
-        var order = 0
         var stackSize = 0
         var stackX = 0f
         var stackWidth = 0f
@@ -162,7 +154,6 @@ internal object SpineLayout {
             if (pageRows.size == rows) {
                 pages += SpinePage(pageRows.toList())
                 pageRows.clear()
-                order = 0
             }
         }
 
@@ -185,11 +176,11 @@ internal object SpineLayout {
                     stackX + length <= shelfWidth &&
                     stackHeight + thick <= maxBookHeight * MAX_STACK_HEIGHT_FRACTION
                 ) {
-                    val offset = ((traits.dropJitterMs % 9) - 4).toFloat()
+                    val offset = ((traits.stackJitter % 9) - 4).toFloat()
                     val x = (stackX + (stackWidth - length) / 2f + offset)
                         .coerceIn(stackX, maxOf(stackX, shelfWidth - length))
                     row += PlacedSpine(entry.id, entry.isFolder, x, length, thick, stackHeight,
-                        SpinePose.Flat, 0f, order++, traits)
+                        SpinePose.Flat, 0f)
                     stackHeight += thick
                     stackSize++
                     cursor = maxOf(cursor, x + length + FLAT_GAP)
@@ -198,7 +189,7 @@ internal object SpineLayout {
                 // A flat book can stand instead whenever its horizontal footprint won't fit.
                 if (cursor + length <= shelfWidth) {
                     row += PlacedSpine(entry.id, entry.isFolder, cursor, length, thick, 0f,
-                        SpinePose.Flat, 0f, order++, traits)
+                        SpinePose.Flat, 0f)
                     stackX = cursor
                     stackWidth = length
                     stackHeight = thick
@@ -222,7 +213,7 @@ internal object SpineLayout {
                 val right = x + (width * cos(radians)).toFloat()
                 if (right <= shelfWidth) {
                     row += PlacedSpine(entry.id, entry.isFolder, x, width, leanHeight, 0f,
-                        SpinePose.Leaning, -degrees, order++, traits)
+                        SpinePose.Leaning, -degrees)
                     cursor = right + GAP
                     continue
                 }
@@ -249,7 +240,7 @@ internal object SpineLayout {
                     // the bottom-left corner stands on the board, the bottom-right lifts off it.
                     val x = cursor + (height * sin(radians)).toFloat()
                     row += PlacedSpine(entry.id, entry.isFolder, x, width, height, 0f,
-                        SpinePose.Leaning, -traits.leanDegrees, order++, traits)
+                        SpinePose.Leaning, -traits.leanDegrees)
                     cursor += footprint + GAP
                     continue
                 }
@@ -259,7 +250,7 @@ internal object SpineLayout {
 
             if (cursor + width > shelfWidth && row.isNotEmpty()) closeRow()
             row += PlacedSpine(entry.id, entry.isFolder, cursor, width, height, 0f,
-                SpinePose.Upright, 0f, order++, traits)
+                SpinePose.Upright, 0f)
             cursor += width + GAP
         }
 

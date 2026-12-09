@@ -122,6 +122,7 @@ import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
 import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
 import com.huangder.lumibooks.ui.theme.resolveAppFontFamily
 import com.huangder.lumibooks.ui.theme.AppSpace
+import com.huangder.lumibooks.ui.theme.AppRadius
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -145,13 +146,6 @@ private val HighlightRuleDanger: Color
         Color(0xFFD45F58)
     }
 
-private data class HighlightImportPreview(
-    val bytes: ByteArray,
-    val valid: Int,
-    val duplicate: Int,
-    val conflict: Int,
-    val unsupported: Int
-)
 
 @Composable
 internal fun rememberHighlightRulesSheetState(): HighlightRulesSheetState {
@@ -186,411 +180,167 @@ internal class HighlightRulesSheetState(val listState: LazyListState) {
     }
 }
 
+/**
+ * Highlight rules inside the reader's rule sheet. Import, export and batch deletion live on the
+ * management page; the editor is presented by the sheet host in place of the sheet.
+ */
 @Composable
-internal fun HighlightRulesSheet(
-    visible: Boolean,
-    requestClose: Boolean = false,
+internal fun HighlightRulesPane(
     rules: List<HighlightRule>,
-    customFonts: List<CustomFontPreset> = emptyList(),
     materializeNotes: Boolean,
     scanState: HighlightRuleScanState,
-    eInkModeEnabled: Boolean,
-    backdrop: Backdrop? = null,
     onMaterializeChange: (Boolean) -> Unit,
-    onSaveRule: (HighlightRule) -> Unit,
+    onAddRule: () -> Unit,
+    onEditRule: (HighlightRule) -> Unit,
     onDuplicateRule: (HighlightRule) -> Unit,
     onDeleteRule: (String) -> Unit,
     onRuleEnabledChange: (String, Boolean) -> Unit,
     onMoveRule: (String, Int) -> Unit,
-    onImportRules: suspend (ByteArray, Boolean) -> HighlightRuleImportResult,
-    onExportRules: (Boolean) -> ByteArray,
-    onImportFont: suspend (Uri, String) -> CustomFontPreset? = { _, _ -> null },
     onCancelScan: () -> Unit,
     onRebuild: () -> Unit,
-    state: HighlightRulesSheetState? = null,
-    onDismiss: () -> Unit
+    modifier: Modifier = Modifier,
+    state: HighlightRulesSheetState? = null
 ) {
-    if (!visible) return
-
     val sheetState = state ?: rememberHighlightRulesSheetState()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val sheetOffset = remember { Animatable(1f) }
-    var isClosing by remember { mutableStateOf(false) }
-    var editingRule by remember { mutableStateOf<HighlightRule?>(null) }
     var deleteRule by remember { mutableStateOf<HighlightRule?>(null) }
-    var importPreview by remember { mutableStateOf<HighlightImportPreview?>(null) }
-    var exportData by remember { mutableStateOf<ByteArray?>(null) }
-    val predictiveBackProgress = ConfigurableBottomSheetBackHandler { isClosing = true }
 
     SideEffect { sheetState.restoreMovedRulePosition(rules) }
 
-    LaunchedEffect(Unit) {
-        sheetOffset.snapTo(1f)
-        if (eInkModeEnabled) sheetOffset.snapTo(0f) else sheetOffset.animateBottomSheetIn()
-    }
-    LaunchedEffect(requestClose) {
-        if (requestClose) isClosing = true
-    }
-    LaunchedEffect(isClosing) {
-        if (isClosing) {
-            if (eInkModeEnabled) sheetOffset.snapTo(1f) else sheetOffset.animateBottomSheetOut()
-            onDismiss()
-        }
-    }
-
-    fun showImportError(error: Throwable) {
-        Toast.makeText(
-            context,
-            context.getString(
-                R.string.highlight_rules_import_failed,
-                error.message ?: context.getString(R.string.error)
-            ),
-            Toast.LENGTH_LONG
-        ).show()
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            runCatching {
-                val bytes = withContext(Dispatchers.IO) { readRuleBytes(context, uri) }
-                analyzeImport(bytes, rules)
-            }.onSuccess { importPreview = it }
-                .onFailure(::showImportError)
-        }
-    }
-    fun writeExport(uri: Uri?) {
-        val data = exportData
-        exportData = null
-        if (uri == null || data == null) return
-        scope.launch {
-            val succeeded = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri, "w")?.use { it.write(data) }
-                        ?: error("No output stream")
-                }.isSuccess
-            }
-            Toast.makeText(
-                context,
-                if (succeeded) R.string.highlight_rules_export_success else R.string.highlight_rules_export_failed,
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-    val jsonExportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-        ::writeExport
-    )
-    val zipExportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip"),
-        ::writeExport
-    )
-
-    Box(Modifier.fillMaxSize()) {
-        if (editingRule == null) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    AppColors.Scrim.copy(alpha = 0.20f * (1f - sheetOffset.value.coerceIn(0f, 1f)))
-                )
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() }
-                ) { isClosing = true }
-        )
-
-        LiquidGlassColumnSheetContainer(
-            modifier = adaptiveSheetFrame(heightFraction = if (rules.isEmpty()) 0.56f else 0.90f)
-                .materialBottomSheetMotion(sheetOffset.value, predictiveBackProgress),
-            contentModifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding()
-                .padding(start = 24.dp, top = 20.dp, end = 24.dp, bottom = 16.dp),
-            fallbackColor = AppColors.CardBg,
-            shape = AppRoundedCornerShape(topStart = AppPresentation.SheetCorner, topEnd = AppPresentation.SheetCorner),
-            backdrop = backdrop,
-            forceFallback = eInkModeEnabled
-        ) {
+    Column(modifier.fillMaxWidth()) {
+    LazyColumn(
+        state = sheetState.listState,
+        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(Modifier.fillMaxWidth(), shape = AppRoundedCornerShape(AppRadius.lg), color = AppColors.BgGray) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LiquidGlassIconButton(
-                    imageVector = AppIcons.X,
-                    contentDescription = stringResource(R.string.close),
-                    onClick = { isClosing = true },
-                    size = 44.dp,
-                    iconSize = 20.dp,
-                    contentColor = AppColors.TextPrimary,
-                    normalContainerColor = AppColors.BgGray
-                )
-                Spacer(Modifier.width(AppSpace.sm))
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
-                        text = stringResource(R.string.highlight_rules_title),
+                        stringResource(R.string.highlight_rules_note_switch),
                         color = AppColors.TextPrimary,
-                        fontSize = AppType.Section,
-                        fontFamily = resolveAppFontFamily(KaiTi),
-                        fontWeight = FontWeight.Bold
+                        fontSize = AppType.Body,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = stringResource(R.string.highlight_rules_subtitle),
+                        stringResource(R.string.highlight_rules_note_switch_hint),
                         color = AppColors.TextSecondary,
                         fontSize = AppType.Caption
                     )
                 }
+                LiquidGlassSwitch(
+                    checked = materializeNotes,
+                    onCheckedChange = onMaterializeChange
+                )
             }
-
-            LazyColumn(
-                state = sheetState.listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    top = 16.dp,
-                    bottom = 12.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.highlight_rules_note_switch),
-                                color = AppColors.TextPrimary,
-                                fontSize = AppType.Body,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                stringResource(R.string.highlight_rules_note_switch_hint),
-                                color = AppColors.TextSecondary,
-                                fontSize = AppType.Caption
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        LiquidGlassSwitch(
-                            checked = materializeNotes,
-                            onCheckedChange = onMaterializeChange
-                        )
-                    }
-                }
-
-                item {
-                    HighlightScanStatus(
-                        state = scanState,
-                        materializeNotes = materializeNotes,
-                        onCancel = onCancelScan,
-                        onRebuild = onRebuild
-                    )
-                }
-
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            RuleCommandButton(
-                                icon = AppIcons.Plus,
-                                label = stringResource(R.string.highlight_rules_add),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                editingRule = HighlightRule(
-                                    id = UUID.randomUUID().toString(),
-                                    name = "",
-                                    pattern = "",
-                                    position = (rules.maxOfOrNull(HighlightRule::position) ?: -1) + 1
-                                )
-                            }
-                            RuleCommandButton(
-                                icon = AppIcons.DownloadSimple,
-                                label = stringResource(R.string.highlight_rules_import),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                importLauncher.launch(
-                                    arrayOf("application/json", "application/zip", "application/octet-stream")
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            RuleCommandButton(
-                                icon = AppIcons.UploadSimple,
-                                label = stringResource(R.string.highlight_rules_export_json),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                exportData = onExportRules(false)
-                                jsonExportLauncher.launch(exportFileName(false))
-                            }
-                            RuleCommandButton(
-                                icon = AppIcons.Archive,
-                                label = stringResource(R.string.highlight_rules_export_zip),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                exportData = onExportRules(true)
-                                zipExportLauncher.launch(exportFileName(true))
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.highlight_rules_count, rules.size),
-                            color = AppColors.TextPrimary,
-                            fontSize = AppType.BodySmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    HorizontalDivider(color = AppColors.Divider)
-                }
-
-                if (rules.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.highlight_rules_empty),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                            color = AppColors.TextSecondary,
-                            fontSize = AppType.BodySmall
-                        )
-                    }
-                }
-
-                itemsIndexed(rules, key = { _, rule -> rule.id }) { index, rule ->
-                    HighlightRuleRow(
-                        rule = rule,
-                        canMoveUp = index > 0,
-                        canMoveDown = index < rules.lastIndex,
-                        onEnabledChange = { onRuleEnabledChange(rule.id, it) },
-                        onEdit = { editingRule = rule },
-                        onDuplicate = { onDuplicateRule(rule) },
-                        onDelete = { deleteRule = rule },
-                        onMoveUp = {
-                            sheetState.recordMove(rule.id, index)
-                            onMoveRule(rule.id, -1)
-                        },
-                        onMoveDown = {
-                            sheetState.recordMove(rule.id, index)
-                            onMoveRule(rule.id, 1)
-                        }
-                    )
-                }
-
-                item {
-                    Text(
-                        stringResource(R.string.highlight_rules_compat_notice),
-                        color = AppColors.TextSecondary,
-                        fontSize = AppType.Caption,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
             }
         }
+
+        item {
+            HighlightScanStatus(
+                state = scanState,
+                materializeNotes = materializeNotes,
+                onCancel = onCancelScan,
+                onRebuild = onRebuild
+            )
+        }
+
+        item {
+            Text(
+                stringResource(R.string.highlight_rules_count, rules.size),
+                color = AppColors.TextSecondary,
+                fontSize = AppType.Footnote,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+            )
+        }
+
+        if (rules.isEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.highlight_rules_empty),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                    color = AppColors.TextSecondary,
+                    fontSize = AppType.Footnote,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        }
+
+        itemsIndexed(rules, key = { _, rule -> rule.id }) { index, rule ->
+            HighlightRuleRow(
+                rule = rule,
+                canMoveUp = index > 0,
+                canMoveDown = index < rules.lastIndex,
+                onEnabledChange = { onRuleEnabledChange(rule.id, it) },
+                onEdit = { onEditRule(rule) },
+                onDuplicate = { onDuplicateRule(rule) },
+                onDelete = { deleteRule = rule },
+                onMoveUp = {
+                    sheetState.recordMove(rule.id, index)
+                    onMoveRule(rule.id, -1)
+                },
+                onMoveDown = {
+                    sheetState.recordMove(rule.id, index)
+                    onMoveRule(rule.id, 1)
+                }
+            )
+        }
+
+        item {
+            Text(
+                stringResource(R.string.highlight_rules_compat_notice),
+                color = AppColors.TextSecondary,
+                fontSize = AppType.Footnote,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
         }
     }
-
-    editingRule?.let { rule ->
-        HighlightRuleEditorSheet(
-            rule = rule,
-            forceFallback = eInkModeEnabled,
-            backdrop = backdrop,
-            customFonts = customFonts,
-            onImportFont = onImportFont,
-            onDismiss = {
-                scope.launch {
-                    sheetOffset.snapTo(1f)
-                    editingRule = null
-                    if (eInkModeEnabled) sheetOffset.snapTo(0f) else sheetOffset.animateBottomSheetIn()
-                }
-            },
-            onSave = {
-                onSaveRule(it)
-            }
-        )
+    // Pinned like the purification and TOC add buttons.
+    LiquidGlassButton(
+        onClick = onAddRule,
+        tintedColor = AppColors.Accent,
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+    ) {
+        Icon(AppIcons.Plus, null, Modifier.size(18.dp), tint = AppColors.OnAccent)
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.highlight_rules_add), color = AppColors.OnAccent,
+            fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold)
+    }
     }
 
     deleteRule?.let { rule ->
-            LiquidGlassAlertDialog(
-                onDismissRequest = { deleteRule = null },
-                backdrop = backdrop,
-                contentScrimColor = AppColors.CardBg.copy(alpha = 0.82f),
-                backgroundScrimColor = Color.Black.copy(alpha = 0.10f),
-                fallbackBlurRadius = 0.dp,
-                transparencyOverride = 0.24f,
-                titleText = stringResource(R.string.highlight_rule_delete_title),
-                text = {
-                    Text(
-                        stringResource(R.string.highlight_rule_delete_message, rule.name),
-                        color = AppColors.TextSecondary,
-                        fontSize = AppType.BodySmall
-                    )
-                },
-                actions = listOf(
-                    AppDialogAction(
-                        text = stringResource(R.string.delete),
-                        onClick = {
-                            onDeleteRule(rule.id)
-                            deleteRule = null
-                        },
-                        role = AppDialogActionRole.Destructive,
-                        tintedColor = HighlightRuleDanger,
-                        contentColor = Color.White
-                    ),
-                    AppDialogAction(
-                        text = stringResource(R.string.cancel),
-                        onClick = { deleteRule = null },
-                        role = AppDialogActionRole.Cancel,
-                        tintedColor = AppColors.BgGray,
-                        contentColor = AppColors.TextPrimary
-                    )
-                ))
-    }
-
-    importPreview?.let { preview ->
         LiquidGlassAlertDialog(
-            onDismissRequest = { importPreview = null },
-            backdrop = backdrop,
+            onDismissRequest = { deleteRule = null },
             contentScrimColor = AppColors.CardBg.copy(alpha = 0.82f),
-            backgroundScrimColor = Color.Black.copy(alpha = 0.10f),
-            fallbackBlurRadius = 0.dp,
-            transparencyOverride = 0.24f,
-            titleText = stringResource(R.string.highlight_rules_import_preview),
+            titleText = stringResource(R.string.highlight_rule_delete_title),
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.highlight_rules_import_valid, preview.valid), color = AppColors.TextPrimary)
-                    Text(stringResource(R.string.highlight_rules_import_duplicate, preview.duplicate), color = AppColors.TextSecondary)
-                    Text(stringResource(R.string.highlight_rules_import_conflict, preview.conflict), color = AppColors.TextSecondary)
-                    Text(stringResource(R.string.highlight_rules_import_unsupported, preview.unsupported), color = AppColors.TextSecondary)
-                }
+                Text(
+                    stringResource(R.string.highlight_rule_delete_message, rule.name),
+                    color = AppColors.TextSecondary,
+                    fontSize = AppType.BodySmall
+                )
             },
             actions = listOf(
                 AppDialogAction(
-                    stringResource(R.string.highlight_rules_import_keep),
-                    {
-                        importPreview = null
-                        scope.launch { importRules(context, preview.bytes, false, onImportRules) }
-                    }
-                ),
-                AppDialogAction(
-                    stringResource(R.string.highlight_rules_import_replace),
-                    {
-                        importPreview = null
-                        scope.launch { importRules(context, preview.bytes, true, onImportRules) }
+                    text = stringResource(R.string.delete),
+                    onClick = {
+                        onDeleteRule(rule.id)
+                        deleteRule = null
                     },
-                    AppDialogActionRole.Secondary
+                    role = AppDialogActionRole.Destructive,
+                    tintedColor = HighlightRuleDanger,
+                    contentColor = Color.White
                 ),
                 AppDialogAction(
-                    stringResource(R.string.cancel),
-                    { importPreview = null },
-                    AppDialogActionRole.Cancel
+                    text = stringResource(R.string.cancel),
+                    onClick = { deleteRule = null },
+                    role = AppDialogActionRole.Cancel,
+                    tintedColor = AppColors.BgGray,
+                    contentColor = AppColors.TextPrimary
                 )
             ))
     }
@@ -709,7 +459,7 @@ private fun HighlightRuleRow(
     val error = remember(rule) { HighlightRuleMatcher.validationError(rule) }
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("highlight-rule-${rule.id}"),
-        shape = AppRoundedCornerShape(18.dp),
+        shape = AppRoundedCornerShape(AppRadius.lg),
         color = AppColors.BgGray
     ) {
         Column(Modifier.padding(14.dp)) {
@@ -790,12 +540,12 @@ private fun RuleIconButton(
 }
 
 @Composable
-private fun HighlightRuleEditorSheet(
+internal fun HighlightRuleEditorSheet(
     rule: HighlightRule,
     forceFallback: Boolean = false,
     backdrop: Backdrop? = null,
     customFonts: List<CustomFontPreset> = emptyList(),
-    onImportFont: suspend (Uri, String) -> CustomFontPreset? = { _, _ -> null },
+    onImportFont: (suspend (Uri, String) -> CustomFontPreset?)? = null,
     onDismiss: () -> Unit,
     onSave: (HighlightRule) -> Unit
 ) {
@@ -1463,7 +1213,7 @@ private fun RuleFontSelector(
     customFonts: List<CustomFontPreset>,
     forceSolidMenu: Boolean,
     onFontChange: (String) -> Unit,
-    onImportFont: suspend (Uri, String) -> CustomFontPreset?
+    onImportFont: (suspend (Uri, String) -> CustomFontPreset?)?
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1474,7 +1224,7 @@ private fun RuleFontSelector(
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
             val displayName = withContext(Dispatchers.IO) { importedFontDisplayName(context, uri) }
-            onImportFont(uri, displayName)?.let { onFontChange(it.fontTypeKey) }
+            onImportFont?.invoke(uri, displayName)?.let { onFontChange(it.fontTypeKey) }
         }
     }
     val bodyLabel = stringResource(R.string.highlight_rule_font_body)
@@ -1494,8 +1244,11 @@ private fun RuleFontSelector(
             family = rememberRuleFontFamily(preset.path)
         )
     }
-    val options = listOf(RuleFontOption("", bodyLabel, FontFamily.Default)) +
-        customOptions + RuleFontOption("__import__", importLabel, FontFamily.Default, isImport = true)
+    val options = buildList {
+        add(RuleFontOption("", bodyLabel, FontFamily.Default))
+        addAll(customOptions)
+        if (onImportFont != null) add(RuleFontOption("__import__", importLabel, FontFamily.Default, isImport = true))
+    }
     val selected = options.firstOrNull { it.key == effectiveCurrentFontType }
         ?: RuleFontOption(effectiveCurrentFontType, unavailableLabel, FontFamily.Default)
     val selectOption: (RuleFontOption) -> Unit = { option ->
@@ -1530,16 +1283,13 @@ private fun RuleFontSelector(
                             forceSolid = forceSolidMenu,
                             surfaceColor = fontMenuSurfaceColor,
                             contentColor = fontMenuContentColor,
-                            items = options.filterNot(RuleFontOption::isImport).map { option ->
+                            items = options.map { option ->
                                 LiquidGlassMenuItem(
                                     label = option.label,
-                                     selected = option.key == effectiveCurrentFontType,
-                                    onClick = { onFontChange(option.key) }
+                                    selected = option.key == effectiveCurrentFontType,
+                                    onClick = { selectOption(option) }
                                 )
-                            } + LiquidGlassMenuItem(
-                                label = importLabel,
-                                onClick = { selectOption(options.last()) }
-                            ),
+                            },
                             content = { enabled, select ->
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     options.forEach { option ->
@@ -1798,67 +1548,6 @@ private fun parseRuleColor(value: String): Int? {
     return runCatching { android.graphics.Color.parseColor(value.trim()) }.getOrNull()
 }
 
-private fun analyzeImport(bytes: ByteArray, current: List<HighlightRule>): HighlightImportPreview {
-    val incoming = HighlightRuleCodec.decode(bytes)
-    val analysis = HighlightRuleImportPlanner.analyze(current, incoming)
-    return HighlightImportPreview(
-        bytes = bytes,
-        valid = analysis.supported,
-        duplicate = analysis.duplicates,
-        conflict = analysis.conflicts,
-        unsupported = analysis.unsupported
-    )
-}
 
-private suspend fun importRules(
-    context: android.content.Context,
-    bytes: ByteArray,
-    replace: Boolean,
-    importer: suspend (ByteArray, Boolean) -> HighlightRuleImportResult
-) {
-    runCatching { importer(bytes, replace) }
-        .onSuccess { result ->
-            Toast.makeText(
-                context,
-                context.getString(
-                    R.string.highlight_rules_import_result,
-                    result.imported,
-                    result.skipped,
-                    result.renamedConflicts
-                ),
-                Toast.LENGTH_LONG
-            ).show()
-        }
-        .onFailure { error ->
-            Toast.makeText(
-                context,
-                context.getString(
-                    R.string.highlight_rules_import_failed,
-                    error.message ?: context.getString(R.string.error)
-                ),
-                Toast.LENGTH_LONG
-            ).show()
-        }
-}
 
-private fun readRuleBytes(context: android.content.Context, uri: Uri): ByteArray {
-    val input = context.contentResolver.openInputStream(uri) ?: error("Unable to open file")
-    input.use { stream ->
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8 * 1024)
-        var total = 0
-        while (true) {
-            val count = stream.read(buffer)
-            if (count < 0) break
-            total += count
-            require(total <= HighlightRuleCodec.MAX_IMPORT_BYTES) { "规则文件不能超过 5 MB" }
-            output.write(buffer, 0, count)
-        }
-        return output.toByteArray()
-    }
-}
 
-private fun exportFileName(zip: Boolean): String {
-    val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
-    return "LUMI-高亮规则-$date.${if (zip) "zip" else "json"}"
-}

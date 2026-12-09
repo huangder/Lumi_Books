@@ -37,6 +37,8 @@ class EpubLiveTurnRenderingTest {
     @Before fun setUp() {
         val screen = activity.setup().get()
         host = EpubPageTurnHost(screen)
+        host.ensurePreloadView(EpubPageTurnHost.PreloadSlot.PREVIOUS)
+        host.ensurePreloadView(EpubPageTurnHost.PreloadSlot.NEXT)
         screen.setContentView(host, android.view.ViewGroup.LayoutParams(400, 800))
         host.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
@@ -64,6 +66,29 @@ class EpubLiveTurnRenderingTest {
     }
 
     @After fun tearDown() { host.release(); activity.pause().stop().destroy() }
+
+    @Test fun openingCreatesOnlyTheActiveWebViewUntilAPageIsRequested() {
+        val openingHost = EpubPageTurnHost(activity.get())
+        try {
+            val next = EpubPageTurnHost.PreloadSlot.NEXT
+            val previous = EpubPageTurnHost.PreloadSlot.PREVIOUS
+            val active = openingHost.activeWebView
+            val created = mutableListOf<EpubContentWebView>()
+            openingHost.onPreloadViewCreated = { created.add(it) }
+
+            openingHost.setCurrentPage(0, 0, 3)
+            openingHost.markPreloadLoading(previous, null, 1)
+            assertEquals(listOf(active), openingHost.allWebViews())
+
+            openingHost.markPreloadLoading(next, EpubPageTarget(0, 1), 2)
+            val staged = openingHost.ensurePreloadView(next)
+            assertEquals(listOf(staged), created)
+            assertEquals(listOf(active, staged), openingHost.allWebViews())
+            assertNull(openingHost.preloadView(previous))
+        } finally {
+            openingHost.release()
+        }
+    }
 
     @Test fun warmChapterMovesIntoNeighbourWithoutReplacingActiveOrReloading() {
         assertTrue(host.ensureWarmPage())

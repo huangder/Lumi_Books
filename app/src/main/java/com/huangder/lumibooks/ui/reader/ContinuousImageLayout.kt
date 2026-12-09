@@ -3,6 +3,7 @@ package com.huangder.lumibooks.ui.reader
 import android.graphics.Paint
 import android.graphics.RectF
 import android.text.Spannable
+import android.text.SpannableString
 import android.text.Layout
 import android.text.Spanned
 import android.text.TextPaint
@@ -143,12 +144,25 @@ internal fun protectContinuousImageHeights(
     )
 }
 
+/** Reuse the decoded chapter and its spans while adjusting line spacing for the gloss band. */
+internal fun continuousTextWithGlossSpacing(text: CharSequence, bandPx: Float): CharSequence {
+    if (bandPx <= 0f || text !is Spanned) return text
+    val height = text.getSpans(0, text.length, ContinuousLineHeight::class.java).singleOrNull() ?: return text
+    return SpannableString(text).apply {
+        removeSpan(height)
+        setSpan(height.withGlossBand(bandPx), text.getSpanStart(height), text.getSpanEnd(height), text.getSpanFlags(height))
+    }
+}
+
 private class ContinuousLineHeight(
     private val multiplier: Float,
     private val lineSpacingExtraPx: Float,
     private val comicGaps: List<IntRange>,
     private val paragraphSpacers: List<Pair<IntRange, Int>>
 ) : LineHeightSpan.WithDensity {
+    fun withGlossBand(bandPx: Float) =
+        ContinuousLineHeight(multiplier, lineSpacingExtraPx + bandPx, comicGaps, paragraphSpacers)
+
     override fun chooseHeight(
         text: CharSequence, start: Int, end: Int, spanstartv: Int, v: Int,
         fm: Paint.FontMetricsInt

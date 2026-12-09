@@ -145,7 +145,7 @@ internal fun SelectionActionBar(
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = AppSpace.lg, vertical = 12.dp)
                 .then(if (eInk) Modifier else Modifier.shadow(14.dp, shape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow))
-                .cardOutline(shape).clip(shape).lumiCardSurface(shape = shape)
+                .cardOutline(shape).clip(shape).lumiCardSurface(shape = shape, showOutline = false)
                 .then(if (eInk) Modifier.border(1.dp, Color.Black, shape) else Modifier)
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically

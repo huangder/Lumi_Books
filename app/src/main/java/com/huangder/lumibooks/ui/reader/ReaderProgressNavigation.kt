@@ -5,6 +5,20 @@ internal data class GlobalProgressTarget(
     val chapterFraction: Float
 )
 
+internal fun mapCatalogProgress(
+    progressPercent: Float,
+    chapterCount: Int,
+    chapterIndex: Int?,
+    excludeLeadingCover: Boolean
+): GlobalProgressTarget? {
+    if (chapterIndex == null) return mapGlobalProgress(progressPercent, chapterCount, excludeLeadingCover)
+    if (chapterIndex !in 0 until chapterCount) return null
+    return GlobalProgressTarget(chapterIndex, normalizedProgressPercent(progressPercent) / 100f)
+}
+
+private fun normalizedProgressPercent(percent: Float): Float =
+    if (percent.isFinite()) percent.coerceIn(0f, 100f) else 0f
+
 internal fun mapGlobalProgress(
     progressPercent: Float,
     chapterCount: Int,
@@ -12,11 +26,7 @@ internal fun mapGlobalProgress(
 ): GlobalProgressTarget? {
     if (chapterCount <= 0) return null
 
-    val normalizedProgress = if (progressPercent.isFinite()) {
-        progressPercent.coerceIn(0f, 100f)
-    } else {
-        0f
-    }
+    val normalizedProgress = normalizedProgressPercent(progressPercent)
     val firstContentChapter = if (excludeLeadingCover && chapterCount > 1) 1 else 0
     if (normalizedProgress == 0f) return GlobalProgressTarget(0, 0f)
     val rawPosition = normalizedProgress / 100f * (chapterCount - firstContentChapter)
@@ -44,12 +54,27 @@ internal fun pdfPageIndexForProgress(
     progressPercent: Float,
     pageCount: Int
 ): Int {
-    val normalizedProgress = if (progressPercent.isFinite()) {
-        progressPercent.coerceIn(0f, 100f)
-    } else {
-        0f
+    return pageIndexForChapterFraction(normalizedProgressPercent(progressPercent) / 100f, pageCount)
+}
+
+internal fun catalogPageProgressPercent(pageIndex: Int, pageCount: Int): Float = when {
+    pageCount <= 0 -> 0f
+    pageCount == 1 -> 100f
+    else -> pageIndex.coerceIn(0, pageCount - 1).toFloat() / (pageCount - 1) * 100f
+}
+
+internal fun rasterCatalogChapterRange(
+    currentPage: Int,
+    pageCount: Int,
+    chapterStarts: List<Int>
+): IntRange {
+    var first = 0
+    var end = pageCount
+    for (start in chapterStarts) {
+        if (start in first..currentPage) first = start
+        if (start > currentPage && start < end) end = start
     }
-    return pageIndexForChapterFraction(normalizedProgress / 100f, pageCount)
+    return first until end
 }
 
 internal class CatalogProgressDragSession {

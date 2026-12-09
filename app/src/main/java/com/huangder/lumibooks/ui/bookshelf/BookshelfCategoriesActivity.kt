@@ -3,7 +3,6 @@ package com.huangder.lumibooks.ui.bookshelf
 import com.huangder.lumibooks.ui.animation.pagePushToolbarItem
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
-import com.huangder.lumibooks.ui.theme.cardOutline
 import com.huangder.lumibooks.ui.components.lumiCardSurface
 import androidx.compose.ui.draw.shadow
 import com.huangder.lumibooks.ui.animation.lumiPressable
@@ -166,6 +165,7 @@ class BookshelfCategoriesActivity : ComponentActivity() {
                 dynamicColor = effectiveTheme == "material3",
                 appTheme = appTheme,
                 lumiBackgroundScene = com.huangder.lumibooks.ui.theme.LumiBackgroundScene.SECONDARY,
+                themePageGroup = com.huangder.lumibooks.ui.theme.AppPageGroup.LIBRARY,
                 appAccentColor = appAccentColor,
                 liquidGlassTransparency = liquidGlassTransparency,
                 liquidGlassHdrHighlightEnabled = liquidGlassHdrHighlightEnabled && !eInkMode,
@@ -739,7 +739,6 @@ private fun CategoryGroup(title: String, content: @Composable androidx.compose.f
     Column(
         modifier = Modifier.fillMaxWidth()
             .shadow(6.dp, shape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow)
-            .cardOutline(shape)
             .clip(shape)
             .lumiCardSurface(shape = shape)
     ) {
@@ -788,7 +787,6 @@ private fun CategoryRow(
                 .height(maxOf(60f, 56f * androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)
                 .lumiPressable(interaction, pressedScale = .98f, pressedAlpha = 1f)
                 .shadow(6.dp, shape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow)
-                .cardOutline(shape)
                 .clip(shape)
                 .lumiCardSurface(shape = shape)
                 .lumiPressTint(interaction)
@@ -913,6 +911,7 @@ private fun CategoryBooksPage(
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val contextMenuState = rememberBookContextMenuState()
+    val exportBooks = rememberBookExportAction()
     var isEditing by remember { mutableStateOf(false) }
     var selectedBookIds by remember { mutableStateOf(emptySet<String>()) }
     var expandedListBookId by remember { mutableStateOf<String?>(null) }
@@ -1062,6 +1061,9 @@ private fun CategoryBooksPage(
                             com.huangder.lumibooks.ui.components.SelectionAction(AppIcons.TextT, stringResource(R.string.book_metadata_repair_action)) {
                                 metadataRepairBookIds = selectedBookIds.toSet()
                             },
+                            com.huangder.lumibooks.ui.components.SelectionAction(AppIcons.DownloadSimple, stringResource(R.string.book_export_action)) {
+                                exportBooks(books.filter { it.id in selectedBookIds })
+                            },
                             com.huangder.lumibooks.ui.components.SelectionAction(AppIcons.Trash, stringResource(R.string.delete), destructive = true) {
                                 pendingDeleteBooks = books.filter { it.id in selectedBookIds }
                                 showDeleteConfirm = true
@@ -1075,7 +1077,6 @@ private fun CategoryBooksPage(
                     books = books,
                     tagNamesByBook = tagNamesByBook,
                     isLoading = isLoading,
-                    playEntranceAnimation = false,
                     deletingBookIds = deletingBookIds,
                     isEditing = isEditing,
                     selectedBookIds = selectedBookIds,
@@ -1113,6 +1114,10 @@ private fun CategoryBooksPage(
                             Intent(context, BookNotesActivity::class.java).putExtra("bookId", it.id)
                         )
                     },
+                    onExportBook = { book ->
+                        expandedListBookId = null
+                        exportBooks(listOf(book))
+                    },
                     showAddBook = false,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1122,6 +1127,7 @@ private fun CategoryBooksPage(
             BookContextMenuOverlay(
                 state = contextMenuState,
                 onArchive = { pendingArchiveBookId = it.id },
+                onExportBook = { exportBooks(listOf(it)) },
                 onDelete = {
                     pendingDeleteBooks = listOf(it)
                     showDeleteConfirm = true

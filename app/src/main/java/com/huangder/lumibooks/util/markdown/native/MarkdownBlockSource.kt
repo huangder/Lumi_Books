@@ -12,6 +12,8 @@ import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.huangder.lumibooks.util.markdown.MarkdownRenderer
+import com.huangder.lumibooks.domain.model.ReaderPunctuationWidth
+import com.huangder.lumibooks.ui.reader.engine.formatReaderPunctuation
 import io.noties.markwon.Markwon
 import io.noties.prism4j.GrammarLocator
 import io.noties.prism4j.Prism4j
@@ -27,7 +29,8 @@ import java.io.File
 import java.util.regex.Pattern
 
 data class MarkdownRenderStyle(val width: Int, val height: Int, val fontSize: Float, val color: Int,
-    val dark: Boolean, val paragraphSpacing: Int = 0, val firstLineIndent: Float = 0f)
+    val dark: Boolean, val paragraphSpacing: Int = 0, val firstLineIndent: Float = 0f,
+    val punctuationWidth: ReaderPunctuationWidth = ReaderPunctuationWidth.DEFAULT)
 
 interface MarkdownBlockSource : AutoCloseable {
     val document: MarkdownDocument
@@ -172,8 +175,12 @@ class MarkwonBlockSource(
                 }
             }
             ensureActive()
-            if (!closed) cache.put(key, text)
-            text
+            val display = if (block.kind == "code") text else {
+                val codeRanges = block.runs.filter { it.style == "code" }.map { it.start until it.end }
+                formatReaderPunctuation(text, style.punctuationWidth, codeRanges) as Spanned
+            }
+            if (!closed) cache.put(key, display)
+            display
         }
     }
     override fun close() {

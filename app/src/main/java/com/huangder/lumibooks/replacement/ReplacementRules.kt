@@ -1,6 +1,7 @@
 package com.huangder.lumibooks.replacement
 
 import com.google.re2j.Pattern
+import com.huangder.lumibooks.domain.model.moveRule
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,10 +25,8 @@ internal data class BookReplacementRules(
     )
 
     fun move(id: String, delta: Int): BookReplacementRules {
-        val index = rules.indexOfFirst { it.id == id }
-        val target = index + delta
-        if (index < 0 || target !in rules.indices) return this
-        return copy(rules = rules.toMutableList().apply { add(target, removeAt(index)) })
+        val moved = rules.moveRule(id, delta, ReplacementRule::id)
+        return if (moved === rules) this else copy(rules = moved)
     }
 
     fun encode(): String = JSONObject().put("enabled", enabled).put(

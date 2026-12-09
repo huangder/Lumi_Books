@@ -31,9 +31,7 @@ internal data class ContinuousLayoutKey(
     val topMargin: Float,
     val bottomMargin: Float,
     val density: Float,
-    val fontScale: Float,
-    /** Foreign-language gloss band: part of every line's height. */
-    val glossBand: Float = 0f
+    val fontScale: Float
 )
 
 internal data class ContinuousViewportAnchor(

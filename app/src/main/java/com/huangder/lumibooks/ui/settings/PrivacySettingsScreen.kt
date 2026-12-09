@@ -48,7 +48,11 @@ import com.huangder.lumibooks.ui.components.GroupedRowDivider
 
 /** Settings → 隐私. Only hidden-library access is gated; archives open directly. */
 @Composable
-fun PrivacySettingsRoute(onBack: () -> Unit, lockViewModel: HiddenLibraryLockViewModel = hiltViewModel()) {
+fun PrivacySettingsRoute(
+    onBack: () -> Unit,
+    lockViewModel: HiddenLibraryLockViewModel = hiltViewModel(),
+    targetSection: String? = null
+) {
     val context = LocalContext.current
     val lock by lockViewModel.lockState.collectAsState()
     val biometricAvailable = remember { HiddenLibraryBiometrics.isAvailable(context) }
@@ -67,7 +71,7 @@ fun PrivacySettingsRoute(onBack: () -> Unit, lockViewModel: HiddenLibraryLockVie
                 } else null
             }
         ) {
-            DetailPage(stringResource(R.string.category_privacy), onBack) {
+            DetailPage(stringResource(R.string.category_privacy), onBack, targetSection) {
                 PrivacySettingsContent(
                     hasPasscode = lock.hasPasscode,
                     biometricAvailable = biometricAvailable,
@@ -130,6 +134,7 @@ internal fun PrivacySettingsContent(
         PrivacyCard {
             SettingsNavigationRow(
                 label = stringResource(R.string.hidden_library_title),
+                searchLabel = R.string.hidden_library_title,
                 supportingText = stringResource(
                     if (hasPasscode) R.string.privacy_hidden_library_summary else R.string.privacy_hidden_library_no_passcode
                 ),

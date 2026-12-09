@@ -5,6 +5,7 @@ import com.huangder.lumibooks.dictionary.DictionaryEntry
 import com.huangder.lumibooks.dictionary.DictionaryLookupResult
 import com.huangder.lumibooks.dictionary.DictionaryResult
 import com.huangder.lumibooks.dictionary.DictionarySense
+import com.huangder.lumibooks.data.local.entity.VocabularyWordEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -43,6 +44,32 @@ class GlossFormatterTest {
     @Test fun noLocalResultMeansNoGloss() {
         assertNull(GlossFormatter.fromLookup("xyz", DictionaryLookupResult()))
         assertNull(GlossFormatter.fromLookup("xyz", null))
+    }
+
+    @Test fun skipsAffixEntriesAndStripsLabelsBeforePickingASense() {
+        val lookup = DictionaryLookupResult(results = listOf(
+            DictionaryResult(descriptor("wiki-en-zh"), listOf(
+                entry("run", "prefix" to "无关义项"),
+                entry("run", "verb" to "[informal, dated]", "verb" to "［英］【口语】（旧） 跑；奔跑")
+            ))
+        ))
+        assertEquals("v.跑", GlossFormatter.fromLookup("run", lookup)?.gloss)
+        assertEquals("v.跑", GlossFormatter.glossFor(entry("run", "前綴" to "无关义项", "verb" to "跑")))
+    }
+
+    @Test fun savedDictionaryGlossesAreReformattedWhileCustomGlossesTakePriority() {
+        val word = VocabularyWordEntity(
+            id = "1", normalized = "run", displayWord = "Run", headword = "run",
+            pronunciation = "", language = "latn", gloss = "pref.无关 v.[informal] 跑",
+            glossSource = "wiki-en-zh", customGloss = null,
+            entryJson = entry("run", "prefix" to "无关", "verb" to "[informal] 跑").toJson().toString(),
+            firstBookId = null, lastBookId = null, contextSentence = null, chapterIndex = 0,
+            charOffset = 0, locatorJson = null, lookupCount = 1, mastered = false,
+            createdAt = 0, updatedAt = 0, deleted = false
+        )
+        assertEquals("v.跑", VocabularyRepository.buildGlossIndex(listOf(word), 1).forms["run"])
+        val edited = word.copy(customGloss = "自己的解释")
+        assertEquals("自己的解释", VocabularyRepository.buildGlossIndex(listOf(edited), 2).forms["run"])
     }
 
     @Test fun aiTextKeepsOnlyTheLeadingClause() {

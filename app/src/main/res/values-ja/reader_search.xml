@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_search_results">検索結果を表示</string>
+    <string name="reader_search_previous_result">前の検索結果</string>
+    <string name="reader_search_next_result">次の検索結果</string>
+    <string name="reader_search_close_results">検索結果を閉じる</string>
+</resources>

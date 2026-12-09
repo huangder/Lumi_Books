@@ -1336,11 +1336,9 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
             drawRoundedHighlight(canvas, spanned, textLayout, span, span.color)
         }
         spanned.getSpans(visibleStart, visibleEnd, TtsSentenceHighlightSpan::class.java).forEach { span ->
-            val inset = 8f * resources.displayMetrics.density
             readerHighlightPainter.drawTts(canvas, textLayout, spanned,
-                ReaderLineGeometry(textLayout, spanned, readerJustificationMode, readerForceLastLineJustification),
-                spanned.getSpanStart(span), spanned.getSpanEnd(span), span.appearance,
-                inset - totalPaddingLeft, width - inset - totalPaddingLeft)
+                readerDrawingGeometry(textLayout, spanned),
+                spanned.getSpanStart(span), spanned.getSpanEnd(span), span.appearance)
         }
         canvas.restoreToCount(saveCount)
     }

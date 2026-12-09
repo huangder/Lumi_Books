@@ -583,6 +583,7 @@
     <string name="pdf_back">返回</string>
     <string name="pdf_bookmark">書籤</string>
     <string name="pdf_toc">目錄</string>
+    <string name="pdf_toc_thumbnails">縮圖</string>
     <string name="pdf_close">關閉</string>
     <string name="pdf_page_desc">第%d頁</string>
     <string name="pdf_switch_to_horizontal">切換為左右翻頁</string>
@@ -1406,6 +1407,15 @@
     <string name="app_update_empty_changelog">暫無更新紀錄。</string>
     <string name="app_update_required_title">需要更新</string>
     <string name="app_update_default_title">發現新版本</string>
+    <string name="update_channel_title">更新管道</string>
+    <string name="update_channel_stable">正式版</string>
+    <string name="update_channel_beta">預覽版及正式版</string>
+    <string name="update_channel_preview_title">啟用預覽版更新？</string>
+    <string name="update_channel_preview_message">預覽版可能有錯誤或運作不穩定。建議安裝前備份資料。</string>
+    <string name="update_channel_preview_confirm">啟用預覽版</string>
+    <string name="app_update_beta_title">發現新的測試版</string>
+    <string name="app_update_beta_available_message">測試版 %1$s 已發佈，是否前往下載？</string>
+    <string name="app_update_beta_warning">測試版可能不夠穩定，建議更新前先備份資料。</string>
     <string name="app_update_changelog_label">更新紀錄</string>
     <string name="app_update_download_new_version">下載新版本</string>
     <string name="app_update_download">下載</string>
@@ -1482,6 +1492,7 @@
     <string name="pdf_annotation_eraser">橡皮擦</string>
     <string name="bookshelf_cover_flow">Cover Flow</string>
     <string name="bookshelf_spine_shelf">書脊</string>
+    <string name="bookshelf_tiles">磁貼</string>
     <string name="bookshelf_spine_sharp_covers">封面不模糊</string>
     <string name="spine_shelf_folder_count">%1$d 本</string>
     <string name="spine_menu_tags">標籤</string>

@@ -161,6 +161,101 @@ class UpdateCheckerTest {
         assertNull(UpdateChecker.evaluate(config.copy(notice = notice.copy(enabled = false)), "2.3.11", 17, 0, 0).notice)
     }
 
+    @Test
+    fun `stable channel ignores a newer beta`() {
+        val result = UpdateChecker.evaluate(channelConfig(stableCode = 18, betaCode = 19), "2.3.11", 18, 0, 0)
+        assertFalse(result.hasAppUpdate)
+        assertFalse(result.isBeta)
+    }
+
+    @Test
+    fun `beta channel offers a beta newer than stable`() {
+        val result = UpdateChecker.evaluate(
+            channelConfig(stableCode = 18, betaCode = 19), "2.3.11", 18, 0, 0, UpdateChecker.Channel.BETA
+        )
+        assertTrue(result.hasAppUpdate)
+        assertTrue(result.isBeta)
+        assertEquals(19L, result.latestVersionCode)
+        assertEquals("2.4.0-beta1", result.appVersion)
+        assertEquals(BETA_RELEASE, result.releaseUrl)
+    }
+
+    @Test
+    fun `beta channel falls back to stable once stable catches up`() {
+        val result = UpdateChecker.evaluate(
+            channelConfig(stableCode = 20, betaCode = 19), "2.4.0-beta1", 19, 0, 0, UpdateChecker.Channel.BETA
+        )
+        assertTrue(result.hasAppUpdate)
+        assertFalse(result.isBeta)
+        assertEquals(20L, result.latestVersionCode)
+        assertTrue(
+            UpdateChecker.evaluate(
+                channelConfig(stableCode = 19, betaCode = 19), "2.3.11", 18, 0, 0, UpdateChecker.Channel.BETA
+            ).let { it.hasAppUpdate && !it.isBeta }
+        )
+    }
+
+    @Test
+    fun `beta channel reports nothing when already on the latest beta`() {
+        val result = UpdateChecker.evaluate(
+            channelConfig(stableCode = 18, betaCode = 19), "2.4.0-beta1", 19, 0, 0, UpdateChecker.Channel.BETA
+        )
+        assertFalse(result.hasAppUpdate)
+    }
+
+    @Test
+    fun `beta block requires version code, name and link and honours enabled`() {
+        val full = betaJson()
+        val parsed = UpdateChecker.parseBeta(full)!!
+        assertEquals(19L, parsed.versionCode)
+        assertEquals("https://github.com/huangder/Lumi_Books/releases/download/Glow-beta1/app-universal-release.apk", parsed.releaseUrl)
+        assertNull(UpdateChecker.parseBeta(null))
+        assertNull(UpdateChecker.parseBeta(betaJson().put("enabled", false)))
+        assertNull(UpdateChecker.parseBeta(betaJson().apply { remove("latest_version_code") }))
+        assertNull(UpdateChecker.parseBeta(betaJson().apply { remove("latest_version_name") }))
+        assertNull(
+            UpdateChecker.parseBeta(betaJson().apply { remove("download_url"); remove("github_apk_url") })
+        )
+    }
+
+    @Test
+    fun `unknown channel storage value defaults to stable`() {
+        assertEquals(UpdateChecker.Channel.STABLE, UpdateChecker.Channel.fromStorage(null))
+        assertEquals(UpdateChecker.Channel.STABLE, UpdateChecker.Channel.fromStorage("nightly"))
+        assertEquals(UpdateChecker.Channel.BETA, UpdateChecker.Channel.fromStorage("beta"))
+    }
+
+    private fun betaJson() = JSONObject()
+        .put("latest_version_code", 19)
+        .put("latest_version_name", "2.4.0-beta1")
+        .put("download_url", "https://github.com/huangder/Lumi_Books/releases/tag/Glow-beta1")
+        .put("github_apk_url", "https://github.com/huangder/Lumi_Books/releases/download/Glow-beta1/app-universal-release.apk")
+
+    private fun channelConfig(stableCode: Long, betaCode: Long) = UpdateChecker.UpdateConfig(
+        latestVersion = "2.3.11",
+        latestVersionCode = stableCode,
+        releaseUrl = "https://github.com/huangder/Lumi_Books/releases/tag/Filmy",
+        updateTitle = "",
+        updateMessage = "",
+        changelog = "",
+        forceUpdateBelowVersionCode = 0L,
+        termsVersion = 0,
+        privacyVersion = 0,
+        notice = null,
+        beta = UpdateChecker.BetaRelease(
+            versionName = "2.4.0-beta1",
+            versionCode = betaCode,
+            releaseUrl = BETA_RELEASE,
+            title = "",
+            message = "",
+            changelog = ""
+        )
+    )
+
+    private companion object {
+        const val BETA_RELEASE = "https://github.com/huangder/Lumi_Books/releases/tag/Glow-beta1"
+    }
+
     private fun noticeJson() = JSONObject()
         .put("id", "notice-test")
         .put("enabled", true)

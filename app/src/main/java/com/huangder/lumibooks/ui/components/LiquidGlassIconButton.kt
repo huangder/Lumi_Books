@@ -1,21 +1,29 @@
 package com.huangder.lumibooks.ui.components
 
 import com.huangder.lumibooks.ui.icons.ControlIcon
+import com.huangder.lumibooks.ui.icons.AppIcons
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.huangder.lumibooks.ui.theme.AppColors
+import com.huangder.lumibooks.ui.theme.AppThemeControl
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
 import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
+import com.huangder.lumibooks.ui.theme.themedControls
 
 @Composable
 fun LiquidGlassIconButton(
@@ -38,6 +46,18 @@ fun LiquidGlassIconButton(
 ) {
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !forceFallback
     val isDark = LocalIsDarkTheme.current
+    val role = when (imageVector) {
+        AppIcons.ArrowLeft, AppIcons.ArrowRight -> AppThemeControl.Back
+        AppIcons.MagnifyingGlass -> AppThemeControl.Search
+        AppIcons.Gear -> AppThemeControl.Settings
+        AppIcons.Check, AppIcons.CheckFilled -> AppThemeControl.Save
+        else -> AppThemeControl.RoundButton
+    }
+    val decoration = themedControls()?.controlDecoration(role, CircleShape)
+    val ink = decoration?.ink?.takeOrElse { contentColor } ?: contentColor
+    val artwork = (decoration?.surface ?: Modifier).then(
+        if (decoration?.outline == true) Modifier.border(1.dp, AppColors.Divider, CircleShape) else Modifier
+    )
     if (!isLiquidGlass) {
         IconButton(
             onClick = onClick,
@@ -45,16 +65,17 @@ fun LiquidGlassIconButton(
             modifier = modifier.size(size),
             colors = IconButtonDefaults.iconButtonColors(
                 containerColor = normalContainerColor,
-                contentColor = contentColor,
+                contentColor = ink,
                 disabledContainerColor = normalContainerColor.copy(alpha = 0.38f),
-                disabledContentColor = contentColor.copy(alpha = 0.38f)
+                disabledContentColor = ink.copy(alpha = 0.38f)
             )
         ) {
-            ControlIcon(
-                imageVector = imageVector,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(iconSize)
-            )
+            Box(
+                modifier = if (decoration == null) Modifier else Modifier.fillMaxSize().then(artwork),
+                contentAlignment = Alignment.Center
+            ) {
+                ControlIcon(imageVector, contentDescription, modifier = Modifier.size(iconSize))
+            }
         }
         return
     }
@@ -69,7 +90,7 @@ fun LiquidGlassIconButton(
         }
     }
     LiquidGlassSurface(
-        controlEdge = true,
+        controlEdge = decoration?.outline != false,
         shape = CircleShape,
         fallbackColor = liquidContainerColor,
         // Keep the sampled backdrop visible, but always place the button's own
@@ -83,11 +104,13 @@ fun LiquidGlassIconButton(
         modifier = modifier.size(size),
         decorationModifier = Modifier
     ) {
-        ControlIcon(
-            imageVector = imageVector,
-            contentDescription = contentDescription,
-            tint = contentColor,
-            modifier = Modifier.size(iconSize)
-        )
+        Box(
+            modifier = if (decoration == null) Modifier else Modifier.size(size).then(artwork),
+            contentAlignment = Alignment.Center
+        ) {
+            ControlIcon(imageVector, contentDescription,
+                tint = if (!enabled && decoration != null) ink.copy(alpha = 0.38f) else ink,
+                modifier = Modifier.size(iconSize))
+        }
     }
 }

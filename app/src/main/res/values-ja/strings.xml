@@ -583,6 +583,7 @@
     <string name="pdf_back">戻る</string>
     <string name="pdf_bookmark">ブックマーク</string>
     <string name="pdf_toc">目次</string>
+    <string name="pdf_toc_thumbnails">サムネイル</string>
     <string name="pdf_close">閉じる</string>
     <string name="pdf_page_desc">第%d頁</string>
     <string name="pdf_switch_to_horizontal">左右ページ送りに切り替え</string>
@@ -1407,6 +1408,15 @@
     <string name="app_update_empty_changelog">更新履歴はありません。</string>
     <string name="app_update_required_title">更新が必要です</string>
     <string name="app_update_default_title">新しいバージョンがあります</string>
+    <string name="update_channel_title">アップデートチャンネル</string>
+    <string name="update_channel_stable">正式版</string>
+    <string name="update_channel_beta">プレビュー版と正式版</string>
+    <string name="update_channel_preview_title">プレビュー版の更新を有効にしますか？</string>
+    <string name="update_channel_preview_message">プレビュー版には不具合があったり、動作が不安定だったりする場合があります。インストール前にデータのバックアップをおすすめします。</string>
+    <string name="update_channel_preview_confirm">プレビュー版を有効にする</string>
+    <string name="app_update_beta_title">新しいベータ版があります</string>
+    <string name="app_update_beta_available_message">ベータ版 %1$s が公開されました。ダウンロードしますか？</string>
+    <string name="app_update_beta_warning">ベータ版は不安定な場合があります。更新前にデータをバックアップしてください。</string>
     <string name="app_update_changelog_label">更新履歴</string>
     <string name="app_update_download_new_version">更新をダウンロード</string>
     <string name="app_update_download">ダウンロード</string>
@@ -1483,6 +1493,7 @@
     <string name="pdf_annotation_eraser">消しゴム</string>
     <string name="bookshelf_cover_flow">Cover Flow</string>
     <string name="bookshelf_spine_shelf">背表紙</string>
+    <string name="bookshelf_tiles">タイル</string>
     <string name="bookshelf_spine_sharp_covers">表紙をぼかさない</string>
     <string name="spine_shelf_folder_count">%1$d 冊</string>
     <string name="spine_menu_tags">タグ</string>

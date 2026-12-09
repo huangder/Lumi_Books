@@ -2,6 +2,29 @@ package com.huangder.lumibooks.domain.model
 
 /** Selects the first four books for a folder snapshot without changing their source order. */
 object FolderPreviewPlanner {
+    internal fun selectBookIdsByFolder(
+        booksInLibraryOrder: List<Book>,
+        folders: List<LibraryFolder>,
+        links: List<BookFolderLink>,
+        ancestry: LibraryFolderAncestry = LibraryFolderAncestry(folders)
+    ): Map<String, List<String>> {
+        val folderByBook = links.associate { it.bookId to it.folderId }
+        val previews = folders.associate { it.id to ArrayList<String>(4) }
+        if (previews.isEmpty()) return previews
+        var remaining = previews.size
+        for (book in booksInLibraryOrder) {
+            val folderId = folderByBook[book.id] ?: continue
+            for (ancestor in ancestry.of(folderId)) {
+                val preview = previews[ancestor] ?: continue
+                if (preview.size < 4) {
+                    preview.add(book.id)
+                    if (preview.size == 4 && --remaining == 0) return previews
+                }
+            }
+        }
+        return previews
+    }
+
     fun selectBookIds(
         booksInLibraryOrder: List<Book>,
         folders: List<LibraryFolder>,
@@ -40,5 +63,19 @@ object FolderPreviewPlanner {
             }
         }
         return result
+    }
+}
+
+internal class LibraryFolderAncestry(folders: List<LibraryFolder>) {
+    private val byId = folders.associateBy { it.id }
+    private val ancestors = mutableMapOf<String, Set<String>>()
+
+    fun of(folderId: String): Set<String> = ancestors.getOrPut(folderId) {
+        buildSet {
+            var current = byId[folderId]
+            while (current != null && add(current.id)) {
+                current = current.parentId?.let(byId::get)
+            }
+        }
     }
 }

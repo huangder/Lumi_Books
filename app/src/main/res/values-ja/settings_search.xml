@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_hint">設定を検索</string>
+    <string name="settings_search_suggestions">候補</string>
+    <string name="settings_search_recents">最近開いた項目</string>
+</resources>

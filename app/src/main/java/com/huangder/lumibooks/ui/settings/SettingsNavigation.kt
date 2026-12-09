@@ -1,6 +1,7 @@
 package com.huangder.lumibooks.ui.settings
 
 import androidx.compose.foundation.clickable
+import androidx.annotation.StringRes
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -59,15 +60,27 @@ internal class SettingsSectionNavigator {
 
 @Composable
 internal fun SettingsSectionTitle(text: String, sectionKey: String) {
-    val navigator = LocalSettingsSectionNavigator.current
-    DisposableEffect(navigator, sectionKey) {
-        onDispose { navigator?.removeSection(sectionKey) }
-    }
     GroupedSectionTitle(
         text = text,
-        modifier = Modifier.onGloballyPositioned { navigator?.updateSection(sectionKey, it) }
-            .testTag("settings-section-$sectionKey")
+        modifier = Modifier.settingsTargetAnchor(sectionKey).testTag("settings-section-$sectionKey")
     )
+}
+
+@Composable
+internal fun Modifier.settingsSearchAnchor(@StringRes title: Int?): Modifier {
+    if (title == null || LocalSettingsTargetSection.current == null) return this
+    val key = settingsSearchRowKey(LocalContext.current, title)
+    return if (LocalSettingsTargetSection.current == key) settingsTargetAnchor(key).testTag("settings-$key") else this
+}
+
+@Composable
+private fun Modifier.settingsTargetAnchor(key: String): Modifier {
+    if (LocalSettingsTargetSection.current != key) return this
+    val navigator = LocalSettingsSectionNavigator.current
+    DisposableEffect(navigator, key) {
+        onDispose { navigator?.removeSection(key) }
+    }
+    return onGloballyPositioned { navigator?.updateSection(key, it) }
 }
 
 @Composable

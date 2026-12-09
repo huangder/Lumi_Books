@@ -206,12 +206,12 @@ internal fun CollapsingPageScaffold(
                     val band = bottomBarHeight * .8f
                     if (blurEnabled) {
                         ProgressiveBottomBlur(backdrop = backdrop, bandHeight = band, modifier = Modifier.align(Alignment.BottomCenter),
-                            tint = AppColors.WindowBg.copy(alpha = 4f * if (LocalIsDarkTheme.current) PROGRESSIVE_BLUR_TINT_ALPHA_DARK else PROGRESSIVE_BLUR_TINT_ALPHA),
+                            tint = AppColors.ChromeTint.copy(alpha = 4f * if (LocalIsDarkTheme.current) PROGRESSIVE_BLUR_TINT_ALPHA_DARK else PROGRESSIVE_BLUR_TINT_ALPHA),
                             sampleBlurOverLiveContent = glassBackdropEnabled)
                     } else if (progressiveTopScrimEnabled(capability.supported, eInkMode, LocalReduceTransparency.current)) {
-                        ProgressiveBottomScrim(bandHeight = band, tint = AppColors.WindowBg, modifier = Modifier.align(Alignment.BottomCenter))
+                        ProgressiveBottomScrim(bandHeight = band, tint = AppColors.ChromeTint, modifier = Modifier.align(Alignment.BottomCenter))
                     } else if (eInkMode) {
-                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomBarHeight).background(AppColors.WindowBg))
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomBarHeight).background(AppColors.ChromeTint))
                     }
                 }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomBarHeightPx = it.height }) { bottomBar() }
@@ -221,7 +221,7 @@ internal fun CollapsingPageScaffold(
         if (blurEnabled) {
             ProgressiveTopBlur(backdrop = backdrop, strength = strength,
                 bandHeight = toolbarHeight + remainingTitleHeight + pinnedHeight + 56.dp,
-                tint = AppColors.WindowBg.copy(alpha = if (LocalIsDarkTheme.current) PROGRESSIVE_BLUR_TINT_ALPHA_DARK else PROGRESSIVE_BLUR_TINT_ALPHA),
+                tint = AppColors.ChromeTint.copy(alpha = if (LocalIsDarkTheme.current) PROGRESSIVE_BLUR_TINT_ALPHA_DARK else PROGRESSIVE_BLUR_TINT_ALPHA),
                 sampleBlurOverLiveContent = glassBackdropEnabled)
         } else {
             val headerHeight = toolbarHeight + remainingTitleHeight + pinnedHeight
@@ -229,10 +229,10 @@ internal fun CollapsingPageScaffold(
             if (eInkMode) {
                 Box(Modifier.fillMaxWidth().height(bandHeight)
                     .graphicsLayer { alpha = if (state.progress > 0f) 1f else strength }
-                    .background(AppColors.WindowBg))
+                    .background(AppColors.ChromeTint))
             } else {
                 ProgressiveTopScrim(strength = strength, bandHeight = bandHeight,
-                    tint = AppColors.WindowBg,
+                    tint = AppColors.ChromeTint,
                     solidFraction = (headerHeight / bandHeight).coerceIn(0f, 1f))
             }
         }

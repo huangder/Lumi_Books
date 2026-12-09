@@ -2,12 +2,22 @@ package com.huangder.lumibooks.ui.statistics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
@@ -18,16 +28,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.huangder.lumibooks.R
-import com.huangder.lumibooks.domain.model.ActivityDuration
 import com.huangder.lumibooks.edition.EditionReadingJournalCard
 import com.huangder.lumibooks.edition.EditionReadingReviewEntry
+import com.huangder.lumibooks.edition.EditionVocabularyStatisticsCard
+import com.huangder.lumibooks.edition.editionHasForeignLanguageMode
 import com.huangder.lumibooks.edition.editionHasReadingJournal
 import com.huangder.lumibooks.ui.animation.OverscrollBounce
-import com.huangder.lumibooks.ui.animation.PageEntranceItem
+import com.huangder.lumibooks.ui.animation.mainTabEntrance
 import com.huangder.lumibooks.ui.animation.VisualMotion
 import com.huangder.lumibooks.ui.bookshelf.AnnotationFeedActivity
 import com.huangder.lumibooks.ui.components.*
 import com.huangder.lumibooks.ui.icons.AppIcons
+import com.huangder.lumibooks.ui.icons.ControlIcon
 import com.huangder.lumibooks.ui.navigation.LocalMainTabBackground
 import com.huangder.lumibooks.ui.statistics.report.*
 import com.huangder.lumibooks.ui.theme.*
@@ -42,15 +54,6 @@ internal fun StatisticsSelection.reportPeriod(today: LocalDate): ReadingReportPe
     StatisticsScope.YEAR -> ReadingReportPeriod(ReadingReportKind.YEAR, year)
 }
 
-/** Monthly totals for a year, keyed by the first day of each month. */
-internal fun monthlyTotals(year: Int, daily: Map<LocalDate, ActivityDuration>): Pair<List<LocalDate>, Map<LocalDate, ActivityDuration>> {
-    val months = (1..12).map { LocalDate.of(year, it, 1) }
-    return months to months.associateWith { month ->
-        val values = daily.filterKeys { it.year == year && it.monthValue == month.monthValue }.values
-        ActivityDuration(values.sumOf { it.readingDuration }, values.sumOf { it.listeningDuration })
-    }
-}
-
 /** Subtitle under the period title: "Through Nov 4" while the period is still running. */
 @Composable internal fun periodSubtitle(period: StatisticsPeriod, today: LocalDate): String? =
     if (today in period.start..period.endInclusive)
@@ -59,7 +62,6 @@ internal fun monthlyTotals(year: Int, daily: Map<LocalDate, ActivityDuration>): 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun StatisticsScreen(
-    playEntranceAnimation: Boolean = false,
     onMessage: (String) -> Unit = {},
     viewModel: StatisticsViewModel = hiltViewModel(),
     onStartupContentPlaced: (() -> Unit)? = null,
@@ -67,7 +69,9 @@ internal fun StatisticsScreen(
         EditionReadingReviewEntry(period, compact)
     },
     readingJournalCard: (@Composable () -> Unit)? =
-        if (editionHasReadingJournal) {{ EditionReadingJournalCard() }} else null
+        if (editionHasReadingJournal) {{ EditionReadingJournalCard() }} else null,
+    vocabularyCard: (@Composable () -> Unit)? =
+        if (editionHasForeignLanguageMode) {{ EditionVocabularyStatisticsCard() }} else null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -81,6 +85,7 @@ internal fun StatisticsScreen(
     if (state.insights != null) lastLoaded[0] = state
     val shown = if (state.insights != null) state else lastLoaded[0].takeIf { state.error == null }
     val data = shown?.insights
+    val charts = shown?.charts
     val stale by animateFloatAsState(if (shown != null && shown !== state) .55f else 1f,
         VisualMotion.tween(180), label = "statisticsStale")
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
@@ -90,7 +95,7 @@ internal fun StatisticsScreen(
     val startupPlacement = if (onStartupContentPlaced != null && (data != null || state.error != null)) {
         Modifier.onGloballyPositioned { onStartupContentPlaced() }
     } else Modifier
-    ProvideInsightsMotion { Box(startupPlacement.fillMaxSize()) {
+    Box(startupPlacement.fillMaxSize()) {
         if (tabBackdrop == null) {
             // Sample a sibling background to keep the glass controls out of their own capture.
             Box(Modifier.fillMaxSize()
@@ -106,10 +111,10 @@ internal fun StatisticsScreen(
                 LazyColumn(Modifier.padding(start = navigation.start).widthIn(max = 840.dp).fillMaxWidth().align(Alignment.TopCenter),
                     state = listState,
                     contentPadding = PaddingValues(start = AppSpace.lg, end = AppSpace.lg,
-                        bottom = if (navigation.bottomBar) 140.dp else 64.dp),
+                        bottom = (if (navigation.bottomBar) 140.dp else 64.dp) + navigation.bottomAccessory),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item("header") {
-                        PageEntranceItem(play = playEntranceAnimation, index = 0) {
+                        Box(Modifier.mainTabEntrance()) {
                             // Shared main-tab header: titles on Home, Library and Statistics sit at one height.
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
                                 // If title + labelled review button don't fit (large fonts), the button turns icon-only.
@@ -130,54 +135,149 @@ internal fun StatisticsScreen(
                             }
                         }
                     }
-                    item("tabs") { PageEntranceItem(play = playEntranceAnimation, index = 1) { ScopeSelector(state.selection.scope, viewModel::selectScope, edgeBleed = AppSpace.lg) } }
+                    item("tabs") {
+                        Box(Modifier.mainTabEntrance()) {
+                            ScopeSelector(state.selection.scope, viewModel::selectScope, edgeBleed = AppSpace.lg)
+                        }
+                    }
                     if (state.selection.scope != StatisticsScope.ALL) item("period") {
                         val range = state.selection.range(today)
                         PeriodNavigation(periodLabel(range), state.selection.shift(1, today) != state.selection,
                             { viewModel.shift(-1) }, { viewModel.shift(1) }, subtitle = periodSubtitle(range, today))
                     }
-                    if (shown == null || data == null) item("placeholder") {
-                        if (state.error == null) InsightsSkeleton()
+                    if (shown == null || data == null || charts == null) item("placeholder") {
+                        if (state.error == null) {
+                            DeferredLoadingIndicator(Modifier.fillMaxWidth().padding(vertical = 48.dp))
+                        }
                         else EmptyState(stringResource(R.string.insights_load_failed), Modifier.fillMaxWidth().padding(vertical = 48.dp),
                             icon = AppIcons.ChartBar)
                     } else {
                         val scope = shown.selection.scope
                         val dim = Modifier.graphicsLayer { alpha = stale }
                         item("summary") {
-                            InsightsAppear(0, dim) {
+                            Box(dim) {
                                 InsightsSummary(data, shown.comparison, allTime = scope == StatisticsScope.ALL) {
                                     when (scope) {
                                         StatisticsScope.ALL -> {
                                             InsightLabel(stringResource(R.string.insights_recent_thirty))
-                                            ActivityBars(StatisticsPeriod(today.minusDays(29), today).days, data.daily) { selectedDay = it }
+                                            ActivityBars(charts.bars) { selectedDay = it }
                                         }
                                         StatisticsScope.YEAR -> {
                                             InsightLabel(stringResource(R.string.insights_monthly_activity))
-                                            val (months, totals) = monthlyTotals(data.period.start.year, data.daily)
-                                            ActivityBars(months, totals, monthly = true)
+                                            ActivityBars(charts.bars, monthly = true)
                                         }
-                                        else -> ActivityBars(shown.selection.range(today).days, data.daily) { selectedDay = it }
+                                        else -> ActivityBars(charts.bars) { selectedDay = it }
                                     }
                                 }
                             }
                         }
-                        item("metrics") { InsightsAppear(1, dim) { InsightsMetrics(data, scope == StatisticsScope.ALL) } }
-                        if (readingJournalCard != null) item("journal") { InsightsAppear(2, dim, content = readingJournalCard) }
-                        if (scope == StatisticsScope.MONTH || scope == StatisticsScope.YEAR) item("calendar") {
-                            InsightsAppear(2, dim) {
+                        item("metrics") { Box(dim) { InsightsMetrics(data, scope == StatisticsScope.ALL) } }
+                        if (readingJournalCard != null || vocabularyCard != null) item("statistics-shortcuts") {
+                            StatisticsShortcutCards(readingJournalCard, vocabularyCard)
+                        }
+                        val calendar = charts.calendar
+                        if (calendar != null) item("calendar") {
+                            Box(dim) {
                                 InsightsCard(stringResource(R.string.insights_distribution), icon = AppIcons.ChartBar, tint = InsightsHue.Green) {
-                                    ActivityCalendar(shown.selection.range(today), data.daily) { selectedDay = it }
+                                    ActivityCalendar(calendar, data.daily) { selectedDay = it }
                                 }
                             }
                         }
-                        item("habits") { InsightsAppear(3, dim) { ActivityBreakdown(data) } }
-                        item("annotations") { InsightsAppear(4, dim) { AnnotationInsights(data.annotations) { AnnotationFeedActivity.start(context) } } }
-                        item("books") { InsightsAppear(5, dim) { TopBooksCard(data, 5) } }
-                        item("streak") { InsightsAppear(6, dim) { ReadingHighlights(data, scope == StatisticsScope.ALL) } }
+                        item("habits") { Box(dim) { ActivityBreakdown(data) } }
+                        item("annotations") { Box(dim) { AnnotationInsights(data.annotations) { AnnotationFeedActivity.start(context) } } }
+                        item("books") { Box(dim) { TopBooksCard(data, 5) } }
+                        item("streak") { Box(dim) { ReadingHighlights(data, scope == StatisticsScope.ALL) } }
                     }
                 }
             }
             selectedDay?.let { ReadingDaySheet(it, onDismiss = { selectedDay = null }) }
         }
-    } }
+    }
+}
+
+@Composable
+internal fun StatisticsShortcutCards(
+    journal: (@Composable () -> Unit)?,
+    vocabulary: (@Composable () -> Unit)?
+) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.widthIn(max = 432.dp).fillMaxWidth()) {
+            val gap = 12.dp
+            val minimumHeight = (maxWidth - gap) / 2 * 0.94f
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                val cards = listOfNotNull(journal, vocabulary)
+                cards.forEach { card ->
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = minimumHeight),
+                        propagateMinConstraints = true
+                    ) { card() }
+                }
+                // A lone card keeps its half-width square instead of stretching into a banner.
+                if (cards.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StatisticsShortcutCard(
+    title: String,
+    icon: ImageVector,
+    tint: Color,
+    detail: String? = null,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && LocalMotionEnabled.current) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 600f),
+        label = "shortcutCardPress"
+    )
+    Column(
+        Modifier.fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .insightsCardSurface()
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onClick
+            )
+            .padding(16.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                ControlIcon(icon, null, Modifier.size(22.dp), tint = tint)
+            }
+            Spacer(Modifier.weight(1f))
+            ControlIcon(AppIcons.CaretRight, null, Modifier.size(16.dp), tint = AppColors.TextSecondary.copy(alpha = 0.55f))
+        }
+        // Title and detail sit at the bottom of the square, whatever its height.
+        Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
+        Text(
+            title,
+            color = AppColors.TextPrimary,
+            fontSize = AppType.Body,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (detail != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                detail,
+                color = AppColors.TextSecondary,
+                fontSize = AppType.Footnote,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }

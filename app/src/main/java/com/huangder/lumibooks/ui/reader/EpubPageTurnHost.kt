@@ -41,6 +41,7 @@ import com.huangder.lumibooks.ui.reader.engine.isSystemBackGestureSwipe
 import com.huangder.lumibooks.domain.model.ReaderPageAnimationSettings
 import com.huangder.lumibooks.util.performance.EpubGestureTrace
 import com.huangder.lumibooks.util.performance.EpubTurnTrace
+import com.huangder.lumibooks.util.performance.ReaderOpenPerformance
 import com.huangder.lumibooks.util.performance.ReaderPageTurnPerformance
 import coil.load
 import java.io.File
@@ -237,21 +238,23 @@ internal class EpubPageTurnHost(
     enum class PreloadSlot { PREVIOUS, NEXT, WARM }
     enum class WebViewRole { PREVIOUS, ACTIVE, NEXT, WARM }
 
-    private var previousRoleView = EpubContentWebView(context)
-    private var activeRoleView = EpubContentWebView(context)
-    private var nextRoleView = EpubContentWebView(context)
+    private var previousRoleView: EpubContentWebView? = null
+    private var activeRoleView = ReaderOpenPerformance.trace("reader_epub_active_webview_create") {
+        EpubContentWebView(context)
+    }
+    private var nextRoleView: EpubContentWebView? = null
 
-    val previousWebView: EpubContentWebView get() = previousRoleView
+    val previousWebView: EpubContentWebView get() = checkNotNull(ensurePreloadView(PreloadSlot.PREVIOUS))
     val activeWebView: EpubContentWebView get() = activeRoleView
-    val nextWebView: EpubContentWebView get() = nextRoleView
+    val nextWebView: EpubContentWebView get() = checkNotNull(ensurePreloadView(PreloadSlot.NEXT))
 
     fun allWebViews(): List<EpubContentWebView> =
         listOfNotNull(previousRoleView, activeRoleView, nextRoleView, warmWebView)
 
     fun roleOf(view: EpubContentWebView): WebViewRole? = when (view) {
-        previousWebView -> WebViewRole.PREVIOUS
+        previousRoleView -> WebViewRole.PREVIOUS
         activeWebView -> WebViewRole.ACTIVE
-        nextWebView -> WebViewRole.NEXT
+        nextRoleView -> WebViewRole.NEXT
         warmWebView -> WebViewRole.WARM
         else -> null
     }
@@ -277,7 +280,7 @@ internal class EpubPageTurnHost(
 
     private var deferredWarmSnapshot: DeferredWarmSnapshot? = null
     private var warmSnapshotPosted = false
-    var onWarmViewCreated: ((EpubContentWebView) -> Unit)? = null
+    var onPreloadViewCreated: ((EpubContentWebView) -> Unit)? = null
     var onWarmViewReleased: ((EpubContentWebView) -> Unit)? = null
     private var warmSuppressedUntil = 0L
     private var warmReleasePending = false
@@ -306,9 +309,24 @@ internal class EpubPageTurnHost(
     }
 
     fun preloadView(slot: PreloadSlot): EpubContentWebView? = when (slot) {
-        PreloadSlot.PREVIOUS -> previousWebView
-        PreloadSlot.NEXT -> nextWebView
+        PreloadSlot.PREVIOUS -> previousRoleView
+        PreloadSlot.NEXT -> nextRoleView
         PreloadSlot.WARM -> warmWebView
+    }
+
+    fun ensurePreloadView(slot: PreloadSlot): EpubContentWebView? {
+        preloadView(slot)?.let { return it }
+        if (released || slot == PreloadSlot.WARM) return null
+        val view = ReaderOpenPerformance.trace("reader_epub_adjacent_webview_create") {
+            EpubContentWebView(context)
+        }
+        if (slot == PreloadSlot.PREVIOUS) previousRoleView = view else nextRoleView = view
+        view.setBackgroundColor(if (backgroundImagePath != null) Color.TRANSPARENT else pageBackgroundColor)
+        placeAdjacentWebViewAtIdle(view, slot)
+        addView(view, indexOfChild(preloadMask), webViewParams())
+        updateLiveSlideViews()
+        onPreloadViewCreated?.invoke(view)
+        return view
     }
 
     /**
@@ -374,7 +392,7 @@ internal class EpubPageTurnHost(
         EpubTurnTrace.log("warm_create", "wv" to view.traceId)
         warmWebView = view
         addView(view, 1, webViewParams())
-        onWarmViewCreated?.invoke(view)
+        onPreloadViewCreated?.invoke(view)
         return true
     }
 
@@ -404,8 +422,8 @@ internal class EpubPageTurnHost(
         if (slot == PreloadSlot.WARM) return false
         if (!hasPreparedPage(PreloadSlot.WARM, target) && !(warmTarget == target && !warmReady)) return false
         val incoming = warmWebView ?: return false
-        val outgoing = preloadView(slot) ?: return false
-        if (ownsPage(outgoing)) return false
+        val outgoing = preloadView(slot)
+        if (outgoing != null && ownsPage(outgoing)) return false
         val outgoingBitmap = if (slot == PreloadSlot.NEXT) nextPreparedBitmap else previousPreparedBitmap
         when (slot) {
             PreloadSlot.PREVIOUS -> {
@@ -436,6 +454,7 @@ internal class EpubPageTurnHost(
         warmBitmap = null
         bitmapLeases.retire(outgoingBitmap)
         preparedPages.remove(outgoing)
+        updateLiveSlideViews()
         resetLivePageViews()
         post(::resumeWaitingGestureIfReady)
         post(::resumeBusyCurlGestureIfReady)
@@ -481,11 +500,13 @@ internal class EpubPageTurnHost(
         snapTranslationsToPixels = true,
         animatePageViewsDirectly = false
     )
+    private val emptyPreviousView = View(context)
+    private val emptyNextView = View(context)
     private val liveSlideSurface = PageAnimationSurface(
         root = this,
-        prevPageView = previousWebView,
+        prevPageView = emptyPreviousView,
         curPageView = activeWebView,
-        nextPageView = nextWebView,
+        nextPageView = emptyNextView,
         backgroundColorProvider = { pageBackgroundColor },
         reversePageProgressProvider = { frozenReverseAxis ?: reverseAxis },
         snapTranslationsToPixels = true,
@@ -599,6 +620,9 @@ internal class EpubPageTurnHost(
     private var extraQueuedSlideSteps = 0
     /** Last queued input or queued-turn start; the queue expires from here. */
     private var queuedSlideInputAtMs = 0L
+    /** 排队翻页开始等目标页的时刻；0 表示没在等。等太久时只补播第一步。 */
+    private var slideTargetWaitStartedAtMs = 0L
+    private var curlTargetWaitStartedAtMs = 0L
     /** A finger is down: queued turns wait until it lifts, so they never start under a touch. */
     private var touchStreamActive = false
     private var touchStreamDownX = 0f
@@ -681,8 +705,6 @@ internal class EpubPageTurnHost(
         // Reader background sits below every page so publisher paint (an image
         // background in the book itself) always wins where it exists.
         addView(backgroundImageView, matchParentParams())
-        addView(previousWebView, webViewParams())
-        addView(nextWebView, webViewParams())
         addView(preloadMask, matchParentParams())
         addView(activeWebView, webViewParams())
         addView(previousPage, matchParentParams())
@@ -691,10 +713,6 @@ internal class EpubPageTurnHost(
         addView(layoutPreviewPage, matchParentParams())
         layoutPreviewPage.alpha = 0f
 
-        previousWebView.alpha = 1f
-        previousWebView.visibility = View.VISIBLE
-        nextWebView.alpha = 1f
-        nextWebView.visibility = View.VISIBLE
         preloadMask.visibility = View.INVISIBLE
         hideAnimationPages()
         bindControllerCallbacks()
@@ -778,10 +796,7 @@ internal class EpubPageTurnHost(
      */
     private fun applyWebViewBackgroundColor() {
         val color = if (backgroundImagePath != null) Color.TRANSPARENT else pageBackgroundColor
-        previousWebView.setBackgroundColor(color)
-        activeWebView.setBackgroundColor(color)
-        nextWebView.setBackgroundColor(color)
-        warmWebView?.setBackgroundColor(color)
+        allWebViews().forEach { it.setBackgroundColor(color) }
     }
 
     /** Draws the flat reader color plus the background image into a page snapshot. */
@@ -1023,6 +1038,8 @@ internal class EpubPageTurnHost(
         chapterFade = null
         turnAfterRepagination = 0
         queuedSlideTurn = null
+        slideTargetWaitStartedAtMs = 0L
+        curlTargetWaitStartedAtMs = 0L
         pendingSlideVisualDirection = PageAnimationController.Direction.NONE
         curlTurnSequencer.clear()
         controller.abortAnim()
@@ -1161,7 +1178,7 @@ internal class EpubPageTurnHost(
         if (released || chapterFade != null || overlayActive || waitingForTarget != null ||
             !hasPreparedPage(slot, target)
         ) return false
-        val incoming = if (slot == PreloadSlot.NEXT) nextWebView else previousWebView
+        val incoming = preloadView(slot) ?: return false
         chapterFade = ChapterFade(
             EpubTurnContext(
                 ++turnSerial,
@@ -1233,10 +1250,11 @@ internal class EpubPageTurnHost(
         generation: Int
     ): Boolean {
         if (released) return false
-        if (deferredWarmSnapshot?.page?.view === preloadView(slot)) deferredWarmSnapshot = null
-        preparedPages.remove(preloadView(slot))
+        val view = (if (target == null) preloadView(slot) else ensurePreloadView(slot)) ?: return false
+        if (deferredWarmSnapshot?.page?.view === view) deferredWarmSnapshot = null
+        preparedPages.remove(view)
         lastPreloadActivityAtMs = android.os.SystemClock.uptimeMillis()
-        if (EpubTurnTrace.enabled) preloadView(slot)?.let { view ->
+        if (EpubTurnTrace.enabled) {
             if (target == null) traceLoadingAt.remove(view) else traceLoadingAt[view] = lastPreloadActivityAtMs
             EpubTurnTrace.log(if (target == null) "slot_clear" else "slot_loading", "slot" to slot,
                 "target" to target.traceLabel(), "wv" to view.traceId)
@@ -1257,8 +1275,8 @@ internal class EpubPageTurnHost(
                 previousPageCount = 1
                 bitmapLeases.retire(previousPreparedBitmap)
                 previousPreparedBitmap = null
-                placeAdjacentWebViewAtIdle(previousWebView, PreloadSlot.PREVIOUS)
-                previousWebView.visibility = View.VISIBLE
+                placeAdjacentWebViewAtIdle(view, slot)
+                view.visibility = View.VISIBLE
             }
             PreloadSlot.NEXT -> {
                 nextTarget = target
@@ -1267,8 +1285,8 @@ internal class EpubPageTurnHost(
                 nextPageCount = 1
                 bitmapLeases.retire(nextPreparedBitmap)
                 nextPreparedBitmap = null
-                placeAdjacentWebViewAtIdle(nextWebView, PreloadSlot.NEXT)
-                nextWebView.visibility = View.VISIBLE
+                placeAdjacentWebViewAtIdle(view, slot)
+                view.visibility = View.VISIBLE
             }
         }
         return false
@@ -2093,7 +2111,7 @@ internal class EpubPageTurnHost(
         if (released) return
         released = true
         context.applicationContext.unregisterComponentCallbacks(memoryCallbacks)
-        onWarmViewCreated = null
+        onPreloadViewCreated = null
         onWarmViewReleased = null
         val window = rootView
         val startedAt = SystemClock.elapsedRealtime()
@@ -2204,8 +2222,8 @@ internal class EpubPageTurnHost(
             val targetView = if (promotedPreparedTarget) {
                 activeWebView
             } else when (direction) {
-                PageAnimationController.Direction.NEXT -> nextWebView
-                PageAnimationController.Direction.PREV -> previousWebView
+                PageAnimationController.Direction.NEXT -> nextRoleView
+                PageAnimationController.Direction.PREV -> previousRoleView
                 PageAnimationController.Direction.NONE -> null
             }
             if (targetView == null) {
@@ -2246,9 +2264,9 @@ internal class EpubPageTurnHost(
 
     private fun canFlip(direction: PageAnimationController.Direction): Boolean = !awaitingRepagination && when (direction) {
         PageAnimationController.Direction.NEXT -> nextReady && isAdjacentTarget(direction, nextTarget) &&
-            preparedPageMatches(nextWebView, nextTarget)
+            preparedPageMatches(nextRoleView, nextTarget)
         PageAnimationController.Direction.PREV -> previousReady && isAdjacentTarget(direction, previousTarget) &&
-            preparedPageMatches(previousWebView, previousTarget)
+            preparedPageMatches(previousRoleView, previousTarget)
         PageAnimationController.Direction.NONE -> false
     }
 
@@ -2304,7 +2322,8 @@ internal class EpubPageTurnHost(
         EpubTurnPage(view, target, view.documentLifecycle.configurationGeneration,
             view.documentLifecycle.layoutRevision, request)
 
-    private fun preparedPageMatches(view: EpubContentWebView, target: EpubPageTarget?): Boolean {
+    private fun preparedPageMatches(view: EpubContentWebView?, target: EpubPageTarget?): Boolean {
+        view ?: return false
         val prepared = preparedPages[view] ?: return false
         return prepared.target == target && prepared.generation == view.documentLifecycle.configurationGeneration &&
             prepared.revision == view.documentLifecycle.layoutRevision &&
@@ -2745,6 +2764,10 @@ internal class EpubPageTurnHost(
      * Keep one pending turn for repeated taps while a page animates or loads.
      * Each additional committed swipe in the same direction adds a step.
      */
+    private fun markSlideTargetWait() {
+        if (slideTargetWaitStartedAtMs == 0L) slideTargetWaitStartedAtMs = SystemClock.uptimeMillis()
+    }
+
     private fun queuePendingSlideTurn(
         direction: PageAnimationController.Direction,
         source: String,
@@ -2875,7 +2898,10 @@ internal class EpubPageTurnHost(
         ) return
         if (touchStreamActive) return
         val direction = queuedSlideTurnDirection
-        if (direction == PageAnimationController.Direction.NONE) return
+        if (direction == PageAnimationController.Direction.NONE) {
+            slideTargetWaitStartedAtMs = 0L
+            return
+        }
         var queued = queuedSlideTurn ?: return
         if (SystemClock.uptimeMillis() - queuedSlideInputAtMs > QUEUED_SLIDE_TURN_EXPIRY_MS) {
             EpubTurnTrace.log("queue_drop", "why" to "expired", "target" to queued.target.traceLabel(),
@@ -2908,20 +2934,30 @@ internal class EpubPageTurnHost(
             if (!hasPotentialTurn(direction)) {
                 queuedSlideTurnDirection = PageAnimationController.Direction.NONE
             } else {
+                markSlideTargetWait()
                 requestUnpreparedTurnTarget(direction)
             }
             return
         }
         if (!canFlip(direction)) {
+            markSlideTargetWait()
             requestUnpreparedTurnTarget(direction)
             return
         }
         // A ready slot for another page means its preload is about to be replaced; wait for it.
         if (!queued.accepts(currentTarget, curlPageGeneration, targetFor(direction))) return
+        val now = SystemClock.uptimeMillis()
+        val staleBacklog = isEpubTurnBacklogStale(slideTargetWaitStartedAtMs, now)
+        slideTargetWaitStartedAtMs = 0L
+        if (staleBacklog && extraQueuedSlideSteps > 0) {
+            EpubTurnTrace.log("queue_drop", "why" to "stale_backlog", "target" to queued.target.traceLabel(),
+                "dropped" to extraQueuedSlideSteps)
+            extraQueuedSlideSteps = 0
+        }
         val remaining = extraQueuedSlideSteps
         queuedSlideTurnDirection = PageAnimationController.Direction.NONE
         EpubTurnTrace.log("queue_start", "target" to queued.target.traceLabel(),
-            "queuedMs" to SystemClock.uptimeMillis() - queuedSlideInputAtMs, "remaining" to remaining)
+            "queuedMs" to now - queuedSlideInputAtMs, "remaining" to remaining)
         if (!startAutomaticTurn(direction, traceSource = "queued")) {
             queuedSlideTurn = queued
             extraQueuedSlideSteps = remaining
@@ -2942,7 +2978,10 @@ internal class EpubPageTurnHost(
             pagingGesture || controller.isRunning || controller.isDragging
         ) return
         curlTurnSequencer.discardStaleBurstTaps(SystemClock.uptimeMillis())
-        val pending = curlTurnSequencer.peekTurn() ?: return
+        val pending = curlTurnSequencer.peekTurn() ?: run {
+            curlTargetWaitStartedAtMs = 0L
+            return
+        }
         val direction = pending.direction
         if (busyTouchStream && (!busyCurlGestureClaimed || busyCurlGestureDirection != direction)) return
         if (!hasPotentialTurn(direction) && !canFlip(direction)) {
@@ -2950,12 +2989,20 @@ internal class EpubPageTurnHost(
             return
         }
         if (!canFlip(direction)) {
+            if (curlTargetWaitStartedAtMs == 0L) curlTargetWaitStartedAtMs = SystemClock.uptimeMillis()
             curlTurnSequencer.waitingForTarget()
             requestUnpreparedTurnTarget(direction)
             scheduleCurlTurnFallback(pending)
             return
         }
+        val staleBacklog = isEpubTurnBacklogStale(curlTargetWaitStartedAtMs, SystemClock.uptimeMillis())
+        curlTargetWaitStartedAtMs = 0L
         val turn = curlTurnSequencer.pollTurn()
+        if (staleBacklog && curlTurnSequencer.peekTurn() != null) {
+            // 卡住期间累计的同向输入不再连播；第一步已经给了用户反馈。
+            EpubTurnTrace.log("queue_drop", "why" to "stale_backlog", "dropped" to curlTurnSequencer.pendingSteps)
+            curlTurnSequencer.clear()
+        }
         val expedited = turn.expedited || curlTurnSequencer.pendingSteps != 0
         if (!startAutomaticTurn(
                 direction = turn.direction,
@@ -3083,6 +3130,7 @@ internal class EpubPageTurnHost(
 
         when (direction) {
             PageAnimationController.Direction.NEXT -> {
+                val promotedView = oldNextView ?: return false
                 val stagedTarget = previousTarget
                 val stagedReady = previousReady
                 val stagedGeneration = previousGeneration
@@ -3092,7 +3140,7 @@ internal class EpubPageTurnHost(
                 promotedPageCount = nextPageCount
 
                 previousRoleView = oldActiveView
-                activeRoleView = oldNextView
+                activeRoleView = promotedView
                 nextRoleView = oldPreviousView
                 previousTarget = oldCurrentTarget
                 previousReady = true
@@ -3113,6 +3161,7 @@ internal class EpubPageTurnHost(
                 if (!stagingMatches) bitmapLeases.retire(stagedBitmap)
             }
             PageAnimationController.Direction.PREV -> {
+                val promotedView = oldPreviousView ?: return false
                 val stagedTarget = nextTarget
                 val stagedReady = nextReady
                 val stagedGeneration = nextGeneration
@@ -3122,7 +3171,7 @@ internal class EpubPageTurnHost(
                 promotedPageCount = previousPageCount
 
                 previousRoleView = oldNextView
-                activeRoleView = oldPreviousView
+                activeRoleView = promotedView
                 nextRoleView = oldActiveView
                 nextTarget = oldCurrentTarget
                 nextReady = true
@@ -3145,9 +3194,7 @@ internal class EpubPageTurnHost(
             PageAnimationController.Direction.NONE -> return false
         }
 
-        liveSlideSurface.prevPageView = previousWebView
-        liveSlideSurface.curPageView = activeWebView
-        liveSlideSurface.nextPageView = nextWebView
+        updateLiveSlideViews()
         if (currentTarget != target) curlPageGeneration++
         currentTarget = target
         currentPageCount = promotedPageCount.coerceAtLeast(1)
@@ -3567,10 +3614,10 @@ internal class EpubPageTurnHost(
     ): Boolean {
         if (width <= 0 || height <= 0 || activeWebView.width <= 0 || activeWebView.height <= 0) return false
         val targetView = when (direction) {
-            PageAnimationController.Direction.NEXT -> nextWebView
-            PageAnimationController.Direction.PREV -> previousWebView
+            PageAnimationController.Direction.NEXT -> nextRoleView
+            PageAnimationController.Direction.PREV -> previousRoleView
             else -> return false
-        }
+        } ?: return false
         val target = targetFor(direction) ?: return false
         fun page(view: EpubContentWebView, pageTarget: EpubPageTarget, request: Int) = EpubTurnPage(
             view, pageTarget, view.documentLifecycle.configurationGeneration,
@@ -3825,6 +3872,12 @@ internal class EpubPageTurnHost(
         controller.onTouchEvent(source)
     }
 
+    private fun updateLiveSlideViews() {
+        liveSlideSurface.prevPageView = previousRoleView ?: emptyPreviousView
+        liveSlideSurface.curPageView = activeWebView
+        liveSlideSurface.nextPageView = nextRoleView ?: emptyNextView
+    }
+
     private fun resetLivePageViews() {
         activeWebView.translationX = 0f
         activeWebView.translationY = 0f
@@ -3834,13 +3887,14 @@ internal class EpubPageTurnHost(
         activeWebView.alpha = 1f
         activeWebView.visibility = View.VISIBLE
 
-        placeAdjacentWebViewAtIdle(previousWebView, PreloadSlot.PREVIOUS)
-        previousWebView.translationZ = 0f
-        previousWebView.visibility = View.VISIBLE
-
-        placeAdjacentWebViewAtIdle(nextWebView, PreloadSlot.NEXT)
-        nextWebView.translationZ = 0f
-        nextWebView.visibility = View.VISIBLE
+        previousRoleView?.let {
+            placeAdjacentWebViewAtIdle(it, PreloadSlot.PREVIOUS)
+            it.visibility = View.VISIBLE
+        }
+        nextRoleView?.let {
+            placeAdjacentWebViewAtIdle(it, PreloadSlot.NEXT)
+            it.visibility = View.VISIBLE
+        }
 
         preloadMask.visibility = View.VISIBLE
         preloadMask.bringToFront()

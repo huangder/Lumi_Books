@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_export_action">書籍をエクスポート</string>
+    <string name="book_export_archive_name">LumiBooks-書籍</string>
+    <string name="book_export_saving">書籍をエクスポート中…</string>
+    <string name="book_export_success">書籍をエクスポートしました</string>
+    <string name="book_export_failed">エクスポートに失敗しました。もう一度お試しください。</string>
+    <string name="book_export_incomplete">未完成のファイルを削除できませんでした。保存先を確認してください。</string>
+    <string name="book_export_download_first">選択したクラウド上の書籍を先にダウンロードしてください。</string>
+    <string name="book_export_unavailable">選択した書籍の一部のファイルにアクセスできません。</string>
+    <string name="book_export_save_to_file">ファイルに保存</string>
+    <string name="book_export_share">共有</string>
+    <string name="book_export_preparing_share">共有を準備中…</string>
+</resources>

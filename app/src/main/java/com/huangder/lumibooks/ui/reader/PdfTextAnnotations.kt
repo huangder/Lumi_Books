@@ -430,7 +430,8 @@ internal fun DrawScope.drawPdfTextMark(
 internal fun PdfTextAnnotationOverlays(
     controller: PdfTextAnnotationController, viewModel: ReaderViewModel, menuSettings: SelectionMenuSettings,
     availableTags: List<String>, backdrop: Backdrop?, onEditTags: (Note) -> Unit,
-    onJump: (Note) -> Unit, pageCount: Int
+    onJump: (Note) -> Unit, pageCount: Int, showSearchNavigation: Boolean,
+    searchNavigationModifier: Modifier, solidSearchNavigation: Boolean
 ) {
     val context = LocalContext.current
     val state = controller.menuState()
@@ -519,7 +520,10 @@ internal fun PdfTextAnnotationOverlays(
             excerpt(note.selectedText, note.note, note.chapterIndex)
         }, onEditTags = onEditTags, onDeleteNote = viewModel::deleteNote,
         onDismiss = { controller.showNotes = false })
-    PdfSelectionActionSheets(actions, controller, pageCount, backdrop, onJump)
+    PdfSelectionActionSheets(
+        actions, controller, pageCount, backdrop, showSearchNavigation, searchNavigationModifier,
+        solidSearchNavigation, onJump
+    )
 }
 
 private object DetailActivitySelectionMenu {

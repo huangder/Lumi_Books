@@ -1,5 +1,7 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.domain.model.ReaderPunctuationWidth
+import com.huangder.lumibooks.ui.reader.engine.formatReaderPunctuation
 import com.huangder.lumibooks.domain.model.Note
 import com.huangder.lumibooks.util.ChineseConverter
 import org.json.JSONObject
@@ -134,7 +136,7 @@ internal object HighlightAnchorResolver {
     private fun normalize(value: String): String = normalizeWithOffsets(value).value
 
     private fun normalizeWithOffsets(value: String): NormalizedText {
-        val simplified = ChineseConverter.convert(value, "simplified")
+        val simplified = formatReaderPunctuation(ChineseConverter.convert(value, "simplified"), ReaderPunctuationWidth.HALF)
         val normalized = StringBuilder(simplified.length)
         val offsets = ArrayList<Int>(simplified.length)
         simplified.forEachIndexed { index, character ->

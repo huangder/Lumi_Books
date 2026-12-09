@@ -1,6 +1,7 @@
 package com.huangder.lumibooks.data.local
 
 import com.huangder.lumibooks.replacement.BookReplacementRules
+import com.huangder.lumibooks.replacement.ReplacementRule
 import com.huangder.lumibooks.replacement.SharedReplacementRules
 
 import com.huangder.lumibooks.domain.model.AppFontSize
@@ -8,6 +9,8 @@ import com.huangder.lumibooks.domain.model.LongPressSelectionRange
 import com.huangder.lumibooks.domain.model.ReaderControlSettings
 import com.huangder.lumibooks.domain.model.SelectionMenuSettings
 import com.huangder.lumibooks.domain.model.ReaderVolumeKeyAction
+import com.huangder.lumibooks.domain.model.CatalogProgressScope
+import com.huangder.lumibooks.domain.model.moveRule
 import kotlinx.coroutines.launch
 
 import android.content.Context
@@ -56,6 +59,7 @@ import com.huangder.lumibooks.domain.model.ReaderThemeSuiteState
 import com.huangder.lumibooks.domain.model.ReaderThemeSuites
 import com.huangder.lumibooks.domain.model.ReaderThemeSuites.withPublisherFontForLegacySepia
 import com.huangder.lumibooks.domain.model.usesReaderBackground
+import com.huangder.lumibooks.domain.model.ReaderPunctuationWidth
 import com.huangder.lumibooks.domain.model.ReaderLayoutTarget
 import com.huangder.lumibooks.domain.model.PdfPageMode
 import com.huangder.lumibooks.domain.model.PageRenderMode
@@ -68,12 +72,15 @@ import com.huangder.lumibooks.domain.model.LiquidGlassSamplingQuality
 import com.huangder.lumibooks.util.LaunchThemeController
 import com.huangder.lumibooks.util.LaunchThemeSnapshot
 import com.huangder.lumibooks.util.WelcomeLaunchSnapshot
+import com.huangder.lumibooks.util.UpdateChecker
 import kotlin.math.roundToInt
 import com.huangder.lumibooks.util.epub.EpubRenderMode
 import com.huangder.lumibooks.util.parser.TxtTocRule
 import com.huangder.lumibooks.util.parser.TxtTocRuleBuiltIns
 import com.huangder.lumibooks.util.parser.TxtTocRuleCodec
 import com.huangder.lumibooks.util.parser.TxtTocRuleCompiler
+import com.huangder.lumibooks.util.parser.TxtTocRuleOrigin
+import com.huangder.lumibooks.util.parser.TxtTocRuleKey
 import com.huangder.lumibooks.util.parser.TxtTocDialect
 import com.huangder.lumibooks.util.parser.TxtTocRuleImport
 import com.huangder.lumibooks.util.parser.TxtTocRuleImportException
@@ -189,6 +196,7 @@ data class ReaderPreferencesSnapshot(
     val volumeKeyDownAction: ReaderVolumeKeyAction,
     val bookmarkRemarkPromptEnabled: Boolean,
     val bionicReadingEnabled: Boolean,
+    val punctuationWidth: ReaderPunctuationWidth,
     val pageBottomAligned: Boolean,
     val comicModeEnabled: Boolean,
     val lineGuideEnabled: Boolean,
@@ -294,6 +302,39 @@ class DataStoreManager @Inject constructor(
         context.dataStore.edit { preferences ->
             SharedReplacementRules.update(preferences, bookId, transform)
         }
+    }
+
+    /** The shared purification library, for the management page. */
+    internal fun replacementLibrary(): Flow<List<com.huangder.lumibooks.replacement.ReplacementRule>> =
+        context.dataStore.data
+            .onStart { context.dataStore.edit { SharedReplacementRules.migrate(it) } }
+            .map { SharedReplacementRules.library(it) }
+            .distinctUntilChanged()
+
+    internal suspend fun deleteReplacementDefinitions(ids: Set<String>) {
+        context.dataStore.edit { SharedReplacementRules.deleteDefinitions(it, ids) }
+    }
+
+    internal suspend fun updateReplacementDefinition(rule: ReplacementRule) {
+        context.dataStore.edit { SharedReplacementRules.updateDefinition(it, rule) }
+    }
+
+    internal suspend fun moveReplacementDefinition(id: String, delta: Int) {
+        context.dataStore.edit { SharedReplacementRules.moveDefinition(it, id, delta) }
+    }
+
+    internal suspend fun importReplacementRules(payload: String): com.huangder.lumibooks.replacement.ReplacementImportCounts {
+        val rules = com.huangder.lumibooks.replacement.ReplacementRuleTransfer.decode(payload)
+        var counts = com.huangder.lumibooks.replacement.ReplacementImportCounts(0, 0)
+        context.dataStore.edit { counts = SharedReplacementRules.importDefinitions(it, rules) }
+        return counts
+    }
+
+    internal suspend fun exportReplacementRules(ids: Set<String>?): String {
+        val library = replacementLibrary().first()
+        return com.huangder.lumibooks.replacement.ReplacementRuleTransfer.encode(
+            if (ids == null) library else library.filter { it.id in ids }
+        )
     }
 
     fun bookReview(bookId: String): Flow<String> = context.dataStore.data.map { preferences ->
@@ -484,7 +525,10 @@ class DataStoreManager @Inject constructor(
         private val VOLUME_KEY_PAGE_TURN = booleanPreferencesKey("volume_key_page_turn")
         private val VOLUME_KEY_UP_ACTION = stringPreferencesKey("volume_key_up_action")
         private val VOLUME_KEY_DOWN_ACTION = stringPreferencesKey("volume_key_down_action")
+        private val CATALOG_PROGRESS_SCOPE = stringPreferencesKey("reader_catalog_progress_scope")
         private val BOOKMARK_REMARK_PROMPT_ENABLED = booleanPreferencesKey("bookmark_remark_prompt_enabled")
+        private val READER_PUNCTUATION_WIDTH = stringPreferencesKey("reader_punctuation_width")
+        private val SHOW_READER_STATUS_BAR = booleanPreferencesKey("show_reader_status_bar")
         private val BIONIC_READING_ENABLED = booleanPreferencesKey("bionic_reading_enabled")
         private val READER_PAGE_BOTTOM_ALIGNED = booleanPreferencesKey("reader_page_bottom_aligned")
         private val COMIC_MODE = booleanPreferencesKey("comic_mode")
@@ -523,6 +567,10 @@ class DataStoreManager @Inject constructor(
         private val LIQUID_GLASS_TRANSPARENCY = floatPreferencesKey("liquid_glass_transparency")
         private val LIQUID_GLASS_HDR_HIGHLIGHT_ENABLED = booleanPreferencesKey("liquid_glass_hdr_highlight_enabled")
         private val CARD_OUTLINES_ENABLED = booleanPreferencesKey("card_outlines_enabled")
+
+        internal fun observeCardOutlinesEnabled(context: Context): Flow<Boolean> = context.dataStore.data
+            .map { it[CARD_OUTLINES_ENABLED] ?: false }
+            .distinctUntilChanged()
         private val DARK_MODE = stringPreferencesKey("dark_mode")
         private val ENTRANCE_ANIMATIONS_ENABLED = booleanPreferencesKey("entrance_animations_enabled")
         private val MOTION_PREFERENCE = stringPreferencesKey("motion_preference")
@@ -542,6 +590,9 @@ class DataStoreManager @Inject constructor(
         private val SPINE_ITEM_ROWS = stringPreferencesKey("spine_item_rows")
         private val SPINE_ITEM_STACKED = stringPreferencesKey("spine_item_stacked")
         private val SPINE_ITEM_POSES = stringPreferencesKey("spine_item_poses")
+        private val BOOKSHELF_TILE_SIZES = stringPreferencesKey("bookshelf_tile_sizes")
+        private val BOOKSHELF_LIVE_TILES = booleanPreferencesKey("bookshelf_live_tiles")
+        private val BOOKSHELF_TILE_COLOR = stringPreferencesKey("bookshelf_tile_color")
         private val BOOKSHELF_LAST_FILTER = stringPreferencesKey("bookshelf_last_filter")
         private val BOOKSHELF_LAST_FOLDER_ID = stringPreferencesKey("bookshelf_last_folder_id")
         private val IMPORT_BOOKS_LAYOUT_MODE = intPreferencesKey("import_books_layout_mode")
@@ -610,6 +661,7 @@ class DataStoreManager @Inject constructor(
         private val ACKNOWLEDGED_NOTICE_IDS = stringSetPreferencesKey("acknowledged_notice_ids")
         private val RECEIVED_NOTICES = stringPreferencesKey("received_notices_v1")
         private val IGNORED_APP_UPDATE_VERSION_CODE = longPreferencesKey("ignored_app_update_version_code")
+        private val APP_UPDATE_CHANNEL = stringPreferencesKey("app_update_channel")
         private val PORTABLE_PREFERENCE_METADATA = stringPreferencesKey("portable_preference_metadata_v1")
     }
 
@@ -725,6 +777,7 @@ class DataStoreManager @Inject constructor(
                     else ReaderVolumeKeyAction.SYSTEM_VOLUME,
                 bookmarkRemarkPromptEnabled = preferences[BOOKMARK_REMARK_PROMPT_ENABLED] ?: true,
                 bionicReadingEnabled = preferences[BIONIC_READING_ENABLED] ?: false,
+                punctuationWidth = ReaderPunctuationWidth.fromKey(preferences[READER_PUNCTUATION_WIDTH]),
                 pageBottomAligned = preferences[READER_PAGE_BOTTOM_ALIGNED] ?: false,
                 comicModeEnabled = preferences[COMIC_MODE] ?: false,
                 lineGuideEnabled = preferences[booleanPreferencesKey("line_guide_enabled_$bookId")] ?: false,
@@ -1076,6 +1129,14 @@ class DataStoreManager @Inject constructor(
         preferences[SHOW_READER_BATTERY] ?: true
     }
 
+    val catalogProgressScope: Flow<CatalogProgressScope> = context.dataStore.data.map { preferences ->
+        CatalogProgressScope.fromKey(preferences[CATALOG_PROGRESS_SCOPE])
+    }.distinctUntilChanged()
+
+    suspend fun saveCatalogProgressScope(scope: CatalogProgressScope) {
+        context.dataStore.edit { it[CATALOG_PROGRESS_SCOPE] = scope.storageKey }
+    }
+
     val volumeKeyActions: Flow<Pair<ReaderVolumeKeyAction, ReaderVolumeKeyAction>> = context.dataStore.data.map { preferences ->
         val legacyPageTurnEnabled = preferences[VOLUME_KEY_PAGE_TURN] == true
         val upAction = preferences[VOLUME_KEY_UP_ACTION]?.let(ReaderVolumeKeyAction::fromStorage)
@@ -1087,6 +1148,22 @@ class DataStoreManager @Inject constructor(
 
     val bookmarkRemarkPromptEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[BOOKMARK_REMARK_PROMPT_ENABLED] ?: true
+    }
+
+    val readerPunctuationWidth: Flow<ReaderPunctuationWidth> = context.dataStore.data.map { preferences ->
+        ReaderPunctuationWidth.fromKey(preferences[READER_PUNCTUATION_WIDTH])
+    }.distinctUntilChanged()
+
+    val showReaderStatusBar: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[SHOW_READER_STATUS_BAR] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun saveReaderPunctuationWidth(width: ReaderPunctuationWidth) {
+        context.dataStore.edit { it[READER_PUNCTUATION_WIDTH] = width.key }
+    }
+
+    suspend fun saveShowReaderStatusBar(show: Boolean) {
+        context.dataStore.edit { it[SHOW_READER_STATUS_BAR] = show }
     }
 
     val bionicReadingEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -1213,9 +1290,7 @@ class DataStoreManager @Inject constructor(
         preferences[LIQUID_GLASS_HDR_HIGHLIGHT_ENABLED] ?: deviceSupportsHdr
     }
 
-    val cardOutlinesEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[CARD_OUTLINES_ENABLED] ?: false
-    }
+    val cardOutlinesEnabled: Flow<Boolean> = observeCardOutlinesEnabled(context)
 
     val darkMode: Flow<String> = context.dataStore.data.map { preferences ->
         preferences[DARK_MODE] ?: "system"
@@ -1366,6 +1441,38 @@ class DataStoreManager @Inject constructor(
             if (pose == null) json.remove(itemId) else json.put(itemId, pose)
             preferences[SPINE_ITEM_POSES] = json.toString()
         }
+    }
+
+    /** Tile size chosen per book or folder id ("small", "medium", "wide"); absent means automatic. */
+    val bookshelfTileSizes: Flow<Map<String, String>> = context.dataStore.data.map { preferences ->
+        val json = runCatching { JSONObject(preferences[BOOKSHELF_TILE_SIZES] ?: "{}") }.getOrElse { JSONObject() }
+        buildMap { for (id in json.keys()) json.optString(id).takeIf { it.isNotEmpty() }?.let { put(id, it) } }
+    }.distinctUntilChanged()
+
+    /** Sets or clears ([size] null) the tile size of each id in one write. */
+    suspend fun saveBookshelfTileSizes(sizes: Map<String, String?>) {
+        if (sizes.isEmpty()) return
+        context.dataStore.edit { preferences ->
+            val json = runCatching { JSONObject(preferences[BOOKSHELF_TILE_SIZES] ?: "{}") }.getOrElse { JSONObject() }
+            sizes.forEach { (id, size) -> if (size == null) json.remove(id) else json.put(id, size) }
+            preferences[BOOKSHELF_TILE_SIZES] = json.toString()
+        }
+    }
+
+    /** Tiles occasionally flip to show an excerpt or progress on their back. */
+    val bookshelfLiveTiles: Flow<Boolean> = context.dataStore.data.map { it[BOOKSHELF_LIVE_TILES] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun saveBookshelfLiveTiles(enabled: Boolean) {
+        context.dataStore.edit { it[BOOKSHELF_LIVE_TILES] = enabled }
+    }
+
+    /** Tile colour: a named start-screen accent, or "cover" for each cover's own tone. */
+    val bookshelfTileColor: Flow<String> = context.dataStore.data.map { it[BOOKSHELF_TILE_COLOR] ?: "blur" }
+        .distinctUntilChanged()
+
+    suspend fun saveBookshelfTileColor(color: String) {
+        context.dataStore.edit { it[BOOKSHELF_TILE_COLOR] = color }
     }
 
     /** Single DataStore read used to refresh the non-blocking Activity launch snapshot. */
@@ -1592,6 +1699,21 @@ class DataStoreManager @Inject constructor(
 
     private fun ttsListeningPositionKey(bookId: String) =
         stringPreferencesKey("tts_listening_position_$bookId")
+
+    private val resumableTtsBookKey = stringPreferencesKey("local_resumable_tts_book")
+
+    override val resumableTtsBookId: Flow<String?> = context.dataStore.data.map { it[resumableTtsBookKey] }
+
+    override suspend fun saveResumableTtsSession(position: TtsListeningPosition?) {
+        context.dataStore.edit { preferences ->
+            if (position == null) {
+                preferences.remove(resumableTtsBookKey)
+            } else {
+                preferences[ttsListeningPositionKey(position.bookId)] = position.encode()
+                preferences[resumableTtsBookKey] = position.bookId
+            }
+        }
+    }
 
     fun bookPositionSource(bookId: String): Flow<BookPositionSource?> = context.dataStore.data.map {
         BookPositionUse.decode(it[bookPositionUseKey(bookId)])?.source
@@ -2196,6 +2318,8 @@ class DataStoreManager @Inject constructor(
             preferences[VOLUME_KEY_DOWN_ACTION] = ReaderVolumeKeyAction.SYSTEM_VOLUME.storageValue
             preferences[BOOKMARK_REMARK_PROMPT_ENABLED] = true
             preferences[BIONIC_READING_ENABLED] = false
+            preferences.remove(READER_PUNCTUATION_WIDTH)
+            preferences.remove(SHOW_READER_STATUS_BAR)
             preferences[READER_PAGE_BOTTOM_ALIGNED] = false
             preferences[SCREEN_SLEEP_TIMEOUT_SECONDS] = DEFAULT_SCREEN_SLEEP_TIMEOUT_SECONDS
             preferences[READER_EDGE_TAP_MODE] = ReaderEdgeTapMode.LEFT_PREVIOUS_RIGHT_NEXT.key
@@ -2811,16 +2935,23 @@ class DataStoreManager @Inject constructor(
     }
 
     fun txtTocCustomRules(): Flow<List<TxtTocRule>> = context.dataStore.data.map { preferences ->
-        runCatching { TxtTocRuleCodec.decode(preferences[TXT_TOC_CUSTOM_RULES] ?: "") }
-            .getOrDefault(emptyList())
+        readTxtTocCustomRules(preferences)
     }.distinctUntilChanged()
 
+    private fun readTxtTocCustomRules(preferences: Preferences): List<TxtTocRule> =
+        runCatching { TxtTocRuleCodec.decode(preferences[TXT_TOC_CUSTOM_RULES] ?: "") }
+            .getOrDefault(emptyList()).sortedBy { it.order }
+
     suspend fun saveTxtTocCustomRules(rules: List<TxtTocRule>) {
+        context.dataStore.edit { writeTxtTocCustomRules(it, rules) }
+    }
+
+    private fun writeTxtTocCustomRules(preferences: MutablePreferences, rules: List<TxtTocRule>) {
         require(rules.map { it.id }.distinct().size == rules.size) { "TXT TOC rule IDs must be unique" }
         require(rules.none { TxtTocRuleBuiltIns.byId(it.id) != null }) { "Built-in rule IDs are reserved" }
         require(rules.none { it.dialect != TxtTocDialect.LUMI }) { "Compatible rules use their own store" }
         rules.forEach { TxtTocRuleCompiler.compile(it).getOrThrow() }
-        context.dataStore.edit { preferences -> preferences[TXT_TOC_CUSTOM_RULES] = TxtTocRuleCodec.encode(rules) }
+        preferences[TXT_TOC_CUSTOM_RULES] = TxtTocRuleCodec.encode(rules)
     }
 
     /**
@@ -2829,20 +2960,25 @@ class DataStoreManager @Inject constructor(
      * loading the native rule list.
      */
     fun txtTocThirdPartyRules(): Flow<List<TxtTocRule>> = context.dataStore.data.map { preferences ->
-        LegadoTxtTocRuleCodec.decode(preferences[TXT_TOC_LEGADO_RULES] ?: "")
+        readTxtTocThirdPartyRules(preferences)
     }.distinctUntilChanged()
+
+    private fun readTxtTocThirdPartyRules(preferences: Preferences): List<TxtTocRule> =
+        LegadoTxtTocRuleCodec.decode(preferences[TXT_TOC_LEGADO_RULES] ?: "")
 
     suspend fun txtTocThirdPartyRulesOnce(): List<TxtTocRule> = txtTocThirdPartyRules().first()
 
     suspend fun saveTxtTocThirdPartyRules(rules: List<TxtTocRule>) {
+        context.dataStore.edit { writeTxtTocThirdPartyRules(it, rules) }
+    }
+
+    private fun writeTxtTocThirdPartyRules(preferences: MutablePreferences, rules: List<TxtTocRule>) {
         require(rules.all { it.dialect == TxtTocDialect.LEGADO }) {
             "Compatible rule storage only accepts compatible rules"
         }
         require(rules.map { it.id }.distinct().size == rules.size) { "TXT TOC rule IDs must be unique" }
         rules.forEach { TxtTocRuleCompiler.compile(it).getOrThrow() }
-        context.dataStore.edit { preferences ->
-            preferences[TXT_TOC_LEGADO_RULES] = LegadoTxtTocRuleCodec.encode(rules)
-        }
+        preferences[TXT_TOC_LEGADO_RULES] = LegadoTxtTocRuleCodec.encode(rules)
     }
 
     suspend fun clearTxtTocThirdPartyRules() {
@@ -2873,8 +3009,73 @@ class DataStoreManager @Inject constructor(
         return digest.joinToString("") { "%02x".format(it) }.take(8)
     }
 
-    suspend fun exportTxtTocRules(): String =
-        TxtTocRuleCodec.encode(txtTocCustomRules().first(), txtTocThirdPartyRulesOnce())
+    internal suspend fun exportTxtTocRules(keys: Set<TxtTocRuleKey>? = null): String {
+        val preferences = context.dataStore.data.first()
+        return TxtTocRuleCodec.encode(
+            readTxtTocCustomRules(preferences).filter { keys == null || TxtTocRuleKey(it.dialect, it.id) in keys },
+            readTxtTocThirdPartyRules(preferences).filter { keys == null || TxtTocRuleKey(it.dialect, it.id) in keys }
+        )
+    }
+
+    /** Deletes custom and compatible TOC rules in one pass. */
+    internal suspend fun deleteTxtTocRules(keys: Set<TxtTocRuleKey>) {
+        if (keys.isEmpty()) return
+        context.dataStore.edit { preferences ->
+            val custom = readTxtTocCustomRules(preferences)
+            val remainingCustom = custom.filterNot { TxtTocRuleKey(it.dialect, it.id) in keys }
+            if (remainingCustom.size != custom.size) {
+                writeTxtTocCustomRules(preferences, remainingCustom)
+            }
+            val compat = readTxtTocThirdPartyRules(preferences)
+            val remainingCompat = compat.filterNot { TxtTocRuleKey(it.dialect, it.id) in keys }
+            if (remainingCompat.size != compat.size) {
+                writeTxtTocThirdPartyRules(preferences, remainingCompat)
+            }
+        }
+    }
+
+    suspend fun updateTxtTocRule(rule: TxtTocRule) {
+        context.dataStore.edit { preferences ->
+            val rules = when (rule.dialect) {
+                TxtTocDialect.LUMI -> readTxtTocCustomRules(preferences)
+                TxtTocDialect.LEGADO -> readTxtTocThirdPartyRules(preferences)
+            }
+            check(rules.any { it.id == rule.id }) { "TXT TOC rule was deleted" }
+            val updated = rules.map { current ->
+                if (current.id != rule.id) current else current.copy(
+                    name = rule.name,
+                    chapterRegex = rule.chapterRegex,
+                    volumeRegex = rule.volumeRegex,
+                    chapterTitleTemplate = rule.chapterTitleTemplate,
+                    volumeTitleTemplate = rule.volumeTitleTemplate,
+                    example = rule.example
+                )
+            }
+            when (rule.dialect) {
+                TxtTocDialect.LUMI -> writeTxtTocCustomRules(preferences, updated)
+                TxtTocDialect.LEGADO -> writeTxtTocThirdPartyRules(preferences, updated)
+            }
+        }
+    }
+
+    suspend fun moveTxtTocRule(id: String, dialect: TxtTocDialect, delta: Int) {
+        context.dataStore.edit { preferences ->
+            val rules = when (dialect) {
+                TxtTocDialect.LUMI -> readTxtTocCustomRules(preferences)
+                TxtTocDialect.LEGADO -> readTxtTocThirdPartyRules(preferences)
+            }
+            val moved = rules.moveRule(id, delta, TxtTocRule::id)
+            if (moved === rules) return@edit
+            when (dialect) {
+                TxtTocDialect.LUMI -> writeTxtTocCustomRules(preferences, moved.mapIndexed { index, rule ->
+                    rule.copy(order = index)
+                })
+                TxtTocDialect.LEGADO -> writeTxtTocThirdPartyRules(preferences, moved.mapIndexed { index, rule ->
+                    rule.copy(order = index, serialNumber = index)
+                })
+            }
+        }
+    }
 
     /**
      * Validates and merges an imported rule file. The payload shape decides where the rules land:
@@ -2887,18 +3088,20 @@ class DataStoreManager @Inject constructor(
         } catch (error: TxtTocRuleImportException) {
             throw IllegalStateException(context.getString(error.reason.messageRes()), error)
         }
-        if (parsed.lumiRules.isNotEmpty()) {
-            require(parsed.lumiRules.none { TxtTocRuleBuiltIns.byId(it.id) != null }) {
-                context.getString(R.string.txt_toc_import_builtin_reserved)
+        context.dataStore.edit { preferences ->
+            if (parsed.lumiRules.isNotEmpty()) {
+                require(parsed.lumiRules.none { TxtTocRuleBuiltIns.byId(it.id) != null }) {
+                    context.getString(R.string.txt_toc_import_builtin_reserved)
+                }
+                val current = readTxtTocCustomRules(preferences).associateBy { it.id }.toMutableMap()
+                parsed.lumiRules.forEach { current[it.id] = it }
+                val merged = current.values.sortedBy { it.order }.mapIndexed { index, rule -> rule.copy(order = index) }
+                writeTxtTocCustomRules(preferences, merged)
             }
-            val current = txtTocCustomRules().first().associateBy { it.id }.toMutableMap()
-            parsed.lumiRules.forEach { current[it.id] = it }
-            val merged = current.values.sortedBy { it.order }.mapIndexed { index, rule -> rule.copy(order = index) }
-            saveTxtTocCustomRules(merged)
-        }
-        if (parsed.thirdPartyRules.isNotEmpty()) {
-            val merged = LegadoTxtTocRuleCodec.merge(txtTocThirdPartyRulesOnce(), parsed.thirdPartyRules)
-            saveTxtTocThirdPartyRules(merged)
+            if (parsed.thirdPartyRules.isNotEmpty()) {
+                val merged = LegadoTxtTocRuleCodec.merge(readTxtTocThirdPartyRules(preferences), parsed.thirdPartyRules)
+                writeTxtTocThirdPartyRules(preferences, merged)
+            }
         }
         return parsed
     }
@@ -2915,10 +3118,14 @@ class DataStoreManager @Inject constructor(
         }.getOrNull() ?: return 0
         val parsed = TxtTocRuleImport.parse(payload)
         if (parsed.thirdPartyRules.isEmpty()) return 0
-        val existing = txtTocThirdPartyRulesOnce()
-        val merged = LegadoTxtTocRuleCodec.mergePreset(existing, parsed.thirdPartyRules)
-        saveTxtTocThirdPartyRules(merged)
-        return merged.size - existing.size
+        var added = 0
+        context.dataStore.edit { preferences ->
+            val existing = readTxtTocThirdPartyRules(preferences)
+            val merged = LegadoTxtTocRuleCodec.mergePreset(existing, parsed.thirdPartyRules)
+            added = merged.size - existing.size
+            if (added > 0) writeTxtTocThirdPartyRules(preferences, merged)
+        }
+        return added
     }
 
     private fun TxtTocRuleImportException.Reason.messageRes(): Int = when (this) {
@@ -2929,17 +3136,24 @@ class DataStoreManager @Inject constructor(
             R.string.txt_toc_import_book_source_unsupported
     }
 
-    suspend fun upsertTxtTocRule(rule: TxtTocRule) {
-        val current = txtTocCustomRules().first()
-        val updated = (current.filterNot { it.id == rule.id } + rule.copy(origin = com.huangder.lumibooks.util.parser.TxtTocRuleOrigin.CUSTOM))
-            .mapIndexed { index, item -> item.copy(order = index) }
-        saveTxtTocCustomRules(updated)
+    suspend fun upsertTxtTocRule(rule: TxtTocRule): List<TxtTocRule> {
+        val preferences = context.dataStore.edit {
+            val current = readTxtTocCustomRules(it)
+            val custom = rule.copy(origin = TxtTocRuleOrigin.CUSTOM)
+            val updated = if (current.any { it.id == rule.id }) {
+                current.map { existing -> if (existing.id == rule.id) custom else existing }
+            } else current + custom
+            writeTxtTocCustomRules(it, updated.mapIndexed { index, item -> item.copy(order = index) })
+        }
+        return readTxtTocCustomRules(preferences)
     }
 
     suspend fun deleteTxtTocRule(ruleId: String) {
-        val updated = txtTocCustomRules().first().filterNot { it.id == ruleId }
-            .mapIndexed { index, item -> item.copy(order = index) }
-        saveTxtTocCustomRules(updated)
+        context.dataStore.edit { preferences ->
+            val updated = readTxtTocCustomRules(preferences).filterNot { it.id == ruleId }
+                .mapIndexed { index, item -> item.copy(order = index) }
+            writeTxtTocCustomRules(preferences, updated)
+        }
     }
 
     suspend fun resolveTxtTocRule(bookId: String): TxtTocRule? {
@@ -3545,6 +3759,17 @@ class DataStoreManager @Inject constructor(
         preferences[IGNORED_APP_UPDATE_VERSION_CODE] ?: 0L
     }
 
+    /** Device-local update channel; stable unless the user opted into pre-releases. */
+    val appUpdateChannel: Flow<UpdateChecker.Channel> = context.dataStore.data.map { preferences ->
+        UpdateChecker.Channel.fromStorage(preferences[APP_UPDATE_CHANNEL])
+    }
+
+    suspend fun saveAppUpdateChannel(channel: UpdateChecker.Channel) {
+        context.dataStore.edit { preferences ->
+            preferences[APP_UPDATE_CHANNEL] = channel.storageValue
+        }
+    }
+
     suspend fun saveAcceptedTermsVersion(version: Int) {
         context.dataStore.edit { preferences ->
             preferences[ACCEPTED_TERMS_VERSION] = version
@@ -3796,6 +4021,7 @@ class DataStoreManager @Inject constructor(
         if (key.startsWith(SharedReplacementRules.LOCAL_KEY_PREFIX)) return false
         // Action ordering belongs to this installation, not to another device's progress.
         if (key.startsWith("local_book_position_use_")) return false
+        if (key == resumableTtsBookKey.name) return false
         if (key == PORTABLE_PREFERENCE_METADATA.name) return false
         if (key == TTS_READER_RESUME_HINT_MIGRATED.name) return false
         if (key.startsWith("webdav_")) return false

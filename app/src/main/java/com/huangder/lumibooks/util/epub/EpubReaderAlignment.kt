@@ -199,4 +199,120 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
       removeReaderLineSpacing(rejected);
     });
   }
+
+  function adjustReaderPageBottom() {
+    if (!state.pageBottomAligned || state.total < 2 || !state.writingMode.startsWith('horizontal') || isMediaOnlyPage()) return;
+    var pages = new Map();
+    var parts = [];
+    var range = document.createRange();
+    function pageFor(rect) {
+      var column = Math.floor((rect.left + rect.right) / 2 / state.pageStep);
+      var page = pages.get(column);
+      if (!page) {
+        page = { distance: Math.abs(column), lines: [], spans: [], blocked: false };
+        pages.set(column, page);
+      }
+      return page;
+    }
+    function measure(node, start, end) {
+      range.setStart(node, start);
+      range.setEnd(node, end);
+      return Array.from(range.getClientRects()).filter(function (rect) { return rect.width > 0 && rect.height > 0; });
+    }
+    function collect(node, start, end) {
+      var rects = measure(node, start, end);
+      if (!rects.length) return;
+      var first = rects[0];
+      var page = pageFor(first);
+      if (end - start > 1 && rects.some(function (rect) {
+        return Math.abs(rect.top - first.top) > 1 || pageFor(rect) !== page;
+      })) {
+        var middle = (start + end) >>> 1;
+        // A surrogate pair can produce two identical partial rects.
+        if (/[\uDC00-\uDFFF]/.test(node.data.charAt(middle))) middle++;
+        if (middle < end) {
+          collect(node, start, middle);
+          collect(node, middle, end);
+          return;
+        }
+      }
+      var line = page.lines.find(function (line) {
+        return Math.min(first.bottom, line.bottom) - Math.max(first.top, line.top) >
+          Math.min(first.height, line.bottom - line.top) / 2;
+      });
+      if (!line) {
+        line = { top: first.top, bottom: first.bottom, shift: 0 };
+        page.lines.push(line);
+      }
+      line.top = Math.min(line.top, first.top);
+      line.bottom = Math.max(line.bottom, first.bottom);
+      var left = Math.min.apply(null, rects.map(function (rect) { return rect.left; }));
+      var right = Math.max.apply(null, rects.map(function (rect) { return rect.right; }));
+      var previous = parts[parts.length - 1];
+      if (previous && previous.node === node && previous.end === start && previous.line === line) {
+        previous.end = end;
+        previous.left = Math.min(previous.left, left);
+        previous.right = Math.max(previous.right, right);
+      } else {
+        parts.push({ node: node, start: start, end: end, page: page, line: line, left: left, right: right, top: first.top });
+      }
+    }
+
+    // Avoid moving text away from illustrations, ruby, and other authored boxes.
+    var media = 'img,svg,video,audio,canvas,math,table,pre,hr,ruby';
+    document.body.querySelectorAll(media).forEach(function (element) {
+      Array.from(element.getClientRects()).forEach(function (rect) {
+        if (rect.width > 0 && rect.height > 0) pageFor(rect).blocked = true;
+      });
+    });
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!node.data.trim() || node.parentElement.closest(media + ',script,style,noscript,#lumi-gloss-layer')) continue;
+      collect(node, 0, node.length);
+    }
+    var lastPage = state.pageOffsets[state.total - 1];
+    var bottom = state.viewportHeight - readerBox().bottom - state.glossBandPx;
+    pages.forEach(function (page) {
+      var lines = page.lines;
+      if (page.blocked || page.distance >= lastPage || lines.length < 2) return;
+      lines.sort(function (a, b) { return a.top - b.top; });
+      var last = lines[lines.length - 1];
+      var gaps = lines.length - 1;
+      var typicalLine = (last.top - lines[0].top) / gaps;
+      var slack = bottom - last.bottom;
+      if (slack < 0.5 || slack > typicalLine * 2 || slack / gaps > typicalLine * 0.5) return;
+      lines.forEach(function (line, index) { line.shift = slack * index / gaps; });
+    });
+
+    // Move only the inline fragments, leaving Chromium's column breaks intact.
+    // Work backwards so splitting a text node cannot invalidate earlier offsets.
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var part = parts[i];
+      if (!part.line.shift) continue;
+      var target = part.node;
+      if (part.end < target.length) splitReaderSpacingText(target, part.end);
+      if (part.start > 0) target = splitReaderSpacingText(target, part.start);
+      var span = document.createElement('span');
+      span.setAttribute('data-lumi-page-bottom-spacing', 'true');
+      span.style.cssText = 'all:unset!important;display:inline!important;position:relative!important;top:' +
+        part.line.shift + 'px!important';
+      target.parentNode.insertBefore(span, target);
+      span.appendChild(target);
+      part.span = span;
+      part.page.spans.push(span);
+    }
+    parts.forEach(function (part) {
+      if (!part.span || part.page.blocked) return;
+      var target = part.span.firstChild;
+      range.selectNodeContents(target);
+      var rect = range.getBoundingClientRect();
+      if (Math.abs(rect.left - part.left) > 1 || Math.abs(rect.right - part.right) > 1 ||
+          Math.abs(rect.top - part.top - part.line.shift) > 1) part.page.blocked = true;
+    });
+    pages.forEach(function (page) {
+      if (page.blocked) removeReaderLineSpacing(page.spans);
+      else page.spans.forEach(function (span) { readerLineSpacing.push(span); });
+    });
+  }
 """

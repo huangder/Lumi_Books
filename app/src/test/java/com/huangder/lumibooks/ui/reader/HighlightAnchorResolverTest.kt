@@ -88,6 +88,14 @@ class HighlightAnchorResolverTest {
     }
 
     @Test
+    fun matchesSavedQuotesAcrossPunctuationWidths() {
+        val text = "前言。｢书, 测试｡｣"
+        val quote = "「书，测试。」"
+        val result = HighlightAnchorResolver.resolve(text, 0, 1, quote)
+        assertEquals(ResolvedHighlightRange(3, text.length), result)
+    }
+
+    @Test
     fun returnsNullWhenQuoteCannotBeFound() {
         assertNull(HighlightAnchorResolver.resolve("chapter text", 0, 4, "missing sentence"))
     }

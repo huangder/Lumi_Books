@@ -41,6 +41,8 @@ import com.huangder.lumibooks.R
 import com.huangder.lumibooks.ui.icons.AppIcons
 import com.huangder.lumibooks.ui.theme.AppColors
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,6 +78,7 @@ fun SwipeRevealItem(
     content: @Composable RowScope.() -> Unit
 ) {
     val density = LocalDensity.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val motion = LocalMotionEnabled.current && !LocalEInkMode.current
     val settleSpec = if (motion) spring<Float>(dampingRatio = 0.6f, stiffness = 300f) else snap()
     val deleteDescription = stringResource(R.string.delete)
@@ -206,7 +209,7 @@ fun SwipeRevealItem(
                     alpha = if (deleting) 1f - (-x / deletePx).coerceIn(0f, 1f) else 1f
                     scaleX = if (progress > 1f) 1f - (progress - 1f) * 0.01f else 1f
                 }
-                .pointerInput(enabled, deleting, revealPx) {
+                .pointerInput(enabled, deleting, revealPx, rtl) {
                     if (!enabled || deleting) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragStart = {
@@ -241,7 +244,7 @@ fun SwipeRevealItem(
                             }
                         },
                         onHorizontalDrag = { _, amount ->
-                            val next = rawOffset + amount
+                            val next = rawOffset + if (rtl) -amount else amount
                             rawOffset = when {
                                 next < -revealPx -> -revealPx - damp((-next) - revealPx)
                                 next > 0f -> damp(next)

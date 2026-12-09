@@ -830,6 +830,7 @@
     <string name="pdf_zoom_unlock">Unlock zoom</string>
     <string name="pdf_annotation_tool">Annotate</string>
     <string name="pdf_toc">Contents</string>
+    <string name="pdf_toc_thumbnails">Thumbnails</string>
     <string name="pdf_close">Close</string>
     <string name="pdf_page_desc">Page %d</string>
     <string name="pdf_switch_to_horizontal">Switch to horizontal paging</string>
@@ -1565,6 +1566,15 @@
     <string name="app_update_empty_changelog">No changelog is available.</string>
     <string name="app_update_required_title">Update required</string>
     <string name="app_update_default_title">Update available</string>
+    <string name="update_channel_title">Update channel</string>
+    <string name="update_channel_stable">Stable</string>
+    <string name="update_channel_beta">Preview &amp; stable</string>
+    <string name="update_channel_preview_title">Enable preview updates?</string>
+    <string name="update_channel_preview_message">Preview builds may contain bugs or be unstable. Back up your data before installing.</string>
+    <string name="update_channel_preview_confirm">Enable previews</string>
+    <string name="app_update_beta_title">Beta available</string>
+    <string name="app_update_beta_available_message">Beta %1$s is available. Download it now?</string>
+    <string name="app_update_beta_warning">Beta builds may be unstable. Back up your data before updating.</string>
     <string name="app_update_changelog_label">Changelog</string>
     <string name="app_update_download_new_version">Download update</string>
     <string name="app_update_download">Download</string>
@@ -1656,6 +1666,7 @@
     <string name="tts_prosody_rejected_error">The selected speech rate or pitch is not supported by this TTS engine. The previous setting was kept.</string>
     <string name="bookshelf_cover_flow">Cover Flow</string>
     <string name="bookshelf_spine_shelf">Spines</string>
+    <string name="bookshelf_tiles">Tiles</string>
     <string name="bookshelf_spine_sharp_covers">Sharp covers</string>
     <string name="spine_shelf_folder_count">%1$d books</string>
     <string name="spine_menu_tags">Tags</string>

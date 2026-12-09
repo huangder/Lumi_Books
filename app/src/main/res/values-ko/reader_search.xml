@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_search_results">검색 결과 보기</string>
+    <string name="reader_search_previous_result">이전 검색 결과</string>
+    <string name="reader_search_next_result">다음 검색 결과</string>
+    <string name="reader_search_close_results">검색 결과 닫기</string>
+</resources>

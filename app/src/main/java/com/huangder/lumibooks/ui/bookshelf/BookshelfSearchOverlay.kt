@@ -1,6 +1,10 @@
 package com.huangder.lumibooks.ui.bookshelf
 
 import com.huangder.lumibooks.ui.icons.ControlIcon
+import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
+import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.MaterialTheme
 import com.huangder.lumibooks.ui.icons.AppIcons
 
 import androidx.activity.compose.BackHandler
@@ -119,12 +123,19 @@ internal fun BookshelfSearchLauncher(
     onBoundsChanged: (Rect) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val shape = CircleShape
+    val expressive = LocalUseMaterial3Theme.current
+    val flat = usesFlatLumiChrome()
+    val scheme = MaterialTheme.colorScheme
+    val shape = if (expressive) MaterialTheme.shapes.large else CircleShape
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass"
     LiquidGlassSurface(
         controlEdge = true,
         shape = shape,
-        fallbackColor = AppColors.CardBg,
+        fallbackColor = when {
+            expressive -> scheme.surfaceContainerHigh
+            flat -> lerp(AppColors.CardBg, AppColors.Accent, 0.05f)
+            else -> AppColors.CardBg
+        },
         contentScrimColor = AppColors.CardBg.copy(alpha = 0.72f),
         onClick = onClick.takeIf { isLiquidGlass },
         interactive = isLiquidGlass,
@@ -151,7 +162,7 @@ internal fun BookshelfSearchLauncher(
         ) {
             Text(
                 text = stringResource(R.string.library_search_placeholder),
-                color = AppColors.TextSecondary,
+                color = if (expressive) scheme.onSurfaceVariant else AppColors.TextSecondary,
                 fontSize = AppType.BodySmall,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
@@ -159,7 +170,7 @@ internal fun BookshelfSearchLauncher(
             ControlIcon(
                 imageVector = AppIcons.MagnifyingGlass,
                 contentDescription = stringResource(R.string.search),
-                tint = AppColors.TextPrimary,
+                tint = if (expressive) scheme.primary else AppColors.TextPrimary,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -189,6 +200,7 @@ internal fun BookshelfSearchOverlay(
     onRemoveCustomCover: (Book) -> Unit,
     onTags: (Book) -> Unit,
     onBookmarksNotes: (Book) -> Unit,
+    onExportBook: (Book) -> Unit,
     onToggleReadStatus: (Book) -> Unit,
     launcherBounds: Rect,
     onArchive: ((Book) -> Unit)? = null,
@@ -355,8 +367,9 @@ internal fun BookshelfSearchOverlay(
                                     onCustomCover = { onCustomCover(book) },
                                     onRemoveCustomCover = { onRemoveCustomCover(book) },
                                     onTags = { onTags(book) },
-            onBookmarksNotes = { onBookmarksNotes(book) },
-            onToggleReadStatus = { onToggleReadStatus(book) }
+                                    onBookmarksNotes = { onBookmarksNotes(book) },
+                                    onExportBook = { onExportBook(book) },
+                                    onToggleReadStatus = { onToggleReadStatus(book) }
                                 )
                             }
                         }
@@ -469,6 +482,7 @@ internal fun BookshelfSearchResultItem(
     onRemoveCustomCover: () -> Unit,
     onTags: () -> Unit,
     onBookmarksNotes: () -> Unit,
+    onExportBook: (() -> Unit)? = null,
     onToggleReadStatus: () -> Unit = {},
     selectionMode: Boolean = false,
     selected: Boolean = false,
@@ -576,6 +590,7 @@ internal fun BookshelfSearchResultItem(
                     onRemoveCustomCover = onRemoveCustomCover,
                     onTags = onTags,
                     onBookmarksNotes = onBookmarksNotes,
+                    onExportBook = onExportBook,
                     onToggleReadStatus = onToggleReadStatus,
                     onToggleHidden = onToggleHidden,
                     onArchive = onArchive
@@ -768,6 +783,7 @@ private fun SearchResultActionRow(
     onRemoveCustomCover: () -> Unit,
     onTags: () -> Unit,
     onBookmarksNotes: () -> Unit,
+    onExportBook: (() -> Unit)?,
     onToggleReadStatus: () -> Unit,
     onToggleHidden: (() -> Unit)? = null,
     onArchive: (() -> Unit)? = null
@@ -867,6 +883,18 @@ private fun SearchResultActionRow(
             animationIndex = if (hasCustomCover) 7 else 6,
             onClick = onBookmarksNotes
         )
+        if (onExportBook != null) {
+            val exportLabel = stringResource(R.string.book_export_action)
+            SearchActionButton(
+                icon = AppIcons.DownloadSimple,
+                contentDescription = exportLabel,
+                label = exportLabel,
+                width = 132.dp,
+                visible = visible,
+                animationIndex = if (hasCustomCover) 8 else 7,
+                onClick = onExportBook
+            )
+        }
         SearchActionButton(
             icon = AppIcons.BookOpen,
             contentDescription = stringResource(if (book.isReadingFinished) R.string.book_unmark_read else R.string.book_mark_read),

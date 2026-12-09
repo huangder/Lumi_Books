@@ -43,6 +43,8 @@ class EpubScrollViewportTest {
             host.setScrollViewportInsets(40, 60)
             layout()
             assertViewport(40, 60)
+            host.ensurePreloadView(EpubPageTurnHost.PreloadSlot.PREVIOUS)
+            host.ensurePreloadView(EpubPageTurnHost.PreloadSlot.NEXT)
             assertTrue(host.ensureWarmPage())
             layout()
             assertViewport(40, 60)

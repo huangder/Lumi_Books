@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_punctuation_width">Punctuation width</string>
+    <string name="reader_punctuation_default">Default</string>
+    <string name="reader_punctuation_half">Halfwidth</string>
+    <string name="reader_punctuation_full">Fullwidth</string>
+    <string name="reader_show_status_bar">Show status bar</string>
+    <string name="reader_show_status_bar_hint">Display the system clock and battery while reading</string>
+    <string name="reader_catalog_progress_scope">Contents slider behavior</string>
+    <string name="reader_catalog_progress_chapter">Current chapter</string>
+    <string name="reader_catalog_progress_book">Entire book</string>
+</resources>

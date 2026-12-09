@@ -12,6 +12,7 @@ import com.huangder.lumibooks.data.local.entity.SyncTombstoneEntity
 import com.huangder.lumibooks.data.sync.SyncIdentityStore
 import com.huangder.lumibooks.domain.model.BookHighlightSettings
 import com.huangder.lumibooks.domain.model.HighlightRule
+import com.huangder.lumibooks.domain.model.moveRule
 import com.huangder.lumibooks.domain.repository.HighlightRuleRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -31,6 +32,24 @@ class HighlightRuleRepositoryImpl @Inject constructor(
             merge(rules, states)
         }
 
+    override fun observeAllRules(): Flow<List<HighlightRule>> =
+        dao.observeRules().map { rules -> merge(rules, emptyList()) }
+
+    override suspend fun deleteRules(ruleIds: Collection<String>) {
+        if (ruleIds.isEmpty()) return
+        val deviceId = syncIdentityStore.deviceId()
+        database.withTransaction {
+            ruleIds.forEach { ruleId ->
+                tombstoneGeneratedNotes(noteDao.getGeneratedNotesForRule(ruleId), deviceId)
+                noteDao.deleteGeneratedNotesForRule(ruleId)
+                dao.deleteStatesForRule(ruleId)
+                dao.deleteExclusionsForRule(ruleId)
+                dao.deleteRule(ruleId)
+            }
+        }
+        bumpSettingsForBooks()
+    }
+
     override fun observeSettings(bookId: String): Flow<BookHighlightSettings> =
         dao.observeSettings(bookId).map { it?.toDomain() ?: BookHighlightSettings(bookId) }
 
@@ -38,16 +57,38 @@ class HighlightRuleRepositoryImpl @Inject constructor(
         merge(dao.getRules(), dao.getBookStates(bookId))
 
     override suspend fun saveRule(rule: HighlightRule) {
-        val existing = dao.getRule(rule.id)
-        val entity = rule.toEntity().let { incoming ->
-            if (existing == null) incoming else incoming.copy(
-                // The editor receives this book's merged state; do not leak it into global defaults.
+        writeRuleDefinition(rule, allowInsert = true)
+    }
+
+    override suspend fun updateRuleDefinition(rule: HighlightRule) {
+        writeRuleDefinition(rule.copy(updatedAt = System.currentTimeMillis()), allowInsert = false)
+    }
+
+    private suspend fun writeRuleDefinition(rule: HighlightRule, allowInsert: Boolean) {
+        database.withTransaction {
+            val existing = dao.getRule(rule.id)
+            check(existing != null || allowInsert) { "Highlight rule was deleted" }
+            val incoming = rule.toEntity()
+            // The reader editor receives merged state from the current book.
+            dao.upsertRule(if (existing == null) incoming else incoming.copy(
                 enabled = existing.enabled,
                 position = existing.position
-            )
+            ))
+            bumpSettingsForBooks()
         }
-        dao.upsertRule(entity)
-        bumpSettingsForBooks()
+    }
+
+    override suspend fun moveDefaultRule(ruleId: String, delta: Int) {
+        database.withTransaction {
+            val rules = dao.getRules().sortedWith(compareBy({ it.position }, { it.name }))
+            val moved = rules.moveRule(ruleId, delta, HighlightRuleEntity::id)
+            if (moved === rules) return@withTransaction
+            val updatedAt = System.currentTimeMillis()
+            dao.upsertRules(moved.mapIndexedNotNull { index, rule ->
+                if (rule.position == index) null else rule.copy(position = index, updatedAt = updatedAt)
+            })
+            bumpSettingsForBooks()
+        }
     }
 
     override suspend fun saveRules(rules: List<HighlightRule>) {

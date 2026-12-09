@@ -16,4 +16,9 @@ class EpubQueuedTurnTest {
         assertTrue(queued.accepts(EpubPageTarget(2, 0), 7, EpubPageTarget(1, 19)))
         assertFalse(queued.accepts(EpubPageTarget(2, 0), 7, EpubPageTarget(0, 19)))
     }
+    @Test fun onlyLongTargetWaitsMakeTheBacklogStale() {
+        assertFalse(isEpubTurnBacklogStale(0L, 10_000L))
+        assertFalse(isEpubTurnBacklogStale(1_000L, 1_000L + EPUB_STALE_TURN_BACKLOG_MS - 1))
+        assertTrue(isEpubTurnBacklogStale(1_000L, 1_000L + EPUB_STALE_TURN_BACKLOG_MS))
+    }
 }

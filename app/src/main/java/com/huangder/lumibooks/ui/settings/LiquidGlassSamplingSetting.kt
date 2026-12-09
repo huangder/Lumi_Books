@@ -12,6 +12,7 @@ internal fun LiquidGlassSamplingSettingRow(
 ) {
     DropdownSettingRow(
         label = stringResource(R.string.liquid_glass_sampling_quality),
+        searchLabel = R.string.liquid_glass_sampling_quality,
         options = listOf(
             LiquidGlassSamplingQuality.ORIGINAL.storedValue to stringResource(R.string.liquid_glass_sampling_original),
             LiquidGlassSamplingQuality.CLEAR.storedValue to stringResource(R.string.liquid_glass_sampling_clear),

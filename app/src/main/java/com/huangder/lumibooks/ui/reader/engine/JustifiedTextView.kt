@@ -405,10 +405,9 @@ class JustifiedTextView @JvmOverloads constructor(
             justificationMode = readerJustificationMode,
             forceLastLineJustification = justifyLastLine
         )
-        val inset = 8f * resources.displayMetrics.density
         s.getSpans(0, s.length, TtsSentenceHighlightSpan::class.java).forEach { span ->
             readerHighlightPainter.drawTts(canvas, sl, s, geometry, s.getSpanStart(span), s.getSpanEnd(span),
-                span.appearance, inset - paddingLeft, width - inset - paddingLeft)
+                span.appearance)
         }
         drawHighlightBackgrounds(canvas, sl, s, geometry)
 

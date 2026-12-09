@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -299,22 +298,7 @@ private fun BookTransitionLoadingDetails(visible: Boolean) {
 
             Spacer(Modifier.height(32.dp))
 
-            CircularProgressIndicator(
-                modifier = Modifier.size(28.dp),
-                color = AppColors.Accent,
-                strokeWidth = 2.5.dp
-            )
-
-            Spacer(Modifier.height(18.dp))
-
-            Text(
-                text = stringResource(R.string.reader_first_open_hint),
-                modifier = Modifier.padding(horizontal = AppSpace.lg),
-                fontSize = AppType.Caption,
-                lineHeight = 18.sp,
-                color = AppColors.TextSecondary.copy(alpha = 0.78f),
-                textAlign = TextAlign.Center
-            )
+            AppLoadingIndicator(size = 40.dp, background = AppColors.CardBg, animate = visible)
         }
     }
 }
