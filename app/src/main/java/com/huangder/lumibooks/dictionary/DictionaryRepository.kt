@@ -485,7 +485,7 @@ class DictionaryRepository @Inject constructor(
                         id = id,
                         name = index.name?.takeIf { it.isNotBlank() } ?: displayName.substringBeforeLast('.'),
                         description = "", version = "1", source = displayName, sourceUrl = "", license = "",
-                        attribution = "", modifications = "", upstreamVersion = "MDict 2.0", downloadUrl = "",
+                        attribution = "", modifications = "", upstreamVersion = "MDict", downloadUrl = "",
                         sizeBytes = sourceSize, installedBytes = db.length(), sha256 = hash,
                         filterVersion = policy.version, disclaimerVersion = consentVersion, entryCount = index.entryCount
                     )
