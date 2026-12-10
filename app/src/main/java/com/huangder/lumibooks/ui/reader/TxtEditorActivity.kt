@@ -44,6 +44,7 @@ class TxtEditorActivity : ComponentActivity() {
         const val EXTRA_BOOK_ID = "bookId"
         const val EXTRA_CHAPTER_INDEX = "chapterIndex"
         const val EXTRA_CHAR_OFFSET = "charOffset"
+        const val EXTRA_SOURCE_BYTE_OFFSET = "sourceByteOffset"
         const val EXTRA_REVEAL_READING_POSITION = "revealReadingPosition"
     }
 
@@ -125,8 +126,12 @@ class TxtEditorActivity : ComponentActivity() {
                         ProvideLiquidGlassBackdrop(activeEditorBackdrop) {
                             TxtEditorScreen(
                                 backdrop = activeEditorBackdrop,
-                                onNavigateBack = { saved ->
-                                    if (saved) setResult(Activity.RESULT_OK)
+                                onNavigateBack = { saved, readingByteOffset ->
+                                    if (saved) {
+                                        setResult(Activity.RESULT_OK, android.content.Intent().apply {
+                                            readingByteOffset?.let { putExtra(EXTRA_SOURCE_BYTE_OFFSET, it) }
+                                        })
+                                    }
                                     finishWithPush()
                                 }
                             )

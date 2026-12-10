@@ -331,10 +331,16 @@ class ReaderCacheStore private constructor(private val context: Context) {
     }
 
     @Synchronized
-    fun writeMetadata(namespace: String, fingerprint: BookFingerprint, payload: JSONObject) {
-        if (!fingerprint.reliable) return
-        runCatching {
+    fun writeMetadata(
+        namespace: String,
+        fingerprint: BookFingerprint,
+        payload: JSONObject,
+        expectedGeneration: Long? = null
+    ): Boolean {
+        if (!fingerprint.reliable) return false
+        return runCatching {
             val directory = ensureRoot()
+            if (expectedGeneration != null && expectedGeneration != cacheGeneration) return false
             val file = File(directory, "${namespace}_${fingerprint.key}.json")
             val envelope = JSONObject()
                 .put("cacheVersion", VERSION)
@@ -347,7 +353,7 @@ class ReaderCacheStore private constructor(private val context: Context) {
             moveAtomically(temporary, file)
             if (namespace.startsWith("epub_chapter_v")) trimChapterMetadata()
             if (namespace.startsWith("page_index_v")) trimPageIndexes()
-        }
+        }.isSuccess
     }
 
     @Synchronized

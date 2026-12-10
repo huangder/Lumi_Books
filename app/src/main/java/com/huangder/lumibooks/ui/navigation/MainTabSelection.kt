@@ -32,6 +32,13 @@ internal class MainTabSelection {
         }
     }
 
+    suspend fun prepareFirstSelection(state: PagerState, initialPage: Int) {
+        mainTabRoutes.indices
+            .filter { it != initialPage }
+            .forEach { page -> select(state, page, motionEnabled = true) }
+        select(state, initialPage, motionEnabled = true)
+    }
+
     fun alpha(page: Int): Float = when (page) {
         toPage -> progress.value
         fromPage -> 1f - progress.value

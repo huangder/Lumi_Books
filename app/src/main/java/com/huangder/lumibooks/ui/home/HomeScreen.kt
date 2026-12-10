@@ -6,6 +6,7 @@ import com.huangder.lumibooks.ui.animation.pagePushToolbarItem
 import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
 import com.huangder.lumibooks.ui.icons.ControlIcon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.draw.drawWithContent
 
 import com.huangder.lumibooks.ui.theme.LocalReduceTransparency
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
@@ -157,7 +158,7 @@ fun HomeScreen(
     renderReadingGoalSheet: Boolean = true,
     viewModel: HomeViewModel = hiltViewModel(),
     listState: LazyListState = rememberLazyListState(),
-    onStartupContentPlaced: (() -> Unit)? = null
+    onStartupContentDrawn: (() -> Unit)? = null
 ) {
     val screenState by viewModel.homeScreenState.collectAsStateWithLifecycle()
     val (uiState, readingOverview) = screenState
@@ -218,13 +219,16 @@ fun HomeScreen(
     }
 
     val today = remember { java.time.LocalDate.now() }
-    val startupPlacement = if (onStartupContentPlaced != null && !uiState.isLoading) {
-        Modifier.onGloballyPositioned { onStartupContentPlaced() }
+    val reportStartupDraw = if (onStartupContentDrawn != null && !uiState.isLoading) {
+        Modifier.drawWithContent {
+            drawContent()
+            onStartupContentDrawn()
+        }
     } else Modifier
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .then(startupPlacement)
+            .then(reportStartupDraw)
             .semantics { testTagsAsResourceId = true }
             .testTag(HOME_SCREEN_TAG)
     ) {

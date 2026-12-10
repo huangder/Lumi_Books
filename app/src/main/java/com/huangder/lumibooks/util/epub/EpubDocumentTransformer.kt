@@ -924,13 +924,14 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     private val READER_SCRIPT: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
         buildString(
             READER_SCRIPT_PART_1.length + READER_SCRIPT_PART_1B.length +
-                READER_SCRIPT_PART_2.length + READER_SCRIPT_PART_3.length +
+                READER_SCRIPT_PART_2.length + READER_SCRIPT_PART_2B.length + READER_SCRIPT_PART_3.length +
                 READER_SCRIPT_PART_3B.length + EPUB_READER_ALIGNMENT_SCRIPT.length
         ) {
             append(READER_SCRIPT_PART_1)
             append(EPUB_READER_ALIGNMENT_SCRIPT)
             append(READER_SCRIPT_PART_1B)
             append(READER_SCRIPT_PART_2)
+            append(READER_SCRIPT_PART_2B)
             append(READER_SCRIPT_PART_3)
             append(READER_SCRIPT_PART_3B)
         }
@@ -1015,6 +1016,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
   var loadTiming = { script: traceNow(), paginations: 0, repaginations: 0 };
   document.addEventListener('DOMContentLoaded', function () {
     loadTiming.domReady = traceNow();
+    post('documentReady', {});
   }, { once: true });
   function withLoadTiming(payload) {
     payload.timing = Object.assign({ now: traceNow() }, loadTiming);
@@ -1891,9 +1893,16 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
 """
 
     private const val READER_SCRIPT_PART_1B = """
-  function settleMedia() {
+  var initialMediaStarted = false;
+  function settleMedia(deferOffscreenStartImages) {
     var imageJobs = Array.prototype.map.call(document.images || [], function (image) {
       if (image.complete) return Promise.resolve();
+      // The author already marked these images as lazy. At the start of a scrolling
+      // chapter, an explicitly sized image more than a viewport ahead can paint later.
+      if (deferOffscreenStartImages && image.loading === 'lazy' &&
+          /^[1-9][0-9]*${'$'}/.test(image.getAttribute('width') || '') &&
+          /^[1-9][0-9]*${'$'}/.test(image.getAttribute('height') || '') &&
+          image.getBoundingClientRect().top > 2 * window.innerHeight) return Promise.resolve();
       if (image.decode) return image.decode().catch(function () {});
       return new Promise(function (resolve) {
         image.addEventListener('load', resolve, { once: true });
@@ -1909,6 +1918,15 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     // 卡在不可见状态；超时后先显示页面，媒体完成加载时浏览器仍会正常补画。
     var timeout = new Promise(function (resolve) { setTimeout(resolve, 1800); });
     return Promise.race([settled, timeout]);
+  }
+
+  function startInitialMedia(deferOffscreenStartImages) {
+    if (initialMediaStarted) return;
+    initialMediaStarted = true;
+    settleMedia(deferOffscreenStartImages).then(function () {
+      state.mediaSettled = true;
+      if (state.configured) paginateAfterInitialFonts();
+    });
   }
 
   // 阅读器覆盖字体由 configure 注入，排版用到它时才开始加载；先按回退字体分页再在
@@ -3690,6 +3708,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
       if (config.theme === 'sepia_dark') document.documentElement.classList.add('lumi-sepia-dark');
       if (config.theme === 'green_dark') document.documentElement.classList.add('lumi-green-dark');
     }
+    startInitialMedia(!state.fixed && state.flow === 'scrolled' && config.deferOffscreenStartImages === true);
     if (geometryChanged && (state.ready || state.mediaSettled)) {
       if (liveLocator) state.pendingLocator = liveLocator;
       paginateAfterInitialFonts();
@@ -3779,6 +3798,9 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     state.autoScrollFrame = requestAnimationFrame(tick);
   }
 
+"""
+
+private const val READER_SCRIPT_PART_2B = """
   function rangeFromPageLocator(target) {
     var range = null;
     if (target.listeningAnchor && typeof target.textPosition === 'number') {
@@ -6369,10 +6391,6 @@ private const val READER_SCRIPT_PART_3B = """
     }
   };
 
-  settleMedia().then(function () {
-    state.mediaSettled = true;
-    if (state.configured) paginateAfterInitialFonts();
-  });
 })();
 """
 }

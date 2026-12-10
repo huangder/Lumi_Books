@@ -204,8 +204,7 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Classic launcher entries keep the legacy icon and launch artwork available as a
-             user-selectable pair. Only one of the ten launcher components is enabled at a time. -->
+        <!-- Only one launcher component is enabled at a time. -->
         <activity-alias
             android:name=".ui.splash.ClassicSplashLauncherActivity"
             android:enabled="false"
@@ -213,7 +212,7 @@
             android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
             android:targetActivity=".ui.splash.SplashLaunchActivity"
-            android:theme="@style/Theme.EBookReader.Launch.Classic">
+            android:theme="@style/Theme.EBookReader.Launch">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

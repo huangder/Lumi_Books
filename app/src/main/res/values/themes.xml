@@ -52,10 +52,6 @@
         <item name="android:forceDarkAllowed">false</item>
     </style>
 
-    <style name="Theme.EBookReader.Launch.Classic" parent="Theme.EBookReader">
-        <item name="android:windowBackground">@drawable/splash_background</item>
-    </style>
-
     <style name="Theme.EBookReader.NoPreview" parent="Theme.EBookReader">
         <item name="android:windowDisablePreview">true</item>
     </style>

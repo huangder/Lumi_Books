@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import com.huangder.lumibooks.domain.model.Book
 import com.huangder.lumibooks.domain.model.BookFormat
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -84,5 +85,33 @@ class CoverFlowReaderStateTest {
         }
         assertTrue(CoverFlowEntranceMotion.cover(0.25f, 0f) > CoverFlowEntranceMotion.cover(0.25f, 3f))
         assertTrue(CoverFlowEntranceMotion.button(0.2f, 0) > CoverFlowEntranceMotion.button(0.2f, 4))
+    }
+
+    @Test fun `interrupted cover flow entrance restores the shelf`() = runTest {
+        val animationJob = Job(coroutineContext[Job])
+        val animationScope = CoroutineScope(coroutineContext + animationJob + object : MonotonicFrameClock {
+            override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
+                delay(16)
+                return onFrame(testScheduler.currentTime * 1_000_000L)
+            }
+        })
+        val state = CoverFlowEntranceState(animationScope)
+        var shelfCommitted = false
+
+        state.enter(motionEnabled = true) { shelfCommitted = true }
+        advanceTimeBy(540)
+        runCurrent()
+
+        assertTrue(shelfCommitted)
+        assertTrue(state.sceneProgress.value < 1f)
+
+        animationJob.cancel()
+        runCurrent()
+
+        assertFalse(state.active)
+        assertEquals(1f, state.sceneProgress.value, 0f)
+        assertEquals(0f, state.maskAlpha.value, 0f)
+        assertEquals(0f, state.titleAlpha.value, 0f)
+        assertEquals(1f, state.lightProgress.value, 0f)
     }
 }

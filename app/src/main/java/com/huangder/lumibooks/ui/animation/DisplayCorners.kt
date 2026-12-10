@@ -4,21 +4,41 @@ import android.os.Build
 import android.view.RoundedCorner
 import android.view.View
 
-/** Radius in px the display reports for one physical corner, or null when unknown. */
+internal data class ScreenCornerRadii(
+    val topLeft: Float,
+    val topRight: Float,
+    val bottomRight: Float,
+    val bottomLeft: Float
+) {
+    fun map(transform: (Float) -> Float) = ScreenCornerRadii(
+        topLeft = transform(topLeft),
+        topRight = transform(topRight),
+        bottomRight = transform(bottomRight),
+        bottomLeft = transform(bottomLeft)
+    )
+
+    companion object {
+        fun uniform(radius: Float) = ScreenCornerRadii(radius, radius, radius, radius)
+    }
+}
+
+/** Radius in px for a reported physical display corner, or null when unavailable. */
 internal fun reportedScreenCornerPx(view: View, position: Int): Float? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         view.rootView.rootWindowInsets?.getRoundedCorner(position)?.radius?.toFloat()
     } else null
 
-/**
- * Smallest physical corner radius in px, or 0 when the display reports none.
- * A clip never exceeds the hardware curve, so no sliver of the background shows at a corner.
- */
-internal fun screenCornerRadiusPx(view: View): Float {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
-    val radii = listOf(
-        RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT,
-        RoundedCorner.POSITION_BOTTOM_RIGHT, RoundedCorner.POSITION_BOTTOM_LEFT
-    ).map { reportedScreenCornerPx(view, it) ?: 0f }
-    return radii.min().coerceAtLeast(0f)
+/** Returns null until Android has attached the root window insets to this view. */
+internal fun screenCornerRadiiPx(view: View): ScreenCornerRadii? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return ScreenCornerRadii.uniform(0f)
+    val insets = view.rootView.rootWindowInsets ?: return null
+
+    fun radius(position: Int): Float = insets.getRoundedCorner(position)?.radius?.toFloat() ?: 0f
+
+    return ScreenCornerRadii(
+        topLeft = radius(RoundedCorner.POSITION_TOP_LEFT),
+        topRight = radius(RoundedCorner.POSITION_TOP_RIGHT),
+        bottomRight = radius(RoundedCorner.POSITION_BOTTOM_RIGHT),
+        bottomLeft = radius(RoundedCorner.POSITION_BOTTOM_LEFT)
+    )
 }

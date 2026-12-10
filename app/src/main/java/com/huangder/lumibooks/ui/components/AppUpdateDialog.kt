@@ -48,6 +48,7 @@ fun AppUpdateDialog(
     if (choosingChannel) {
         UpdateDownloadSheet(
             githubUrl = downloadUrl,
+            isBeta = isBeta,
             onDismiss = { choosingChannel = false },
             onOpenChannel = { url ->
                 val opened = url.isNotBlank() && runCatching {

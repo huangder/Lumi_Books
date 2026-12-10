@@ -5,4 +5,5 @@
     <string name="app_update_download_baidu">百度網盤</string>
     <string name="app_update_download_lanzou">藍奏雲</string>
     <string name="app_update_download_code">提取碼 %1$s</string>
+    <string name="app_update_download_beta_footer">預覽版只在 GitHub 發佈</string>
 </resources>

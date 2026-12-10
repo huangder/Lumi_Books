@@ -7,9 +7,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.SystemClock
+import android.util.DisplayMetrics
 import android.util.Log
 import android.view.ActionMode
 import android.view.ContextMenu
+import android.view.Display
 import android.view.Menu
 import android.view.MenuItem
 import android.webkit.WebResourceRequest
@@ -39,8 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
@@ -196,6 +200,15 @@ internal fun EpubWebViewReader(
 ,
     orientationSpreadEnabled: Boolean = twoPageSpread
 ) {
+    val displayDensityDpi = LocalConfiguration.current.densityDpi
+    val display = LocalView.current.display
+    // The built-in cover and inner screens can report different logical densities.
+    // Compensate the EPUB font before the renderer converts it back to pixels.
+    val renderFontSizeSp = if (display?.displayId == Display.DEFAULT_DISPLAY) {
+        epubFontSizeForDisplay(fontSizeSp, displayDensityDpi, DisplayMetrics.DENSITY_DEVICE_STABLE)
+    } else {
+        fontSizeSp
+    }
     val args = EpubWebViewReaderOrientationArguments(
         session = session,
         twoPageSpread = twoPageSpread,
@@ -208,7 +221,7 @@ internal fun EpubWebViewReader(
         imageAdjustments = imageAdjustments,
         chapterIndex = chapterIndex,
         nativeCssEnabled = nativeCssEnabled,
-        fontSizeSp = fontSizeSp,
+        fontSizeSp = renderFontSizeSp,
         letterSpacingDp = letterSpacingDp,
         textSpacing = textSpacing,
         fontType = fontType,

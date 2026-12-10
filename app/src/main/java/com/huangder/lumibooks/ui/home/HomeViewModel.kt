@@ -314,19 +314,49 @@ class HomeViewModel @Inject constructor(
         book: Book,
         appIsDark: Boolean,
         display: com.huangder.lumibooks.ui.reader.ReaderOpeningDisplay?
-    ): Pair<Int, String?> = withContext(Dispatchers.Default) {
+    ): Pair<Int, com.huangder.lumibooks.ui.reader.ReaderOpeningSnapshotKey?> = withContext(Dispatchers.IO) {
         val preferences = dataStoreManager.readerPreferences(book.id).first()
-        val paperColor = preferences.resolveOpeningPaperColor(book, appIsDark)
-        val pageKey = display?.takeUnless { book.isHidden || book.isArchived }
-            ?.let { openingSnapshotStore.keyFor(book, preferences, it) }
+        // The shelf item can lag the last progress write for a frame. Build the key from the
+        // persisted row that saveOpeningSnapshot used, or a valid page is rejected by position.
+        val snapshotBook = bookRepository.getBookById(book.id)
+        val keyBook = snapshotBook ?: book
+        val paperColor = preferences.resolveOpeningPaperColor(keyBook, appIsDark)
+        val pageKey = display?.takeUnless { keyBook.isHidden || keyBook.isArchived || snapshotBook == null }
+            ?.let { openingSnapshotStore.keyFor(keyBook, preferences, it) }
+        com.huangder.lumibooks.ui.reader.traceOpeningSnapshot(
+            when {
+                display == null -> "open_key_skipped_display_unavailable"
+                book.isHidden || book.isArchived -> "open_key_skipped_book_unavailable"
+                pageKey == null -> "open_key_unavailable"
+                else -> "open_key_ready"
+            }
+        )
         paperColor to pageKey
     }
 
-    fun cachedOpeningPage(bookId: String, key: String): android.graphics.Bitmap? =
-        openingSnapshotStore.cached(bookId, key)
+    internal suspend fun loadOpeningPage(
+        bookId: String,
+        key: com.huangder.lumibooks.ui.reader.ReaderOpeningSnapshotKey
+    ): android.graphics.Bitmap? = openingSnapshotStore.load(bookId, key).also {
+        com.huangder.lumibooks.ui.reader.traceOpeningSnapshot(if (it == null) "open_page_miss" else "open_page_ready")
+    }
 
-    suspend fun loadOpeningPage(bookId: String, key: String): android.graphics.Bitmap? =
-        openingSnapshotStore.load(bookId, key)
+    internal suspend fun warmRecentOpeningPage(
+        bookId: String,
+        display: com.huangder.lumibooks.ui.reader.ReaderOpeningDisplay
+    ) = withContext(Dispatchers.IO) {
+        val book = bookRepository.getBookById(bookId) ?: return@withContext
+        if (book.isHidden || book.isArchived || book.isMissing) return@withContext
+        val preferences = dataStoreManager.readerPreferences(bookId).first()
+        if (preferences.renderMode != com.huangder.lumibooks.util.epub.EpubRenderMode.BOOK_LAYOUT) {
+            return@withContext
+        }
+        com.huangder.lumibooks.ui.reader.EpubWebViewStartup.prepare(application, includeUiTasks = true)
+        val key = openingSnapshotStore.keyFor(book, preferences, display) ?: return@withContext
+        if (openingSnapshotStore.load(bookId, key) != null) {
+            com.huangder.lumibooks.ui.reader.traceOpeningSnapshot("warm_page_ready")
+        }
+    }
 
     private companion object {
         const val READING_HISTORY_START_DATE = "1970-01-01"
@@ -334,6 +364,7 @@ class HomeViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+    private val initialLibraryValidationReady = MutableStateFlow(false)
     private val bookshelfSelection = MutableStateFlow<BookshelfSelection?>(null)
     internal val preparedBookshelf = combine(uiState, bookshelfSelection) { state, selection ->
         if (state.isLoading || !state.bookshelfLocationLoaded || !state.bookshelfLayoutModeLoaded ||
@@ -363,6 +394,14 @@ class HomeViewModel @Inject constructor(
 
     internal suspend fun warmInitialGridCovers(windowWidthPx: Int, homeIsVisible: () -> Boolean) {
         val shelf = preparedBookshelf.filterNotNull().first().listing
+        warmGridCovers(shelf, windowWidthPx, homeIsVisible)
+    }
+
+    private suspend fun warmGridCovers(
+        shelf: com.huangder.lumibooks.ui.bookshelf.BookshelfListing,
+        windowWidthPx: Int,
+        shouldContinue: () -> Boolean
+    ) {
         val columns = uiState.value.bookshelfLayoutMode
         if (columns !in BookshelfLayout.Grid..BookshelfLayout.CompactGrid) return
         // Cover only the first two rows and let Coil reuse these decoded thumbnails in the grid.
@@ -370,7 +409,7 @@ class HomeViewModel @Inject constructor(
         if (width <= 0) return
         val firstBooks = (columns * 2 - shelf.folders.size).coerceAtLeast(0)
         for (book in shelf.books.take(firstBooks)) {
-            if (!homeIsVisible()) break
+            if (!shouldContinue()) break
             val path = book.coverPath?.takeIf { it.isNotBlank() } ?: continue
             application.imageLoader.execute(
                 ImageRequest.Builder(application)
@@ -381,6 +420,19 @@ class HomeViewModel @Inject constructor(
                     .precision(Precision.INEXACT)
                     .build()
             )
+        }
+    }
+
+    internal suspend fun prepareForFirstInteraction(
+        windowWidthPx: Int,
+        warmBookshelfCovers: Boolean
+    ) {
+        onStartupFrameDrawn()
+        initialLibraryValidationReady.first { it }
+        if (warmBookshelfCovers) {
+            // A rendered error has no prepared listing to warm.
+            val shelf = preparedBookshelf.value?.listing ?: return
+            warmGridCovers(shelf, windowWidthPx) { true }
         }
     }
 
@@ -512,6 +564,7 @@ class HomeViewModel @Inject constructor(
                             }
                         }
                     }.filter { coverRepairAttempted.add(it.id) }
+                    initialLibraryValidationReady.value = true
                     if (missingCovers.isNotEmpty()) {
                         pendingCoverRepairs.addAll(missingCovers)
                         if (coverRepairJob?.isActive != true) coverRepairJob = viewModelScope.launch {
@@ -532,6 +585,7 @@ class HomeViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                initialLibraryValidationReady.value = true
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = e.message

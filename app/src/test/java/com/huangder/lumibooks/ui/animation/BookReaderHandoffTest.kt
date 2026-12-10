@@ -249,10 +249,17 @@ class BookReaderHandoffTest {
             bufferOffset: Int, stride: Int) = Unit
     }
 
-    @Test fun `stored page stays opaque until the ready reader replaces it`() = runTest {
+    @Test fun `stored page accompanies the window from its first frame and fades over the ready reader`() = runTest {
         val state = transition()
         val page = StoredPage()
         state.startOpen(book, null, source, 8f, openingSnapshot = page)
+        assertEquals(BookReaderTransitionPhase.Opening, state.phase)
+        assertSame(page, state.transitionPage)
+        assertEquals(0f, state.transitionPageAlpha(0f), 0f)
+        assertEquals(1f, state.coverLayerAlpha(0f), 0f)
+        assertEquals(1f, state.transitionPageAlpha(1f), 0f)
+        assertEquals(0f, state.coverLayerAlpha(1f), 0f)
+        assertEquals(1f, state.overlayAlpha, 0f)
         advanceTimeBy(720)
         assertEquals(BookReaderTransitionPhase.ReaderLoading, state.phase)
         assertSame(page, state.openingSnapshot)
@@ -261,49 +268,82 @@ class BookReaderHandoffTest {
         state.markReaderReady()
         assertEquals(BookReaderTransitionPhase.Ready, state.phase)
         assertSame(page, state.openingSnapshot)
-        assertEquals(0f, state.readerLayerAlpha, 0f)
+        assertEquals(1f, state.readerLayerAlpha, 0f)
         assertEquals(1f, state.overlayAlpha, 0f)
-        runCurrent()
+        advanceTimeBy(110)
+        assertSame(page, state.transitionPage)
+        assertTrue(state.overlayAlpha in 0.01f..0.99f)
+        advanceUntilIdle()
         assertEquals(BookReaderTransitionPhase.Reader, state.phase)
         assertEquals(1f, state.readerLayerAlpha, 0f)
         assertEquals(0f, state.overlayAlpha, 0f)
         assertNull(state.openingSnapshot)
-        advanceUntilIdle()
     }
 
-    @Test fun `stored page decoded late joins the same opening only`() = runTest {
+    @Test fun `opening without a stored page retains the cover until the reader can replace it`() = runTest {
         val state = transition()
-        state.startOpen(book, null, source, 8f)
-        val firstSession = state.sessionId
+        state.startOpen(book, null, source, 8f, holdCoverForReader = true)
+        advanceTimeBy(720)
+        assertTrue(state.retainsOpeningCover)
+        assertEquals(0f, state.coverFadeSnapshot.value, 0f)
+        state.markReaderReady()
+        assertEquals(BookReaderTransitionPhase.Ready, state.phase)
+        assertTrue(state.retainsOpeningCover)
+        assertEquals(1f, state.readerLayerAlpha, 0f)
+        advanceUntilIdle()
+        assertFalse(state.retainsOpeningCover)
+        assertEquals(0f, state.overlayAlpha, 0f)
+    }
+
+    @Test fun `close uses the current page through navigation and shrinking`() = runTest {
+        val state = transition()
+        val openingPage = StoredPage()
+        state.startOpen(book, null, source, 8f, openingSnapshot = openingPage)
+        state.markReaderReady()
+        advanceUntilIdle()
+        val closingPage = StoredPage()
+        assertTrue(state.startClose(closingPage))
+        assertSame(closingPage, state.transitionPage)
+        assertEquals(0f, state.readerLayerAlpha, 0f)
+        assertEquals(1f, state.overlayAlpha, 0f)
+        assertEquals(1f, state.transitionPageAlpha(1f), 0f)
+        assertEquals(0f, state.coverLayerAlpha(1f), 0f)
+        assertEquals(0f, state.transitionPageAlpha(0f), 0f)
+        assertEquals(1f, state.coverLayerAlpha(0f), 0f)
+        advanceTimeBy(48)
+        assertTrue(state.consumeCloseNavigation())
+        state.completeCloseAfterNavigation()
+        advanceTimeBy(120)
+        assertSame(closingPage, state.transitionPage)
+        assertTrue(state.sizeSnapshot.value < 1f)
+        assertEquals(1f, state.overlayAlpha, 0f)
+        advanceUntilIdle()
+        assertNull(state.transitionPage)
+        assertEquals(BookReaderTransitionPhase.Library, state.phase)
+    }
+
+    @Test fun `new opening drops the previous book window's image`() = runTest {
+        val state = transition()
+        state.startOpen(book, null, source, 8f, openingSnapshot = StoredPage())
+        assertTrue(state.startClose(StoredPage()))
+        assertNotNull(state.transitionPage)
         state.fallbackToLibrary()
         state.startOpen(book, null, source, 8f)
-        state.offerOpeningSnapshot(StoredPage(), firstSession)
-        runCurrent()
-        assertNull(state.openingSnapshot)
-        val page = StoredPage()
-        state.offerOpeningSnapshot(page, state.sessionId)
-        runCurrent()
-        assertSame(page, state.openingSnapshot)
+        assertNull(state.transitionPage)
         advanceUntilIdle()
     }
 
-    @Test fun `stored page arriving after the reveal began is ignored`() = runTest {
+    @Test fun `cover flow uses the stored page from the start of its motion`() = runTest {
         val state = transition()
-        state.startOpen(book, null, source, 8f)
+        val page = StoredPage()
+        state.startOpen(book, null, source, 8f, BookReaderPresentation.CoverFlow, openingSnapshot = page)
         state.markReaderReady()
-        advanceTimeBy(720)
-        assertEquals(BookReaderTransitionPhase.Ready, state.phase)
-        state.offerOpeningSnapshot(StoredPage())
-        runCurrent()
-        assertNull(state.openingSnapshot)
+        advanceTimeBy(400)
+        assertSame(page, state.transitionPage)
+        assertEquals(BookReaderTransitionPhase.ReaderLoading, state.phase)
+        assertEquals(1f, state.overlayAlpha, 0f)
         advanceUntilIdle()
         assertEquals(BookReaderTransitionPhase.Reader, state.phase)
-    }
-
-    @Test fun `cover flow never uses a stored window page`() = runTest {
-        val state = transition()
-        state.startOpen(book, null, source, 8f, BookReaderPresentation.CoverFlow, openingSnapshot = StoredPage())
         assertNull(state.openingSnapshot)
-        advanceUntilIdle()
     }
 }

@@ -60,7 +60,9 @@ class EpubRenderSession private constructor(
     private val mediaOnlyByChapter = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val replacementCache = android.util.LruCache<Int, ReplacementResult>(6)
     private val nativeCompilationCache = android.util.LruCache<Int, NativeEpubCompilation>(2)
-    private val presentationByChapter = mutableMapOf<Int, EpubPagePresentation>()
+    // Read without the session lock: WebView configuration asks for it on the main thread
+    // while chapter preparation may hold the lock for ZIP and CSS work.
+    private val presentationByChapter = java.util.concurrent.ConcurrentHashMap<Int, EpubPagePresentation>()
     private data class CoverReference(val path: String, val fragment: String?)
     private data class CoverMetadata(
         val documents: Set<CoverReference>,
@@ -69,6 +71,11 @@ class EpubRenderSession private constructor(
     private val coverMetadata by lazy { readCoverMetadata() }
     private val missingResourceLog = mutableSetOf<String>()
     private val documentCache = EpubDocumentCache()
+    private val preparedOpeningDocuments = com.huangder.lumibooks.util.cache.WeightedLruCache<Int, EpubOpeningChapterCache.Document>(
+        5L * 1024 * 1024
+    ) { it.bytes.size.toLong() }
+    private var openingChapterCache: EpubOpeningChapterCache? = null
+    private var openingChapterIndex = -1
     // Images, fonts and styles are requested again by every WebView that loads a chapter;
     // keep their inflated bytes so a repeat request skips the ZIP and the session lock.
     private val resourceCache = EpubDocumentCache(maximumBytes = 24 * 1024 * 1024)
@@ -193,9 +200,12 @@ class EpubRenderSession private constructor(
             ?.let { epubPackage.spine.getOrNull(it)?.renditionLayout }
             ?: EpubRenditionLayout.REFLOWABLE
 
+    override fun pagePresentation(chapterIndex: Int): EpubPagePresentation =
+        presentationByChapter[chapterIndex] ?: computePagePresentation(chapterIndex)
+
     /** ZIP reads and cache publication share the session lock, including callers on IO threads. */
     @Synchronized
-    override fun pagePresentation(chapterIndex: Int): EpubPagePresentation {
+    private fun computePagePresentation(chapterIndex: Int): EpubPagePresentation {
         presentationByChapter[chapterIndex]?.let { return it }
         val chapter = logicalChapters.getOrNull(chapterIndex) ?: return EpubPagePresentation()
         val spineItem = epubPackage.spine[chapter.spineIndex]
@@ -225,7 +235,7 @@ class EpubRenderSession private constructor(
             viewportWidth = viewport?.first,
             viewportHeight = viewport?.second,
             duokanPage = EpubDuokanPage.fromProperties(properties)
-        ).also { presentationByChapter[chapterIndex] = it }
+        ).also { if (!closed) presentationByChapter[chapterIndex] = it }
     }
 
     private fun readCoverMetadata(): CoverMetadata {
@@ -604,8 +614,26 @@ class EpubRenderSession private constructor(
     }
 
     internal fun prepareWebChapter(chapterIndex: Int) {
-        readLogicalChapter(chapterIndex)
+        // The WebView asks for the presentation on the main thread when it configures the
+        // chapter; resolve it here, off the main thread, while the chapter is being prepared.
+        if (readLogicalChapter(chapterIndex) != null) pagePresentation(chapterIndex)
     }
+
+    internal fun configureOpeningWebChapter(context: android.content.Context, source: String, chapterIndex: Int) {
+        if (replacementProgram.active) return
+        openingChapterIndex = chapterIndex
+        openingChapterCache = EpubOpeningChapterCache(context.applicationContext, source)
+    }
+
+    internal fun keepOpeningWebChapter(chapterIndex: Int) {
+        val cache = openingChapterCache ?: return
+        val chapter = logicalChapters.getOrNull(chapterIndex) ?: return
+        val candidate = preparedOpeningDocuments[chapterIndex] ?: return
+        cache.save(chapter.openingCacheKey(), candidate)
+    }
+
+    private fun LogicalChapter.openingCacheKey(): String =
+        listOf(path, spineIndex, startAnchor, endAnchor).joinToString("\u0001")
 
     internal fun prepareOpeningWebChapter(chapterIndex: Int) {
         val chapter = logicalChapters.getOrNull(chapterIndex) ?: return
@@ -623,6 +651,14 @@ class EpubRenderSession private constructor(
         documentCache[cacheKey]?.let { return@synchronized it }
         val chapter = logicalChapters.getOrNull(chapterIndex) ?: return@synchronized null
         val spineItem = epubPackage.spine.getOrNull(chapter.spineIndex) ?: return@synchronized null
+        val openingCache = openingChapterCache
+        if (chapterIndex == openingChapterIndex && openingCache != null) {
+            val prepared = runCatching { openingCache.load(chapter.openingCacheKey()) }.getOrNull()
+            if (prepared != null) {
+                return@synchronized publishWebChapter(chapterIndex, cacheKey, chapter,
+                    spineItem.manifestItem.mediaType, prepared)
+            }
+        }
         ReaderOpenPerformance.trace("reader_epub_transform_document") {
             val original = readLogicalSource(chapterIndex) ?: return@trace null
             val source = replaceBody(chapterIndex, original)
@@ -635,15 +671,27 @@ class EpubRenderSession private constructor(
                 cssIndex = cssIndex,
                 duokanPage = EpubDuokanPage.fromProperties(spineItem.properties + spineItem.manifestItem.properties)
             )
-            val baseUrl = physicalChapterUrl(chapter.path)
-            val document = source.copy(bytes = transformed.withBaseHref(baseUrl))
-            // Closing never waits for conversion; publish only while the ZIP session is still live.
-            synchronized(this) {
-                if (closed) null else {
-                    mediaOnlyByChapter.putIfAbsent(chapterIndex, mediaOnly)
-                    documentCache.put(cacheKey, document)
-                }
+            publishWebChapter(chapterIndex, cacheKey, chapter, source.mediaType,
+                EpubOpeningChapterCache.Document(transformed, mediaOnly))
+        }
+    }
+
+    private fun publishWebChapter(
+        chapterIndex: Int,
+        cacheKey: String,
+        chapter: LogicalChapter,
+        mediaType: String,
+        prepared: EpubOpeningChapterCache.Document
+    ): EpubResource? {
+        val document = EpubResource(chapter.path, mediaType, prepared.bytes.withBaseHref(physicalChapterUrl(chapter.path)))
+        // Closing never waits for conversion; publish only while the ZIP session is still live.
+        return synchronized(this) {
+            if (closed) return@synchronized null
+            if (openingChapterCache != null && prepared.bytes.size <= EpubOpeningChapterCache.MAX_DOCUMENT_BYTES) {
+                preparedOpeningDocuments.put(chapterIndex, prepared)
             }
+            mediaOnlyByChapter.putIfAbsent(chapterIndex, prepared.mediaOnly)
+            documentCache.put(cacheKey, document)
         }
     }
 
@@ -675,25 +723,29 @@ class EpubRenderSession private constructor(
      * 原排版用它判断「发布方显式声明铺满宽的图片」，因此必须在转换阶段就能拿到规则，
      * 不能在 WebView 里再读一遍 CSS。解析结果按章节路径缓存。
      */
-    @Synchronized
     private fun cssIndexFor(chapterPath: String, chapterBytes: ByteArray): EpubCssIndex {
-        if (closed) return EpubCssIndex.parse(emptyList())
         val cacheKey = chapterPath.lowercase()
         cssIndexByChapterPath[cacheKey]?.let { return it }
-        val html = String(chapterBytes, Charsets.UTF_8)
-        val styleSheets = mutableListOf<Pair<String, String>>()
-        linkedStyleSheetPaths(chapterPath, html).forEach sheetLoop@{ cssPath ->
-            val css = readStyleSheet(cssPath) ?: return@sheetLoop
-            // @import 的规则排在导入它的样式表之前（CSS 语义），因此先收集再追加。
-            EpubCssIndex.imports(css).forEach importLoop@{ imported ->
-                val importedPath = EpubPathResolver.resolve(cssPath, imported) ?: return@importLoop
-                readStyleSheet(importedPath)?.let { styleSheets += importedPath to it }
+        val linkedPaths = linkedStyleSheetPaths(chapterPath, String(chapterBytes, Charsets.UTF_8))
+        // Only the ZIP reads need the session lock. Parsing runs outside it so main-thread
+        // callers of the session are not held up by a neighbouring chapter's stylesheets.
+        val styleSheets = synchronized(this) {
+            if (closed) return EpubCssIndex.parse(emptyList())
+            val sheets = mutableListOf<Pair<String, String>>()
+            linkedPaths.forEach sheetLoop@{ cssPath ->
+                val css = readStyleSheet(cssPath) ?: return@sheetLoop
+                // @import 的规则排在导入它的样式表之前（CSS 语义），因此先收集再追加。
+                EpubCssIndex.imports(css).forEach importLoop@{ imported ->
+                    val importedPath = EpubPathResolver.resolve(cssPath, imported) ?: return@importLoop
+                    readStyleSheet(importedPath)?.let { sheets += importedPath to it }
+                }
+                sheets += cssPath to css
             }
-            styleSheets += cssPath to css
+            sheets
         }
         val index = EpubCssIndex.parse(styleSheets)
-        cssIndexByChapterPath[cacheKey] = index
-        return index
+        if (closed) return index
+        return cssIndexByChapterPath.putIfAbsent(cacheKey, index) ?: index
     }
 
     private fun linkedStyleSheetPaths(chapterPath: String, html: String): List<String> {
@@ -739,6 +791,7 @@ class EpubRenderSession private constructor(
         if (closed) return
         closed = true
         documentCache.clear()
+        preparedOpeningDocuments.clear()
         replacementCache.evictAll()
         nativeCompilationCache.evictAll()
         resourceCache.clear()

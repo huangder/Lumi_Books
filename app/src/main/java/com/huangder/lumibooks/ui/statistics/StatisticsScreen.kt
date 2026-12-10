@@ -19,7 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -64,7 +64,7 @@ internal fun StatisticsSelection.reportPeriod(today: LocalDate): ReadingReportPe
 internal fun StatisticsScreen(
     onMessage: (String) -> Unit = {},
     viewModel: StatisticsViewModel = hiltViewModel(),
-    onStartupContentPlaced: (() -> Unit)? = null,
+    onStartupContentDrawn: (() -> Unit)? = null,
     readingReviewEntry: @Composable (ReadingReportPeriod, Boolean) -> Unit = { period, compact ->
         EditionReadingReviewEntry(period, compact)
     },
@@ -92,10 +92,15 @@ internal fun StatisticsScreen(
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val tabBackdrop = LocalMainTabBackground.current?.backdrop
     val controlsBackdrop = tabBackdrop ?: rememberLayerBackdrop()
-    val startupPlacement = if (onStartupContentPlaced != null && (data != null || state.error != null)) {
-        Modifier.onGloballyPositioned { onStartupContentPlaced() }
+    val reportStartupDraw = if (onStartupContentDrawn != null &&
+        ((data != null && charts != null) || state.error != null)
+    ) {
+        Modifier.drawWithContent {
+            drawContent()
+            onStartupContentDrawn()
+        }
     } else Modifier
-    Box(startupPlacement.fillMaxSize()) {
+    Box(reportStartupDraw.fillMaxSize()) {
         if (tabBackdrop == null) {
             // Sample a sibling background to keep the glass controls out of their own capture.
             Box(Modifier.fillMaxSize()

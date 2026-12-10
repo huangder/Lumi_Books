@@ -375,6 +375,7 @@ import com.huangder.lumibooks.util.DownloadedFonts
 import com.huangder.lumibooks.util.epub.BookRenderSession
 import com.huangder.lumibooks.util.epub.EpubRenderMode
 import com.huangder.lumibooks.util.parser.TxtEncoding
+import com.huangder.lumibooks.util.parser.TxtIndexState
 import com.huangder.lumibooks.tts.TtsPlaybackState
 import com.huangder.lumibooks.tts.TtsPageChangeOrigin
 import com.huangder.lumibooks.tts.TtsPageTurnRequest
@@ -2711,7 +2712,11 @@ private fun ReaderScreenContent(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            viewModel.reloadContent()
+            continuousReturnAnchor.value = null
+            val readingByteOffset = result.data
+                ?.getLongExtra(TxtEditorActivity.EXTRA_SOURCE_BYTE_OFFSET, -1L)
+                ?.takeIf { it >= 0L }
+            viewModel.reloadAfterTxtEdit(readingByteOffset)
         }
     }
 
@@ -2819,24 +2824,29 @@ private fun ReaderScreenContent(
 
     val openTxtEditor: () -> Unit = {
         viewModel.hideMenu()
-        val readerAnchor = readViewRef.value?.getCurrentPageTextAnchor()
-        val chapterIndex = readerAnchor?.chapterIndex
-            ?: uiState.currentChapterIndex
-        val charOffset = viewModel.resolveTxtEditorCharOffset(
-            chapterIndex = chapterIndex,
-            readerOffset = readerAnchor?.characterOffset ?: 0
-        )
-        val intent = Intent(context, TxtEditorActivity::class.java).apply {
-            putExtra(TxtEditorActivity.EXTRA_BOOK_ID, bookId)
-            putExtra(TxtEditorActivity.EXTRA_CHAPTER_INDEX, chapterIndex)
-            putExtra(TxtEditorActivity.EXTRA_CHAR_OFFSET, charOffset)
-            putExtra(TxtEditorActivity.EXTRA_REVEAL_READING_POSITION, true)
-        }
-        runCatching {
-            txtEditorLauncher.launch(intent)
-        }.onFailure { error ->
-            Log.w("ReaderScreen", "Failed to open TXT editor", error)
-            Toast.makeText(context, R.string.error, Toast.LENGTH_SHORT).show()
+        val pagedAnchor = readViewRef.value?.getCurrentPageTextAnchor()
+        val scrollAnchor = continuousReturnAnchor.value.takeIf { isContinuousScrollMode }
+        val chapterIndex = scrollAnchor?.chapter ?: pagedAnchor?.chapterIndex ?: uiState.currentChapterIndex
+        val readerOffset = scrollAnchor?.character ?: pagedAnchor?.characterOffset
+        scope.launch {
+            val (charOffset, sourceByteOffset) = withContext(Dispatchers.IO) {
+                val offset = readerOffset?.let { viewModel.resolveTxtEditorCharOffset(chapterIndex, it) } ?: 0
+                val byte = if (readerOffset != null && uiState.txtIndexState != TxtIndexState.COMPLETE) {
+                    viewModel.txtEditorSourceByteOffset(chapterIndex, offset)
+                } else null
+                offset to byte
+            }
+            val intent = Intent(context, TxtEditorActivity::class.java).apply {
+                putExtra(TxtEditorActivity.EXTRA_BOOK_ID, bookId)
+                putExtra(TxtEditorActivity.EXTRA_CHAPTER_INDEX, chapterIndex)
+                putExtra(TxtEditorActivity.EXTRA_CHAR_OFFSET, charOffset)
+                putExtra(TxtEditorActivity.EXTRA_REVEAL_READING_POSITION, readerOffset != null)
+                sourceByteOffset?.let { putExtra(TxtEditorActivity.EXTRA_SOURCE_BYTE_OFFSET, it) }
+            }
+            runCatching { txtEditorLauncher.launch(intent) }.onFailure { error ->
+                Log.w("ReaderScreen", "Failed to open TXT editor", error)
+                Toast.makeText(context, R.string.error, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -3407,23 +3417,58 @@ private fun ReaderScreenContent(
     }
     // Keep the newest settled page for the next hero opening. Only an unobstructed, static page
     // qualifies: the next opening shows it until the live reader takes over underneath.
+    // Each entry names a reason the page is not a clean, static page right now. Small corner
+    // chips (listening resume, link return) may stay in the picture: the live reader draws the
+    // same chip at handoff, and a pending listening offer can outlive every visible frame.
+    val openingPageBlockers = buildList {
+        if (!readerActive) add("inactive")
+        if (!firstContentReported) add("firstContent")
+        if (!uiState.pageReady) add("pageNotReady")
+        if (uiState.isLoading) add("loading")
+        if (uiState.error != null || epubRenderFailure != null) add("error")
+        if (uiState.pendingReaderPosition != null) add("pendingPosition")
+        if (uiState.pendingPageFraction > 0f) add("pendingFraction")
+        if (uiState.isMenuVisible) add("menu")
+        if (isAnySheetOpen) add("sheet")
+        if (selectionState != null || isSelectionDragging) add("selection")
+        if (footnoteBubble != null || renderedFootnote != null) add("footnote")
+        if (epubNavigationRequest != null) add("navigation")
+        if (bookmarkPullActive) add("bookmarkPull")
+        if (searchResults.selectedIndex >= 0) add("search")
+        if (ttsStartPrompt != null) add("ttsPrompt")
+        if (ttsSessionActive) add("tts")
+        if (autoReadingActive) add("autoReading")
+        if (effectiveLineGuide) add("lineGuide")
+        if (isContinuousScrollMode) add("scroll")
+        if (uiState.isEpubChapterHandoffInProgress) add("handoff")
+        if (uiState.showEpubLayoutHint || uiState.showMobiLayoutHint || uiState.showTxtEncodingHint) add("hint")
+        if (uiState.epubComicPreparing || uiState.epubComicConfirmation || uiState.epubComicError != null) {
+            add("comic")
+        }
+    }
+    val openingPageUnobstructed = openingPageBlockers.isEmpty()
     ReaderOpeningSnapshotCapture(
-        enabled = readerActive && backgroundPreparationEnabled && firstContentReported && !exitRequested &&
-            uiState.pageReady && !uiState.isLoading && uiState.error == null && epubRenderFailure == null &&
-            uiState.pendingReaderPosition == null && uiState.pendingPageFraction <= 0f &&
-            !freezeGlass && !isSelectionDragging && footnoteBubble == null && renderedFootnote == null &&
-            linkReturnLocation == null && epubNavigationRequest == null && !bookmarkPullActive &&
-            searchResults.selectedIndex < 0 &&
-            listeningResumePrompt == null && ttsStartPrompt == null && !ttsSessionActive &&
-            !autoReadingActive && !effectiveLineGuide && !isContinuousScrollMode &&
-            !isBookLayoutContinuousScroll && !uiState.isEpubChapterHandoffInProgress &&
-            !uiState.showEpubLayoutHint && !uiState.showMobiLayoutHint && !uiState.showTxtEncodingHint &&
-            !uiState.epubComicPreparing && !uiState.epubComicConfirmation && uiState.epubComicError == null,
-        identity = listOf(uiState.currentChapterIndex, uiState.currentPageIndex, uiState.totalPages,
-            uiState.rightChapterIndex, uiState.rightPageIndex, uiState.epubLocatorJson, uiState.contentRevision,
+        enabled = openingPageUnobstructed && backgroundPreparationEnabled && !exitRequested,
+        unobstructed = openingPageUnobstructed,
+        blockedReason = (openingPageBlockers +
+            listOfNotNull("background".takeUnless { backgroundPreparationEnabled },
+                "exit".takeIf { exitRequested })).joinToString("+"),
+        position = uiState.openingPosition(),
+        identity = listOf(uiState.openingPosition(),
             rendererPageKey, renderingTheme, readerBackgroundColorInt, nightDisplay, isCurrentPageBookmarked,
-            renderedNotes.size, glassConfiguration.screenWidthDp, glassConfiguration.screenHeightDp)
+            renderedNotes.map { it.id to it.updatedAt }, highlightRules,
+            glassConfiguration.screenWidthDp, glassConfiguration.screenHeightDp)
     )
+    LaunchedEffect(bookId, uiState.currentChapterIndex, uiState.contentRevision, uiState.renderMode,
+        uiState.pageReady, readerActive, firstContentReported, backgroundPreparationEnabled) {
+        if (readerActive && firstContentReported && backgroundPreparationEnabled && uiState.pageReady &&
+            uiState.renderMode == EpubRenderMode.BOOK_LAYOUT) {
+            val chapter = uiState.currentChapterIndex
+            val revision = uiState.contentRevision
+            delay(240)
+            viewModel.keepOpeningWebChapter(chapter, revision)
+        }
+    }
     val liveReaderGlassBackdrop = readerGlassBackdrop.takeIf { isLiquidGlass && !nativeGlassReader }
     val activeReaderGlassBackdrop: Backdrop? = if (nativeGlassReader) nativeGlassSnapshot.backdrop else liveReaderGlassBackdrop
     val forceNativeGlassFallback = nativeGlassReader && activeReaderGlassBackdrop == null
@@ -4022,6 +4067,7 @@ private fun ReaderScreenContent(
                 }
                 }
             } else if (uiState.useNewEngine && renderedContinuousScrollMode) {
+                key(uiState.txtEditRevision) {
                 ContinuousScrollReader(
                     chapterCount = uiState.chapterCount,
                     currentChapter = uiState.currentChapterIndex,
@@ -4202,7 +4248,7 @@ private fun ReaderScreenContent(
                         viewModel.onNativeComicAnchor(anchor, uiState.contentRevision)
                     },
                     onVisibleCharacters = { continuousVisibleCharacters.value = it },
-                    onRestoreComplete = viewModel::clearPendingPageFraction,
+                    onRestoreComplete = { viewModel.completeContinuousRestore(uiState.txtEditRevision) },
                     onFirstContentDrawn = { continuousFirstContentDrawn = true },
                     onSentenceDoubleTap = { chapterIndex, characterOffset ->
                         viewModel.seekTtsToSentence(chapterIndex, characterOffset)
@@ -4221,7 +4267,9 @@ private fun ReaderScreenContent(
                     imageAdjustments = uiState.imageAdjustments.forDisplay(eInkMode),
                     bodyFontWeight = uiState.bodyFontWeight
                 )
+                }
             } else if (uiState.useNewEngine) {
+            key(uiState.txtEditRevision) {
             AndroidView(
                 factory = { ctx ->
                     ReadView(ctx, viewModel.pageLayoutEngine).apply {
@@ -4507,7 +4555,9 @@ private fun ReaderScreenContent(
                     }
                 },
                 update = { readView ->
-                    readView.slotManager.openingPageResolver = if (!firstContentReported && !isContinuousScrollMode &&
+                    val restoringTxtEdit = uiState.txtEditRevision > 0L &&
+                        uiState.txtEditRevision == uiState.contentRevision
+                    readView.slotManager.openingPageResolver = if ((!firstContentReported || restoringTxtEdit) && !isContinuousScrollMode &&
                         hasPendingReaderRestore(uiState.pendingReaderPosition, uiState.pendingPageFraction)
                     ) {
                         { layout -> uiState.pendingPagedPageIndex(layout.chapterIndex, layout.pages) }
@@ -4589,9 +4639,10 @@ private fun ReaderScreenContent(
             )
 
             LaunchedEffect(uiState.contentRevision, readViewRef.value) {
-                if (uiState.contentRevision > 0L) {
+                if (uiState.contentRevision > 0L && uiState.contentRevision != uiState.txtEditRevision) {
                     readViewRef.value?.forceRelayout()
                 }
+            }
             }
         }
 
@@ -5746,7 +5797,7 @@ private fun ReaderScreenContent(
                 }
 
                 // 底部阅读状态
-                if (!uiState.isMenuVisible) {
+                if (!uiState.isMenuVisible && (!isBookLayout || firstContentReported)) {
                     // 选字过程中的引导提示：开始选字 → 拖到页角翻页；翻到新页 → 单击目标结尾。
                     // 拖拽期间 selectionState 会被清空（菜单收起），所以同时看 isSelectionDragging，
                     // 保证拖动过程中提示常驻。
@@ -5785,6 +5836,7 @@ private fun ReaderScreenContent(
                         contentColor = Color(readerTextColorInt).copy(alpha = 0.45f),
                         selectionHintText = selectionHintText,
                         onFooterTopChanged = { ttsFooterTop = it },
+                        padForNavigationBar = !isBookLayout,
                         modifier = Modifier.fillMaxSize(),
                         bottomControls = if (!isAnySheetOpen && (effectiveLineGuide || autoReadingActive)) {
                             {
@@ -6666,6 +6718,7 @@ private fun ReaderPageCornerOverlay(
     /** 选字引导提示：与底部两个角信息同一水平线居中显示；null 表示不显示。 */
     selectionHintText: String? = null,
     onFooterTopChanged: (Float?) -> Unit = {},
+    padForNavigationBar: Boolean = true,
     modifier: Modifier = Modifier,
     bottomControls: (@Composable () -> Unit)? = null
 ) {
@@ -6704,7 +6757,7 @@ private fun ReaderPageCornerOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .navigationBarsPadding()
+                    .then(if (padForNavigationBar) Modifier.navigationBarsPadding() else Modifier)
                     .padding(bottom = if (hasFooter) bottomMarginDp.coerceAtLeast(0f).dp else 18.dp)
             ) {
                 if (bottomControls != null) {
