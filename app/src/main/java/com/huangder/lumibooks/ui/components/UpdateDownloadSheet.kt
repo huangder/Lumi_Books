@@ -31,6 +31,7 @@ import com.huangder.lumibooks.ui.theme.AppType
 @Composable
 internal fun UpdateDownloadSheet(
     githubUrl: String,
+    isBeta: Boolean,
     onDismiss: () -> Unit,
     onOpenChannel: (String) -> Unit
 ) {
@@ -71,31 +72,43 @@ internal fun UpdateDownloadSheet(
                         fontSize = AppType.Body,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
-                        text = stringResource(R.string.app_update_download_recommended),
-                        modifier = Modifier.alignByBaseline(),
-                        color = githubForeground.copy(alpha = 0.72f),
-                        fontSize = AppType.Caption
-                    )
+                    if (!isBeta) {
+                        Text(
+                            text = stringResource(R.string.app_update_download_recommended),
+                            modifier = Modifier.alignByBaseline(),
+                            color = githubForeground.copy(alpha = 0.72f),
+                            fontSize = AppType.Caption
+                        )
+                    }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AppSpace.sm)
-            ) {
-                val password = stringResource(R.string.app_update_download_code, "lumi")
-                BackupDownloadButton(
-                    title = stringResource(R.string.app_update_download_baidu),
-                    detail = password,
-                    modifier = Modifier.weight(1f)
-                ) { onOpenChannel("https://pan.baidu.com/s/1vDdFsoqQuuZlntUTUjssZw?pwd=lumi") }
-                BackupDownloadButton(
-                    title = stringResource(R.string.app_update_download_lanzou),
-                    detail = password,
-                    modifier = Modifier.weight(1f)
-                ) { onOpenChannel("https://wwaug.lanzoub.com/b0xxfmxvi") }
-                BackupDownloadButton(title = "Gitee", modifier = Modifier.weight(1f)) {
-                    onOpenChannel("https://gitee.com/huangder/lumi_-books_-gitee")
+            if (isBeta) {
+                Text(
+                    text = stringResource(R.string.app_update_download_beta_footer),
+                    modifier = Modifier.fillMaxWidth(),
+                    color = AppColors.TextSecondary,
+                    fontSize = AppType.Caption,
+                    textAlign = TextAlign.Center
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpace.sm)
+                ) {
+                    val password = stringResource(R.string.app_update_download_code, "lumi")
+                    BackupDownloadButton(
+                        title = stringResource(R.string.app_update_download_baidu),
+                        detail = password,
+                        modifier = Modifier.weight(1f)
+                    ) { onOpenChannel("https://pan.baidu.com/s/1vDdFsoqQuuZlntUTUjssZw?pwd=lumi") }
+                    BackupDownloadButton(
+                        title = stringResource(R.string.app_update_download_lanzou),
+                        detail = password,
+                        modifier = Modifier.weight(1f)
+                    ) { onOpenChannel("https://wwaug.lanzoub.com/b0xxfmxvi") }
+                    BackupDownloadButton(title = "Gitee", modifier = Modifier.weight(1f)) {
+                        onOpenChannel("https://gitee.com/huangder/lumi_-books_-gitee")
+                    }
                 }
             }
         }

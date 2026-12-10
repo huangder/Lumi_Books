@@ -3,8 +3,11 @@ package com.huangder.lumibooks.ui.welcome
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AnimatedVectorDrawable
 import android.view.View
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -69,7 +72,7 @@ class LumiDawnRenderTest {
     }
 
     private fun splash(dark: Boolean) {
-        show(dark) { SplashScreen(isDark = dark, iconStyle = "lumi2") }
+        show(dark) { SplashScreen(Modifier.fillMaxSize()) }
         compose.onNodeWithContentDescription("Lumi ${LumiCodename.CURRENT}").assertIsDisplayed()
         save("01-splash-${if (dark) "dark" else "light"}")
     }
@@ -129,6 +132,9 @@ class LumiDawnRenderTest {
 
     @Test fun splashLight() = splash(dark = false)
     @Test fun splashDark() = splash(dark = true)
+    @Test fun splashBreathingDrawableInflates() {
+        assertTrue(context.getDrawable(R.drawable.splash_book_breathing) is AnimatedVectorDrawable)
+    }
     @Test fun introUpdateLight() = intro(newInstall = false)
     @Test fun introNewDark() = intro(newInstall = true, dark = true)
     @Test fun introGlass() = intro(newInstall = true, theme = "liquid_glass", suffix = "-glass")

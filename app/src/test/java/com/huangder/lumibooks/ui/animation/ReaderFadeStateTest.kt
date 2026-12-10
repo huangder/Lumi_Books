@@ -111,6 +111,38 @@ class ReaderFadeStateTest {
         assertFalse(state.visible)
     }
 
+    @Test fun `direct resume opens the reader while its saved page decodes`() = runTest {
+        val state = fade()
+        var navigated = false
+        state.open("a", Color.White, null, ReaderFadeStyle.Direct, loadPage = {
+            delay(400)
+            FakeImage
+        }) { navigated = true }
+        runCurrent()
+
+        assertTrue(navigated)
+        assertEquals(null, state.image)
+        advanceTimeBy(401)
+        assertEquals(FakeImage, state.image)
+        assertTrue(state.visible)
+
+        state.markReaderDrawn("a")
+        runCurrent()
+        assertFalse(state.visible)
+    }
+
+    @Test fun `a slow saved page never covers a live page that is already drawn`() = runTest {
+        val state = fade()
+        state.open("a", Color.White, null, ReaderFadeStyle.Direct, loadPage = {
+            delay(400)
+            FakeImage
+        }) { state.markReaderDrawn("a") }
+        advanceUntilIdle()
+
+        assertFalse(state.visible)
+        assertEquals(null, state.image)
+    }
+
     @Test fun `text appearing over plain paper fades in more slowly than over its stored page`() = runTest {
         suspend fun TestScope.revealTime(page: ImageBitmap?): Long {
             val state = fade()

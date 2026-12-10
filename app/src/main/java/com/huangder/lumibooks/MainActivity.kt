@@ -2,7 +2,6 @@ package com.huangder.lumibooks
 
 import com.huangder.lumibooks.util.diagnostics.StartupTrace
 import com.huangder.lumibooks.data.local.StartupNavigationSnapshot
-import com.huangder.lumibooks.ui.splash.awaitBrandedSplashExit
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -17,12 +16,9 @@ import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.runtime.withFrameNanos
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import com.huangder.lumibooks.ui.animation.VisualMotion.tween
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -47,7 +43,6 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
@@ -75,7 +70,10 @@ import com.huangder.lumibooks.tts.TtsController
 import com.huangder.lumibooks.tts.TtsPlaybackState
 import com.huangder.lumibooks.service.TtsMediaButtons
 import com.huangder.lumibooks.service.logMediaButtonDelivery
+import com.huangder.lumibooks.ui.splash.BRANDED_SPLASH_TRANSITION_MS
 import com.huangder.lumibooks.ui.splash.SplashScreen
+import com.huangder.lumibooks.ui.splash.awaitBrandedSplashExit
+import com.huangder.lumibooks.ui.splash.brandedSplashFrame
 import com.huangder.lumibooks.ui.components.AppUpdateDialog
 import com.huangder.lumibooks.ui.components.ExternalImportChoiceDialog
 import com.huangder.lumibooks.ui.components.ExternalImportFolder
@@ -116,6 +114,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 /** 启动时更新检查的待处理结果（用于弹出 Dialog） */
 private data class PendingPolicyUpdate(
@@ -809,7 +808,8 @@ class MainActivity : ComponentActivity() {
                 } else onStartupFrameDrawn()
             }
         }
-        val splashEnabledAtLaunch = if (isExternalBookOpen) {
+        val directDestinationAtLaunch = requestedOpenBookId != null || requestedOpenHiddenLibrary
+        val splashEnabledAtLaunch = if (isExternalBookOpen || directDestinationAtLaunch) {
             false
         } else if (intent.hasExtra(LaunchThemeController.EXTRA_SPLASH_ENABLED)) {
             intent.getBooleanExtra(LaunchThemeController.EXTRA_SPLASH_ENABLED, false)
@@ -817,8 +817,6 @@ class MainActivity : ComponentActivity() {
             LaunchThemeController.splashEnabledSnapshot(this)
         }
         if (BuildConfig.STARTUP_TRACE_ENABLED) StartupTrace.event("main_splash_decision", mapOf("enabled" to splashEnabledAtLaunch, "source" to if (isExternalBookOpen) "external_book" else if (intent.hasExtra(LaunchThemeController.EXTRA_SPLASH_ENABLED)) "intent" else "cache", "snapshot" to LaunchThemeController.splashEnabledSnapshot(this)))
-        val iconStyleAtLaunch = LaunchThemeController.iconStyleSnapshot(this)
-
         val launchTheme = LaunchThemeController.themeSnapshot(this)
         val startupNavigationAtLaunch: StartupNavigationSnapshot? = LaunchThemeController.startupNavigationSnapshot(this)
         setContent {
@@ -840,6 +838,8 @@ class MainActivity : ComponentActivity() {
             val darkMode by dataStoreManager.darkMode.collectAsState(initial = launchTheme.darkMode)
             val entranceAnimationsEnabled by dataStoreManager.entranceAnimationsEnabled.collectAsState(initial = true)
             val motionPreferenceValue by dataStoreManager.motionPreference.collectAsState(initial = launchTheme.motionPreference)
+            val motionPreference = MotionPreference.fromStoredValue(motionPreferenceValue)
+            val startupMotion by rememberUpdatedState(motionPreference)
             val bookOpenTransition by dataStoreManager.bookOpenTransition.collectAsState(
                 initial = com.huangder.lumibooks.domain.model.BookOpenTransition.HERO.storedValue
             )
@@ -859,34 +859,53 @@ class MainActivity : ComponentActivity() {
 
             // 条款/政策更新弹窗状态
             var policyDialog by remember { mutableStateOf<PendingPolicyUpdate?>(null) }
-            var showSplash by remember { mutableStateOf(splashEnabledAtLaunch) }
+            val preloadStartupTabs = splashEnabledAtLaunch && !launchTheme.eInkModeEnabled
+            var splashPending by remember { mutableStateOf(preloadStartupTabs) }
+            var mountStartupContent by remember { mutableStateOf(!preloadStartupTabs) }
+            var splashTransitionRunning by remember { mutableStateOf(false) }
             var startupContentReady by remember { mutableStateOf(false) }
-            val splashVisibility = remember { MutableTransitionState(splashEnabledAtLaunch) }
-            SideEffect { splashVisibility.targetState = showSplash && !eInkModeEnabled }
+            val directDestination = requestedOpenBookId != null || requestedOpenHiddenLibrary
+            val showSplash = splashPending && !eInkModeEnabled && !directDestination
+            val splashProgress = remember { Animatable(0f) }
+            val splashFrame by remember { derivedStateOf { brandedSplashFrame(splashProgress.value) } }
 
             if (BuildConfig.STARTUP_TRACE_ENABLED) {
                 LaunchedEffect(showSplash, eInkModeEnabled) {
-                    StartupTrace.event("splash_visibility_decision", mapOf("showSplash" to showSplash, "eInkMode" to eInkModeEnabled, "visible" to (showSplash && !eInkModeEnabled)))
+                    StartupTrace.event("splash_visibility_decision", mapOf("showSplash" to splashPending, "eInkMode" to eInkModeEnabled, "visible" to showSplash))
                 }
                 LaunchedEffect(startupNavigation, startupContentReady) {
                     StartupTrace.event("main_content_readiness", mapOf("startupScreen" to startupNavigation?.screen, "bookshelfLayoutReady" to (startupNavigation != null), "contentPlaced" to startupContentReady))
                 }
             }
-            LaunchedEffect(eInkModeEnabled) {
-                if (showSplash && !eInkModeEnabled) {
-                    awaitBrandedSplashExit(snapshotFlow { startupContentReady })
+            LaunchedEffect(eInkModeEnabled, directDestination) {
+                if (showSplash && !mountStartupContent) {
+                    // Present the animated drawable before composing and laying out the tabs.
+                    withFrameNanos { }
+                    withFrameNanos { }
                 }
-                showSplash = false
+                mountStartupContent = true
+                if (showSplash) {
+                    awaitBrandedSplashExit(snapshotFlow { startupContentReady })
+                    // Allow the settled tab and its controls to render after the hidden
+                    // tabs have stopped drawing and before the splash lets them show.
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    val motion = startupMotion
+                    if (motion.motionEnabled) {
+                        splashTransitionRunning = true
+                        splashProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(
+                                durationMillis = (BRANDED_SPLASH_TRANSITION_MS * motion.visualDurationScale).roundToInt(),
+                                easing = LinearEasing
+                            )
+                        )
+                    }
+                }
+                splashPending = false
             }
 
-            val mainContentAlpha by animateFloatAsState(
-                targetValue = if (eInkModeEnabled || !showSplash) 1f else 0f,
-                animationSpec = tween(260),
-                label = "mainContentAlpha"
-            )
-            val mainContentOpaque by remember { derivedStateOf { mainContentAlpha == 1f } }
-            val splashGone = eInkModeEnabled || (!showSplash && splashVisibility.isIdle && !splashVisibility.currentState)
-            val startupInteractive = startupContentReady && splashGone && mainContentOpaque
+            val startupInteractive = startupContentReady && !showSplash
             if (!isExternalBookOpen) {
                 ReportDrawnWhen { startupInteractive }
                 LaunchedEffect(startupInteractive) {
@@ -894,20 +913,12 @@ class MainActivity : ComponentActivity() {
                         withFrameNanos { }
                         withFrameNanos { }
                         homeViewModel.onStartupFrameDrawn()
-                        com.huangder.lumibooks.util.performance.ReaderClassWarmup.start(classLoader)
+                        if (!preloadStartupTabs) {
+                            com.huangder.lumibooks.util.performance.ReaderClassWarmup.prepare(classLoader)
+                        }
                     }
                 }
             }
-            val mainContentScale by animateFloatAsState(
-                targetValue = if (eInkModeEnabled || !showSplash) 1f else 0.985f,
-                animationSpec = tween(520),
-                label = "mainContentScale"
-            )
-            val mainContentOffset by animateDpAsState(
-                targetValue = if (eInkModeEnabled || !showSplash) 0.dp else 12.dp,
-                animationSpec = tween(520),
-                label = "mainContentOffset"
-            )
 
             // 监听后台检查结果
             val pending = pendingPolicyUpdate
@@ -941,7 +952,7 @@ class MainActivity : ComponentActivity() {
                 eInkMode = eInkModeEnabled,
                 appFontSize = appFontSize,
                 globalFontMode = globalFontMode,
-                motionPreference = MotionPreference.fromStoredValue(motionPreferenceValue)
+                motionPreference = motionPreference
             ) {
                 val requestLocalNetworkPermission = rememberLocalNetworkPermissionGate(
                     accessManager = localNetworkAccessManager,
@@ -982,7 +993,8 @@ class MainActivity : ComponentActivity() {
                             navCurrentEntry?.destination?.route,
                             navVisibleEntries.map { it.destination.route }
                         )
-                        val globalGlassDialogVisible = !onReaderRoute && (
+                        val canShowStartupDialog = !onReaderRoute && !showSplash
+                        val globalGlassDialogVisible = canShowStartupDialog && (
                             pendingAppUpdate != null ||
                                 pendingEarlyDonorNotice || pendingRemoteNotice != null ||
                                 policyDialog != null ||
@@ -1007,13 +1019,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                                 .graphicsLayer {
-                                    alpha = mainContentAlpha
-                                    scaleX = mainContentScale
-                                    scaleY = mainContentScale
-                                    translationY = mainContentOffset.toPx()
+                                    val frame = if (showSplash && splashTransitionRunning) splashFrame else null
+                                    alpha = frame?.let { maxOf(it.contentAlpha, 0.001f) } ?: 1f
+                                    scaleX = frame?.contentScale ?: 1f
+                                    scaleY = scaleX
                                 }
                         ) {
-                            startupNavigation?.let { navigation ->
+                            startupNavigation?.takeIf { mountStartupContent }?.let { navigation ->
                                 val startupRoute = when (navigation.screen) {
                                     DataStoreManager.STARTUP_SCREEN_BOOKSHELF -> Screen.Bookshelf.route
                                     DataStoreManager.STARTUP_SCREEN_STATISTICS -> Screen.Statistics.route
@@ -1024,13 +1036,12 @@ class MainActivity : ComponentActivity() {
                                     navController = navController,
                                     startDestination = startupRoute,
                                     initialBookshelfLayoutMode = navigation.bookshelfLayoutMode,
-                                    // A tab is composed when it is first shown. Preparing all three after
-                                    // launch caused frame drops during the first seconds.
-                                    precomposeInactiveTabs = false,
+                                    precomposeInactiveTabs = preloadStartupTabs,
+                                    prepareStartupTabs = showSplash,
                                     homeViewModel = homeViewModel,
                                     reduceTabSamplingInMotion = BuildConfig.DEBUG &&
                                         intent.getBooleanExtra("measure_tab_motion_sampling", false),
-                                    onStartupContentPlaced = if (startupContentReady) null else {
+                                    onStartupContentDrawn = if (startupContentReady) null else {
                                         { startupContentReady = true }
                                     },
                                     entranceAnimationsEnabled = entranceAnimationsEnabled &&
@@ -1067,7 +1078,7 @@ class MainActivity : ComponentActivity() {
                     val earlyDonorNotice = pendingEarlyDonorNotice
                     val remoteNotice = pendingRemoteNotice
                     when {
-                        !onReaderRoute && appUpdate != null -> {
+                        canShowStartupDialog && appUpdate != null -> {
                             AppUpdateDialog(
                                 appVersion = appUpdate.appVersion,
                                 downloadUrl = appUpdate.releaseUrl,
@@ -1092,7 +1103,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
-                        !onReaderRoute && earlyDonorNotice -> {
+                        canShowStartupDialog && earlyDonorNotice -> {
                             RemoteNoticeDialog(
                                 title = stringResource(R.string.early_donor_notice_title),
                                 message = stringResource(R.string.early_donor_notice_message),
@@ -1100,7 +1111,7 @@ class MainActivity : ComponentActivity() {
                                 onConfirm = { acknowledgeStartupNotice(EARLY_DONOR_NOTICE_ID) }
                             )
                         }
-                        !onReaderRoute && remoteNotice != null -> {
+                        canShowStartupDialog && remoteNotice != null -> {
                             RemoteNoticeDialog(
                                 title = remoteNotice.title,
                                 message = remoteNotice.message,
@@ -1108,7 +1119,7 @@ class MainActivity : ComponentActivity() {
                                 onConfirm = { acknowledgeStartupNotice(remoteNotice.id) }
                             )
                         }
-                        !onReaderRoute && policyDialog != null -> {
+                        canShowStartupDialog && policyDialog != null -> {
                             val update = policyDialog
                             if (update != null) {
                                 PolicyUpdateDialog(
@@ -1131,7 +1142,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
-                        !onReaderRoute && !showSplash && pendingWebdavSyncUpgrade &&
+                        canShowStartupDialog && pendingWebdavSyncUpgrade &&
                             pendingExternalImportUris.isEmpty() -> {
                             WebdavSyncUpgradeDialog(
                                 onOpenSync = {
@@ -1179,18 +1190,23 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                        if (!eInkModeEnabled) {
-                            AnimatedVisibility(
-                                visibleState = splashVisibility,
-                                exit = fadeOut(animationSpec = tween(260)),
-                                modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                        if (showSplash) {
+                            SplashScreen(
+                                breathing = true,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                                        }
                                     }
-                                }
-                            ) {
-                                SplashScreen(isDark = isDark, iconStyle = iconStyleAtLaunch)
-                            }
+                                    .graphicsLayer {
+                                        val frame = splashFrame
+                                        alpha = frame.splashAlpha
+                                        scaleX = frame.splashScale
+                                        scaleY = frame.splashScale
+                                    }
+                            )
                         }
                     }
                     }

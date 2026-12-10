@@ -17,19 +17,20 @@ import kotlinx.coroutines.Dispatchers
 internal object EpubWebViewStartup {
     private val requested = AtomicBoolean(false)
 
-    fun prepare(context: Context) {
+    fun prepare(context: Context, includeUiTasks: Boolean = false) {
         if (!requested.compareAndSet(false, true)) return
         val executor = Executor { task ->
             Dispatchers.IO.dispatch(EmptyCoroutineContext) {
                 try {
                     ReaderOpenPerformance.trace("reader_epub_webview_startup", task::run)
                 } catch (error: RuntimeException) {
+                    requested.set(false)
                     Log.w("EpubWebViewStartup", "WebView preparation failed", error)
                 }
             }
         }
         val config = WebViewStartUpConfig.Builder(executor)
-            .setShouldRunUiThreadStartUpTasks(false)
+            .setShouldRunUiThreadStartUpTasks(includeUiTasks)
             .build()
         WebViewCompat.startUpWebView(
             context.applicationContext,
@@ -38,6 +39,7 @@ internal object EpubWebViewStartup {
                 override fun onResult(result: WebViewStartUpResult) = Unit
 
                 override fun onError(error: WebViewStartupException) {
+                    requested.set(false)
                     Log.w("EpubWebViewStartup", "WebView preparation failed", error)
                 }
             }

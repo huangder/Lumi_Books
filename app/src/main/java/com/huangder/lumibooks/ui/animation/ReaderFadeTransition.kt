@@ -1,14 +1,6 @@
 package com.huangder.lumibooks.ui.animation
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.graphics.Bitmap
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
-import android.view.PixelCopy
-import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -30,7 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -39,12 +30,10 @@ import com.huangder.lumibooks.domain.model.READER_TAP_ZONE_CENTER
 import com.huangder.lumibooks.domain.model.resolveReaderTapCell
 import androidx.compose.ui.layout.ContentScale
 import com.huangder.lumibooks.BuildConfig
-import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * A plain fade between the library and the reader. The reader's pages are not faded themselves
@@ -73,28 +62,39 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
     var visible by mutableStateOf(false)
         private set
     val alpha = Animatable(0f)
+    val pageAlpha = Animatable(1f)
     /** Turnstile angle of the cover layer in degrees; zero for the plain fade. */
     val swing = Animatable(0f)
     var style by mutableStateOf(ReaderFadeStyle.Fade)
         private set
     private var job: Job? = null
+    private var pageLoad: Job? = null
     private var readerDrawn = false
     private var openMenuWhenDrawn = false
     private var covering = false
+    private var waitingForCover by mutableStateOf(false)
+    private var generation = 0L
+    var libraryHoldMillis by mutableStateOf(0)
+        private set
     /** The cover shows the stored page, so revealing the reader is a near-identical crossfade. */
     private var coverShowsPage = false
 
     fun owns(bookId: String): Boolean = readerBookId == bookId
+    fun hidesReader(bookId: String): Boolean = owns(bookId) && waitingForCover
 
-    /** Fades the page in over the library, then [navigate]s to the reader underneath it. */
+    /** The shelf remains underneath the entrance until the overlay is opaque. */
     fun open(
         bookId: String,
         paper: Color,
         page: ImageBitmap?,
         style: ReaderFadeStyle = ReaderFadeStyle.Fade,
+        prepareUnderFade: Boolean = false,
+        loadPage: (suspend () -> ImageBitmap?)? = null,
         navigate: () -> Unit
     ) {
         job?.cancel()
+        pageLoad?.cancel()
+        val session = ++generation
         this.style = style
         readerBookId = bookId
         paperColor = paper
@@ -103,9 +103,28 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
         readerDrawn = false
         openMenuWhenDrawn = false
         covering = false
+        waitingForCover = prepareUnderFade && style != ReaderFadeStyle.Direct
+        libraryHoldMillis = if (waitingForCover) {
+            VisualMotion.durationMillis(if (style == ReaderFadeStyle.Turnstile) TURNSTILE_IN_MS else FADE_IN_MS)
+        } else 0
         visible = true
+        pageLoad = loadPage?.let { load ->
+            scope.launch {
+                val stored = load() ?: return@launch
+                if (!readerDrawn && owns(bookId) && generation == session) {
+                    pageAlpha.snapTo(if (style == ReaderFadeStyle.Direct) 1f else 0f)
+                    image = stored
+                    coverShowsPage = true
+                    if (style != ReaderFadeStyle.Direct) {
+                        pageAlpha.animateTo(1f, VisualMotion.tween(120, easing = FastOutSlowInEasing))
+                    }
+                }
+            }
+        }
         job = scope.launch {
+            if (page != null) pageAlpha.snapTo(1f)
             alpha.snapTo(if (style == ReaderFadeStyle.Direct) 1f else 0f)
+            if (prepareUnderFade) navigate()
             if (style == ReaderFadeStyle.Turnstile) {
                 swing.snapTo(TURNSTILE_ANGLE)
                 coroutineScope {
@@ -119,7 +138,9 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
                 }
             }
             covering = true
-            navigate()
+            waitingForCover = false
+            libraryHoldMillis = 0
+            if (!prepareUnderFade) navigate()
             if (readerDrawn) uncover()
         }
     }
@@ -128,6 +149,7 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
     fun markReaderDrawn(bookId: String) {
         if (readerBookId != bookId || readerDrawn) return
         readerDrawn = true
+        pageLoad?.cancel()
         if (covering) job = scope.launch { uncover() }
     }
 
@@ -143,7 +165,9 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
 
     /** The reader settled on another paper color; a capture-less close fades out in it. */
     fun updatePaper(bookId: String, paper: Color) {
-        if (readerBookId == bookId) paperColor = paper
+        if (owns(bookId)) {
+            paperColor = paper
+        }
     }
 
     private suspend fun uncover() {
@@ -175,7 +199,11 @@ internal class ReaderFadeState(private val scope: CoroutineScope) {
      */
     fun close(capture: ImageBitmap?, pop: () -> Unit) {
         job?.cancel()
+        pageLoad?.cancel()
+        generation++
         readerBookId = null
+        waitingForCover = false
+        libraryHoldMillis = 0
         openMenuWhenDrawn = false
         image = capture
         coverShowsPage = false
@@ -313,32 +341,9 @@ internal fun ReaderFadeOverlay(state: ReaderFadeState, modifier: Modifier = Modi
     ) {
         state.image?.let { page ->
             Image(page, contentDescription = null, contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize())
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = if (state.readerBookId == null) 1f else state.pageAlpha.value
+                })
         }
     }
-}
-
-/** The whole window as shown, SurfaceView content included; null when it cannot be read. */
-internal suspend fun captureWindow(view: View): ImageBitmap? {
-    val activity = view.context.findActivity() ?: return null
-    val window = activity.window ?: return null
-    val decor = window.decorView
-    if (decor.width <= 0 || decor.height <= 0) return null
-    val bitmap = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
-    return suspendCancellableCoroutine { continuation ->
-        try {
-            PixelCopy.request(window, bitmap, { result ->
-                if (!continuation.isActive) return@request
-                continuation.resume(if (result == PixelCopy.SUCCESS) bitmap.asImageBitmap() else null)
-            }, Handler(Looper.getMainLooper()))
-        } catch (error: IllegalArgumentException) {
-            continuation.resume(null)
-        }
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

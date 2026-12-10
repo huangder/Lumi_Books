@@ -1,21 +1,21 @@
 package com.huangder.lumibooks.ui.animation
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.huangder.lumibooks.ui.bookshelf.CoverFlowCover
 import com.huangder.lumibooks.ui.reader.readerTransitionPaperColor
 import com.huangder.lumibooks.ui.theme.AppColors
-import kotlin.math.roundToInt
 
 /** One progress controls side departure, cover dissolve and the incoming text page. */
 internal object CoverFlowReaderMotion {
@@ -24,8 +24,6 @@ internal object CoverFlowReaderMotion {
         return t * t * (3f - 2f * t)
     }
     fun sideExit(progress: Float): Float = smooth(progress / 0.34f)
-    fun coverAlpha(progress: Float): Float = 1f - smooth((progress - 0.34f) / 0.56f)
-    fun coverScale(progress: Float): Float = 1f + 0.22f * progress.coerceIn(0f, 1f)
     fun readerAlpha(progress: Float): Float = smooth((progress - 0.34f) / 0.66f)
     fun readerScale(progress: Float): Float = 0.94f + 0.06f * readerAlpha(progress)
 
@@ -39,11 +37,6 @@ internal object CoverFlowReaderMotion {
         )
     }
 
-    /** Grows into the display corner shape; see [BookReaderMotion.SCREEN_CORNER_FIT]. */
-    fun windowCornerRadius(sourceRadiusDp: Float, screenRadiusDp: Float, progress: Float): Float {
-        val target = screenRadiusDp.coerceAtLeast(0f) * BookReaderMotion.SCREEN_CORNER_FIT
-        return sourceRadiusDp + (target - sourceRadiusDp) * smooth(progress)
-    }
 }
 
 @Composable
@@ -52,38 +45,31 @@ internal fun CoverFlowReaderOverlay(transition: BookReaderTransitionState, modif
     val source = transition.sourceBounds ?: return
     val book = transition.coverBook ?: return
     val density = LocalDensity.current
-    val page = transition.readerPaperColorArgb?.let { Color(readerTransitionPaperColor(it)) }
+    val paper = transition.readerPaperColorArgb?.let { Color(readerTransitionPaperColor(it)) }
         ?: AppColors.PageBg
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val target = androidx.compose.ui.geometry.Rect(0f, 0f, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        val p = transition.coverFlowProgressSnapshot.value
-        val window = readerWindowPixelBounds(CoverFlowReaderMotion.windowBounds(source, target, p))
-        // Circular arcs, like the hardware corners the full-screen window lands on.
-        val windowShape = RoundedCornerShape(
-            CoverFlowReaderMotion.windowCornerRadius(transition.sourceCornerRadiusDp,
-                transition.screenCornerRadiusDp, p).dp
-        )
-        Box(
-            Modifier.offset { IntOffset(window.left.roundToInt(), window.top.roundToInt()) }
-                .size(with(density) { window.width.toDp() }, with(density) { window.height.toDp() })
-                .clip(windowShape)
-                .graphicsLayer {
-                    // Reveal the live page continuously instead of dropping an opaque
-                    // paper layer in a single frame when Ready becomes Reader.
-                    alpha = 1f - transition.readerRevealSnapshot.value *
-                        (if (transition.phase == BookReaderTransitionPhase.Closing)
-                            transition.readerExitAlphaSnapshot.value else 1f)
-                }
-                .background(page)
-        )
-        CoverFlowCover(book,
-            Modifier.offset { IntOffset(window.left.roundToInt(), window.top.roundToInt()) }
-                .size(with(density) { window.width.toDp() }, with(density) { window.height.toDp() })
-                .clip(windowShape)
-                .graphicsLayer { alpha = CoverFlowReaderMotion.coverAlpha(p) })
+    val page = transition.transitionPage
+    val fadeOverReader = page != null && transition.phase == BookReaderTransitionPhase.Ready
+    BoxWithConstraints(
+        modifier.fillMaxSize().bookReaderWindowClip(transition)
+            .then(if (fadeOverReader) Modifier else Modifier.graphicsLayer { alpha = transition.overlayAlpha })
+    ) {
+        val target = Rect(0f, 0f, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        if (!fadeOverReader) {
+            Box(Modifier.fillMaxSize().drawBehind {
+                val alpha = transition.coverFadeSnapshot.value
+                if (alpha > 0f) drawRect(paper, alpha = alpha)
+            })
+        }
+        if (page != null) BookTransitionPage(page, transition, source, target, fadeOverReader)
+        if (transition.phase != BookReaderTransitionPhase.Ready || !transition.windowMotionComplete ||
+            transition.retainsOpeningCover) {
+            CoverFlowCover(book, Modifier.bookTransitionCover(transition, source, target, density, clipCover = false))
+        }
         if (rememberBookLoadingIndicatorVisible(transition)) {
+            val retainsCover = transition.retainsOpeningCover
             com.huangder.lumibooks.ui.components.AppLoadingIndicator(
-                Modifier.align(Alignment.Center).graphicsLayer {
+                Modifier.align(if (retainsCover) Alignment.BottomCenter else Alignment.Center)
+                    .padding(bottom = if (retainsCover) 56.dp else 0.dp).graphicsLayer {
                     alpha = 1f - transition.readerRevealSnapshot.value.coerceIn(0f, 1f)
                 },
                 size = 32.dp

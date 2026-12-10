@@ -14,6 +14,7 @@ import com.huangder.lumibooks.ui.theme.LocalReduceTransparency
 import com.huangder.lumibooks.ui.theme.LumiBackgroundHost
 import com.huangder.lumibooks.ui.theme.LumiBackgroundScene
 import com.huangder.lumibooks.ui.theme.LocalAppThemeVariant
+import com.huangder.lumibooks.ui.theme.LocalLumiBackgroundPresent
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.huangder.lumibooks.ui.theme.AppColors
 
@@ -54,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -62,7 +64,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.zIndex
+import androidx.navigation.compose.LocalOwnersProvider
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
@@ -75,6 +81,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.ui.bookshelf.BookshelfScreen
@@ -110,6 +119,10 @@ import com.huangder.lumibooks.ui.home.HomeViewModel
 import com.huangder.lumibooks.ui.home.ReadingGoalSheet
 import com.huangder.lumibooks.ui.animation.VisualMotion.delayMillis
 import com.huangder.lumibooks.ui.animation.BookHeroWindowOverlay
+import com.huangder.lumibooks.ui.reader.captureReaderWindow
+import com.huangder.lumibooks.ui.reader.readerOpeningDisplay
+import com.huangder.lumibooks.ui.reader.readerTransitionPaperColor
+import com.huangder.lumibooks.ui.reader.traceOpeningSnapshot
 import com.huangder.lumibooks.ui.animation.BookReaderAnchorScope
 import com.huangder.lumibooks.ui.animation.BookReaderLibraryLayer
 import com.huangder.lumibooks.ui.animation.LocalBookReaderAnchorScope
@@ -179,8 +192,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /**
@@ -189,7 +204,8 @@ import kotlinx.coroutines.flow.map
 @Composable
 private fun ReaderRouter(
     bookId: String,
-    onNavigateBack: () -> Unit,
+    onNavigateBack: (ImageBitmap?) -> Unit,
+    readerNavigationScope: CoroutineScope,
     onFirstContentDrawn: () -> Unit,
     onInteractive: () -> Unit,
     onReaderPaperColorChanged: (Int) -> Unit,
@@ -208,7 +224,7 @@ private fun ReaderRouter(
     // EPUB preparation can use the opening animation while the renderer waits for its final viewport.
     val viewModel: ReaderViewModel? = if (mountReady || prepareDuringOpening) hiltViewModel() else null
     if (!mountReady || viewModel == null) {
-        ReaderOpeningPlaceholder(onNavigateBack, openingPaperColor ?: AppColors.PageBg)
+        ReaderOpeningPlaceholder({ onNavigateBack(null) }, openingPaperColor ?: AppColors.PageBg)
         return
     }
     val readerLifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -228,22 +244,63 @@ private fun ReaderRouter(
     val snapshotDensity = androidx.compose.ui.platform.LocalDensity.current
     val snapshotAppIsDark = LocalIsDarkTheme.current
     val snapshotFontMode = LocalGlobalFontMode.current
-    val leaveReaderScope = rememberCoroutineScope()
+    var firstContentDrawn by remember(bookId) { mutableStateOf(false) }
+    var exitStarted by remember(bookId) { mutableStateOf(false) }
     val leaveReader: () -> Unit = {
-        val page = openingSnapshotSink.takeMatching()
-        val display = com.huangder.lumibooks.ui.reader.readerOpeningDisplay(snapshotView,
-            snapshotDensity.density, snapshotDensity.fontScale, snapshotAppIsDark, snapshotFontMode)
-        if (page != null && display != null && openingSnapshotsEnabled) {
-            leaveReaderScope.launch {
-                viewModel.saveOpeningSnapshot(page, display)
-                onNavigateBack()
+        if (!exitStarted) {
+            exitStarted = true
+            readerNavigationScope.launch {
+                // WebView can still be drawing a page turn while the last committed position
+                // points to the old page. Capture after the turn commits and the footer draws.
+                val rendererSettled = if (openingSnapshotsEnabled && openingComplete && firstContentDrawn &&
+                    !openingSnapshotSink.isRendererPageSettled(viewModel.openingPosition())
+                ) {
+                    kotlinx.coroutines.withTimeoutOrNull(650) {
+                        while (!openingSnapshotSink.isRendererPageSettled(viewModel.openingPosition())) {
+                            androidx.compose.runtime.withFrameNanos { }
+                        }
+                        androidx.compose.runtime.withFrameNanos { }
+                        openingSnapshotSink.isRendererPageSettled(viewModel.openingPosition())
+                    } == true
+                } else true
+                val display = readerOpeningDisplay(
+                    snapshotView, snapshotDensity.density, snapshotDensity.fontScale,
+                    snapshotAppIsDark, snapshotFontMode
+                )
+                val position = viewModel.openingPosition()
+                val canCacheFrame = rendererSettled && openingSnapshotSink.canCaptureOnClose(position)
+                val settledPage = if (openingSnapshotsEnabled && display != null) {
+                    openingSnapshotSink.takeMatching(display, position)
+                } else null
+                // A settled bitmap of the exact unobstructed page can start shrinking immediately.
+                val currentPage = if (openingSnapshotsEnabled && openingComplete && firstContentDrawn &&
+                    (settledPage == null || !canCacheFrame)
+                ) {
+                    captureReaderWindow(snapshotView).also {
+                        traceOpeningSnapshot(if (it == null) "close_capture_miss" else "close_capture_ready")
+                    }
+                } else null
+                val pageToAnimate = currentPage ?: settledPage
+                val positionStillSettled = rendererSettled && position == viewModel.openingPosition() &&
+                    openingSnapshotSink.isRendererPageSettled(position)
+                val pageToCache = if (positionStillSettled) {
+                    currentPage.takeIf { canCacheFrame && openingSnapshotSink.canCaptureOnClose(position) }
+                        ?: settledPage
+                } else null
+                if (!positionStillSettled) traceOpeningSnapshot("close_cache_skipped_unsettled")
+                else if (pageToCache == null && currentPage != null) traceOpeningSnapshot("close_cache_skipped_obstructed")
+                if (settledPage !== pageToAnimate && settledPage !== pageToCache) settledPage?.recycle()
+                if (pageToCache != null && display != null) {
+                    launch {
+                        viewModel.saveOpeningSnapshot(
+                            pageToCache, display, position, recycleIfNotStored = pageToCache !== pageToAnimate
+                        )
+                    }
+                }
+                onNavigateBack(pageToAnimate?.asImageBitmap())
             }
-        } else {
-            page?.recycle()
-            onNavigateBack()
         }
     }
-    var firstContentDrawn by remember(bookId) { mutableStateOf(false) }
     var backgroundWorkReady by remember(bookId) { mutableStateOf(false) }
     val activeReader = rememberUpdatedState(readerActive)
     val latestFirstContentCallback = rememberUpdatedState(onFirstContentDrawn)
@@ -301,7 +358,7 @@ private fun ReaderRouter(
     if (!shouldMountReaderContent(documentState, windowReady = mountReady, alreadyMounted = contentMounted[0])) {
         // The ViewModel loads independently. Avoid constructing the text engine
         // with default settings before the actual book/renderer is known.
-        ReaderOpeningPlaceholder(onNavigateBack, openingPaperColor ?: AppColors.PageBg)
+        ReaderOpeningPlaceholder({ onNavigateBack(null) }, openingPaperColor ?: AppColors.PageBg)
         return
     }
     contentMounted[0] = true
@@ -342,6 +399,9 @@ private fun ReaderRouter(
         CompositionLocalProvider(
             LocalReaderColors provides ReaderColors.Light,
             LocalReaderOpeningComplete provides backgroundWorkReady,
+            com.huangder.lumibooks.ui.reader.LocalReaderOpeningDisplay provides
+                com.huangder.lumibooks.ui.reader.readerOpeningDisplay(snapshotView,
+                    snapshotDensity.density, snapshotDensity.fontScale, snapshotAppIsDark, snapshotFontMode),
             com.huangder.lumibooks.ui.reader.LocalReaderOpeningSnapshotSink provides
                 openingSnapshotSink.takeIf { openingSnapshotsEnabled }
         ) {
@@ -357,7 +417,7 @@ private fun ReaderRouter(
             if (isRasterPageFormat) {
                 RasterReaderScreen(
                     bookId = bookId,
-                    onNavigateBack = onNavigateBack,
+                    onNavigateBack = leaveReader,
                     onOpenBook = onOpenBook,
                     onFirstContentDrawn = reportFirstContent,
                     readerActive = readerActive,
@@ -403,16 +463,23 @@ fun MainNavGraph(
     onOpenBookshelfRequestConsumed: () -> Unit = {},
     onOpenStatisticsRequestConsumed: () -> Unit = {},
     onOpenHiddenLibraryRequestConsumed: () -> Unit = {},
-    onStartupContentPlaced: (() -> Unit)? = null,
+    onStartupContentDrawn: (() -> Unit)? = null,
     precomposeInactiveTabs: Boolean = true,
+    prepareStartupTabs: Boolean = false,
     homeViewModel: HomeViewModel = hiltViewModel(),
     reduceTabSamplingInMotion: Boolean = false,
     showReaderStatusBar: Boolean = false,
 ) {
     val statisticsViewModel: StatisticsViewModel = hiltViewModel()
-    val startupContentPlaced = onStartupContentPlaced == null
-    LaunchedEffect(startupContentPlaced) {
-        if (startupContentPlaced) statisticsViewModel.prepare()
+    var drawnStartupTabs by remember { mutableStateOf(emptySet<Int>()) }
+    val startupTabsDrawn = drawnStartupTabs.size == mainTabRoutes.size
+    val latestStartupContentDrawn by rememberUpdatedState(onStartupContentDrawn)
+    val startupTabsToDraw = if (prepareStartupTabs && onStartupContentDrawn != null) {
+        mainTabRoutes.indices.toSet() - drawnStartupTabs
+    } else emptySet()
+    val startupFinished = onStartupContentDrawn == null && !prepareStartupTabs
+    LaunchedEffect(startupFinished) {
+        if (startupFinished && drawnStartupTabs.size != mainTabRoutes.size) statisticsViewModel.prepare()
     }
     val shouldPrecomposeInactiveTabs by rememberUpdatedState(precomposeInactiveTabs)
     val mainStartDestination = when (startDestination) {
@@ -431,8 +498,9 @@ fun MainNavGraph(
     val compactShelf = !currentAdaptiveWindowInfo().usesWideLayout
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val windowWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { screenWidthDp.dp.roundToPx() }
-    LaunchedEffect(startupContentPlaced) {
-        if (startupContentPlaced && compactShelf && selectedTab == 0) {
+    val startupContext = LocalContext.current
+    LaunchedEffect(startupFinished) {
+        if (startupFinished && drawnStartupTabs.size != mainTabRoutes.size && compactShelf && selectedTab == 0) {
             homeViewModel.warmInitialGridCovers(windowWidthPx) {
                 selectedTab == 0 && !mainPagerState.isScrollInProgress &&
                     navController.currentDestination?.route == mainStartDestination
@@ -444,6 +512,27 @@ fun MainNavGraph(
     var tabNavigationJob by remember { mutableStateOf<Job?>(null) }
     val reduceTransparency = LocalReduceTransparency.current
     val motionEnabled = LocalMotionEnabled.current
+    LaunchedEffect(prepareStartupTabs, startupTabsDrawn) {
+        if (!prepareStartupTabs || !startupTabsDrawn) return@LaunchedEffect
+
+        coroutineScope {
+            val libraryPreparation = async {
+                homeViewModel.prepareForFirstInteraction(
+                    windowWidthPx = windowWidthPx,
+                    warmBookshelfCovers = compactShelf && selectedTab == 0
+                )
+            }
+            val readerPreparation = async {
+                com.huangder.lumibooks.util.performance.ReaderClassWarmup.prepare(startupContext.classLoader)
+            }
+            libraryPreparation.await()
+            readerPreparation.await()
+        }
+        if (motionEnabled) {
+            mainTabSelection.prepareFirstSelection(mainPagerState, initialPage = selectedTab)
+        }
+        latestStartupContentDrawn?.invoke()
+    }
     val selectTab: (Int) -> Unit = { index ->
         tabNavigationJob?.cancel()
         tabNavigationJob = tabNavigationScope.launch {
@@ -464,6 +553,8 @@ fun MainNavGraph(
     // double tap during the async lookups), which would push another reader or restart the
     // loading overlay over a reader already showing text.
     var openingReaderBookId by remember { mutableStateOf<String?>(null) }
+    var firstBookWindowOpened by remember { mutableStateOf(false) }
+    var waitingForFirstBookWindow by remember { mutableStateOf(false) }
     var pendingListeningResumeBookId by remember { mutableStateOf<String?>(null) }
     var openingReaderAt by remember { mutableStateOf(0L) }
     var tabBarVisible by remember { mutableStateOf(true) }
@@ -513,7 +604,6 @@ fun MainNavGraph(
     val hazeState = remember { HazeState() }
     val eInkMode = LocalEInkMode.current
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !eInkMode
-    val isLumiChan = LocalAppThemeVariant.current == "lumi_chan"
     val scrollActivity = remember(tabNavigationScope, reduceTabSamplingInMotion, isLiquidGlass, reduceTransparency) {
         if (reduceTabSamplingInMotion && isLiquidGlass && !reduceTransparency) {
             MainTabScrollActivity(tabNavigationScope)
@@ -564,6 +654,7 @@ fun MainNavGraph(
     val openingView = androidx.compose.ui.platform.LocalView.current
     val openingDensity = androidx.compose.ui.platform.LocalDensity.current
     val openingFontMode = LocalGlobalFontMode.current
+    val openingPaperColor = AppColors.PageBg
     val authorizedStorageManager = remember { com.huangder.lumibooks.util.AuthorizedStorageManager() }
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -693,12 +784,14 @@ fun MainNavGraph(
         sourcePresentation: com.huangder.lumibooks.ui.animation.BookReaderPresentation? = null,
         fadeOpen: Boolean = false,
         resumeListening: Boolean = false,
-        turnstile: Boolean = false
+        turnstile: Boolean = false,
+        requestedAt: Long = android.os.SystemClock.elapsedRealtime()
     ) {
         if (book.isMissing) {
             transientMessage = context.getString(R.string.book_file_unavailable)
             return
         }
+        if (waitingForFirstBookWindow) return
         val now = android.os.SystemClock.uptimeMillis()
         val top = navController.currentBackStackEntry
         if (top?.destination?.route == Screen.Reader.route && top.arguments?.getString("bookId") == book.id) return
@@ -706,36 +799,48 @@ fun MainNavGraph(
         openingReaderBookId = book.id
         openingReaderAt = now
         pendingListeningResumeBookId = book.id.takeIf { resumeListening }
-        ReaderOpenPerformance.start(book.id)
-        var resumeAppearance: Pair<Int, String?>? = null
-        if (!eInkMode && !resumeListening && !book.isHidden && book.format.supportsEpubFeatures) {
-            val display = com.huangder.lumibooks.ui.reader.readerOpeningDisplay(openingView,
-                openingDensity.density, openingDensity.fontScale, openingAppIsDark, openingFontMode)
-            if (display != null) {
-                val appearance = homeViewModel.openingAppearance(book, openingAppIsDark, display)
-                resumeAppearance = appearance
-                val (paperColor, key) = appearance
+        ReaderOpenPerformance.start(book.id, requestedAt)
+        val supportsOriginalEbook = book.format == BookFormat.EPUB || book.format.isKindle
+        fun openingDisplay() = readerOpeningDisplay(
+            openingView, openingDensity.density, openingDensity.fontScale, openingAppIsDark, openingFontMode
+        )
+        val display = openingDisplay().takeUnless { resumeListening }
+        val usesAnimatedPreview = animated && !eInkMode && entranceAnimationsEnabled &&
+            (fadeOpen || bookOpenUsesHeroTransition)
+        val openingAppearance = if (usesAnimatedPreview) {
+            try {
+                val (paper, key) = homeViewModel.openingAppearance(book, openingAppIsDark, display)
                 val page = key?.let { homeViewModel.loadOpeningPage(book.id, it) }
-                if (openingReaderBookId != book.id) {
-                    ReaderOpenPerformance.cancel(book.id)
-                    return
-                }
-                if (openingReaderAt != now) return
-                if (page != null) {
-                    if (bookReaderTransition.activeBookId != null) bookReaderTransition.fallbackToLibrary()
-                    transitionBookId = null
-                    pendingBookId = null
-                    readerReady = false
-                    showTransition = false
-                    readerFade.open(
-                        bookId = book.id,
-                        paper = Color(com.huangder.lumibooks.ui.reader.readerTransitionPaperColor(paperColor)),
-                        page = page.asImageBitmap(),
-                        style = com.huangder.lumibooks.ui.animation.ReaderFadeStyle.Direct
-                    ) { navController.navigate(Screen.Reader.createRoute(book.id)) }
-                    return
-                }
+                paper to page
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                traceOpeningSnapshot("open_preview_failed_${error.javaClass.simpleName}")
+                null
             }
+        } else null
+        if (openingReaderBookId != book.id || openingReaderAt != now ||
+            navController.currentBackStackEntry?.id != top?.id) return
+        val openingPage = openingAppearance?.second?.takeIf {
+            openingDisplay() == display
+        }?.asImageBitmap()
+        val paperColor = openingAppearance?.first
+
+        fun openWithFade(style: com.huangder.lumibooks.ui.animation.ReaderFadeStyle) {
+            if (bookReaderTransition.activeBookId != null) bookReaderTransition.fallbackToLibrary()
+            transitionBookId = null
+            pendingBookId = null
+            readerReady = false
+            showTransition = false
+            ReaderOpenPerformance.recordDiagnosticEvent(book.id, "opening_animation_started",
+                attributes = mapOf("style" to style.name))
+            readerFade.open(
+                bookId = book.id,
+                paper = paperColor?.let { Color(readerTransitionPaperColor(it)) } ?: openingPaperColor,
+                page = openingPage,
+                style = style,
+                prepareUnderFade = supportsOriginalEbook
+            ) { navController.navigate(Screen.Reader.createRoute(book.id)) }
         }
         if (eInkMode) {
             transitionBookId = book.id
@@ -746,71 +851,66 @@ fun MainNavGraph(
             showTransition = false
             navController.navigate(Screen.Reader.createRoute(book.id))
         } else if (fadeOpen && entranceAnimationsEnabled) {
-            // The spine shelf: the stored page (or paper) fades in over the still shelf, the
-            // reader opens beneath it, and the cover clears once the first page is drawn.
-            transitionBookId = null
-            readerReady = false
-            showTransition = false
-            pendingBookId = null
-            // A hero session left over from opening this book in another layout would otherwise
-            // claim the reader's back gesture and close it without the fade.
-            if (bookReaderTransition.activeBookId != null) bookReaderTransition.fallbackToLibrary()
-            readerNavigationScope.launch {
-                val display = com.huangder.lumibooks.ui.reader.readerOpeningDisplay(openingView,
-                    openingDensity.density, openingDensity.fontScale, openingAppIsDark, openingFontMode)
-                val (paperColor, pageKey) = resumeAppearance
-                    ?: homeViewModel.openingAppearance(book, openingAppIsDark, display)
-                val page = pageKey?.let { key ->
-                    homeViewModel.cachedOpeningPage(book.id, key) ?: homeViewModel.loadOpeningPage(book.id, key)
-                }
-                if (com.huangder.lumibooks.BuildConfig.DEBUG) {
-                    android.util.Log.d("ReaderFade", "open book=${book.id} storedPage=${page != null}")
-                }
-                readerFade.open(
-                    bookId = book.id,
-                    paper = Color(com.huangder.lumibooks.ui.reader.readerTransitionPaperColor(paperColor)),
-                    page = page?.asImageBitmap(),
-                    style = if (turnstile) com.huangder.lumibooks.ui.animation.ReaderFadeStyle.Turnstile
-                        else com.huangder.lumibooks.ui.animation.ReaderFadeStyle.Fade
-                ) { navController.navigate(Screen.Reader.createRoute(book.id)) }
-            }
+            openWithFade(if (turnstile) com.huangder.lumibooks.ui.animation.ReaderFadeStyle.Turnstile
+                else com.huangder.lumibooks.ui.animation.ReaderFadeStyle.Fade)
         } else if (entranceAnimationsEnabled && bookOpenUsesHeroTransition) {
             readerReady = false
             showTransition = false
             pendingBookId = null
-            readerNavigationScope.launch {
-                val display = com.huangder.lumibooks.ui.reader.readerOpeningDisplay(openingView,
-                    openingDensity.density, openingDensity.fontScale, openingAppIsDark, openingFontMode)
-                val (initialPaperColor, pageKey) = resumeAppearance
-                    ?: homeViewModel.openingAppearance(book, openingAppIsDark, display)
-                val cachedPage = pageKey?.let { homeViewModel.cachedOpeningPage(book.id, it) }
-                val started = bookReaderTransition.startOpen(
-                    book = book,
-                    downloadState = downloadState,
-                    sourceBounds = sourceBounds,
-                    sourceCornerRadiusDp = 0f,
-                    sourcePresentation = sourcePresentation,
-                    initialPaperColorArgb = initialPaperColor,
-                    openingSnapshot = cachedPage?.asImageBitmap()
-                )
-                if (started) {
-                    navController.navigate(Screen.Reader.createRoute(book.id))
-                    if (pageKey != null && cachedPage == null) {
-                        // The window shows the cover for its first 30%; a page read from the
-                        // cache in that time replaces the blank paper behind it.
-                        val session = bookReaderTransition.sessionId
-                        homeViewModel.loadOpeningPage(book.id, pageKey)?.let { page ->
-                            bookReaderTransition.offerOpeningSnapshot(page.asImageBitmap(), session)
+            val started = bookReaderTransition.startOpen(
+                book = book,
+                downloadState = downloadState,
+                sourceBounds = sourceBounds,
+                sourceCornerRadiusDp = 0f,
+                sourcePresentation = sourcePresentation,
+                initialPaperColorArgb = paperColor,
+                openingSnapshot = openingPage,
+                holdCoverForReader = supportsOriginalEbook && !book.isHidden
+            )
+            if (started) {
+                ReaderOpenPerformance.recordDiagnosticEvent(book.id, "opening_animation_started",
+                    attributes = mapOf("style" to bookReaderTransition.presentation.name))
+                if (!firstBookWindowOpened && supportsOriginalEbook && openingPage != null &&
+                    bookReaderTransition.presentation == com.huangder.lumibooks.ui.animation.BookReaderPresentation.Window
+                ) {
+                    // Let the bitmap-only motion finish before cold reader navigation and
+                    // ViewModel construction can take frames from it.
+                    val session = bookReaderTransition.sessionId
+                    waitingForFirstBookWindow = true
+                    traceOpeningSnapshot("first_window_motion_started")
+                    try {
+                        snapshotFlow {
+                            bookReaderTransition.windowMotionComplete ||
+                                bookReaderTransition.sessionId != session ||
+                                bookReaderTransition.activeBookId != book.id
+                        }.first { it }
+                        if (bookReaderTransition.sessionId != session ||
+                            bookReaderTransition.activeBookId != book.id ||
+                            navController.currentBackStackEntry?.id != top?.id
+                        ) {
+                            if (bookReaderTransition.sessionId == session &&
+                                bookReaderTransition.activeBookId == book.id) {
+                                bookReaderTransition.fallbackToLibrary()
+                            }
+                            ReaderOpenPerformance.cancel(book.id)
+                            return
                         }
+                        traceOpeningSnapshot("first_window_motion_complete")
+                    } finally {
+                        waitingForFirstBookWindow = false
                     }
-                } else {
-                    bookReaderTransition.fallbackToLibrary()
-                    transitionBookId = book.id
-                    transitionCover = book.coverPath
-                    transitionTitle = book.title
-                    showTransition = true
-                    pendingBookId = book.id
                 }
+                firstBookWindowOpened = true
+                navController.navigate(Screen.Reader.createRoute(book.id))
+            } else if (supportsOriginalEbook) {
+                openWithFade(com.huangder.lumibooks.ui.animation.ReaderFadeStyle.Fade)
+            } else {
+                bookReaderTransition.fallbackToLibrary()
+                transitionBookId = book.id
+                transitionCover = book.coverPath
+                transitionTitle = book.title
+                showTransition = true
+                pendingBookId = book.id
             }
         } else {
             transitionBookId = book.id
@@ -832,12 +932,13 @@ fun MainNavGraph(
         resumeListening: Boolean = false,
         turnstile: Boolean = false
     ) {
+        val requestedAt = android.os.SystemClock.elapsedRealtime()
         readerNavigationScope.launch {
             try {
                 val latest = homeViewModel.latestBook(book.id) ?: return@launch
                 if (latest.isArchived) showArchivedNotice = true
                 else openCheckedLocalBook(latest, animated, sourceBounds, downloadState, sourcePresentation, fadeOpen,
-                    resumeListening, turnstile)
+                    resumeListening, turnstile, requestedAt)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
             } catch (error: Exception) { transientMessage = error.message }
         }
@@ -854,6 +955,7 @@ fun MainNavGraph(
     fun requestOpenBook(book: Book, sourceBounds: Rect? = null,
         sourcePresentation: com.huangder.lumibooks.ui.animation.BookReaderPresentation? = null,
         fadeOpen: Boolean = false, turnstile: Boolean = false) {
+        val requestedAt = android.os.SystemClock.elapsedRealtime()
         readerNavigationScope.launch {
             try {
                 val latest = homeViewModel.latestBook(book.id) ?: return@launch
@@ -865,9 +967,9 @@ fun MainNavGraph(
                         autoOpenDownloadedBookId = latest.id
                     } else pendingCloudBook = latest
                 } else {
-                    openLocalBook(latest, sourceBounds = sourceBounds,
+                    openCheckedLocalBook(latest, sourceBounds = sourceBounds,
                         downloadState = homeViewModel.uiState.value.downloadStates[latest.id], sourcePresentation = sourcePresentation,
-                        fadeOpen = fadeOpen, turnstile = turnstile)
+                        fadeOpen = fadeOpen, turnstile = turnstile, requestedAt = requestedAt)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
             } catch (error: Exception) { transientMessage = error.message }
@@ -882,6 +984,7 @@ fun MainNavGraph(
         animated: Boolean = true,
         resumeListening: Boolean = false
     ) {
+        val requestedAt = android.os.SystemClock.elapsedRealtime()
         readerNavigationScope.launch {
             try {
                 // An id from a note, report or shortcut may outlive the shelf snapshot.
@@ -894,9 +997,9 @@ fun MainNavGraph(
                     } else pendingCloudBook = latest
                 } else if (latest != null) {
                     // Hidden-book access is checked by the reader's existing passcode gate.
-                    openLocalBook(latest, animated = animated, sourceBounds = sourceBounds,
+                    openCheckedLocalBook(latest, animated = animated, sourceBounds = sourceBounds,
                         downloadState = homeViewModel.uiState.value.downloadStates[bookId],
-                        resumeListening = resumeListening)
+                        resumeListening = resumeListening, requestedAt = requestedAt)
                 } else if (!animated) {
                     openBookRouteWithoutBook(bookId)
                 }
@@ -909,6 +1012,23 @@ fun MainNavGraph(
         ?: homeUiState.tagMessage
         ?: homeUiState.error
     val homeLastReadBook = homeUiState.lastReadBook
+    val recentOriginalBookId = homeLastReadBook?.takeIf { it.format.supportsBookLayout && !it.isHidden }?.id
+    LaunchedEffect(startupFinished, recentOriginalBookId, openingView, openingDensity, openingAppIsDark,
+        openingFontMode, eInkMode, entranceAnimationsEnabled) {
+        if (!startupFinished || recentOriginalBookId == null || eInkMode || !entranceAnimationsEnabled ||
+            navController.currentDestination?.route != mainStartDestination) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        val display = readerOpeningDisplay(
+            openingView, openingDensity.density, openingDensity.fontScale, openingAppIsDark, openingFontMode
+        ) ?: return@LaunchedEffect
+        try {
+            homeViewModel.warmRecentOpeningPage(recentOriginalBookId, display)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            traceOpeningSnapshot("warm_preview_failed_${error.javaClass.simpleName}")
+        }
+    }
     fun openHiddenBook(book: Book, sourceBounds: Rect?) {
         requestOpenBook(book, sourceBounds)
     }
@@ -1135,15 +1255,20 @@ fun MainNavGraph(
         LocalCoverFlowEntrance provides coverFlowEntrance,
         LocalReaderStatusBarVisible provides showReaderStatusBar,
         com.huangder.lumibooks.ui.theme.LocalAppPageGroup provides themePageGroup) {
-    // A custom background is recorded by the host like the Lumi artwork, so the NavHost
-    // must not record into the same backdrop.
-    val customBackgroundActive = com.huangder.lumibooks.ui.theme.rememberResolvedCustomBackground() != null
     LumiBackgroundHost(
         scene = backgroundScene,
         modifier = Modifier.fillMaxSize(),
         bookshelfHeaderBottom = bookshelfHeaderBottom,
         backgroundBackdrop = liquidGlassBackdrop
     ) {
+    val hasThemeBackground = LocalLumiBackgroundPresent.current
+    val captureThemedNavigation = isLiquidGlass && hasThemeBackground && canCaptureNavigationBackdrop
+    // Floating controls are drawn outside the NavHost. Keep this capture private to them
+    // so glass controls inside the recorded pages can continue to sample the artwork safely.
+    val themedNavigationBackdrop = if (captureThemedNavigation) rememberLayerBackdrop() else null
+    val floatingControlsBackdrop = if (themedNavigationBackdrop != null) {
+        rememberCombinedBackdrop(liquidGlassBackdrop, themedNavigationBackdrop)
+    } else liquidGlassBackdrop
     LiquidGlassMenuHost(
         modifier = Modifier.fillMaxSize(),
         backdrop = liquidGlassBackdrop.takeIf {
@@ -1173,16 +1298,12 @@ fun MainNavGraph(
             }
             // 主内容
             // Cover motion is rendered by BookHeroWindowOverlay without resizing library cells.
-            Box(Modifier.fillMaxSize()) {
-            NavHost(
-                navController = navController,
-                startDestination = mainStartDestination,
-                enterTransition = { fadeIn(tween(700)) },
-                exitTransition = { fadeOut(tween(700)) },
-                modifier = Modifier
+            // The tab bar samples this box: it holds both the persistent main tabs and NavHost.
+            Box(
+                Modifier
                     .fillMaxSize()
                     .then(
-                        if (canCaptureNavigationBackdrop && isLiquidGlass && !isLumiChan && !customBackgroundActive) {
+                        if (canCaptureNavigationBackdrop && isLiquidGlass && !hasThemeBackground) {
                             Modifier.layerBackdrop(liquidGlassBackdrop)
                         } else if (canCaptureNavigationBackdrop && !eInkMode && !reduceTransparency) {
                             Modifier.haze(hazeState)
@@ -1190,12 +1311,22 @@ fun MainNavGraph(
                             Modifier
                         }
                     )
+                    .then(themedNavigationBackdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier)
+            ) {
+            NavHost(
+                navController = navController,
+                startDestination = mainStartDestination,
+                enterTransition = { fadeIn(tween(700)) },
+                exitTransition = { fadeOut(tween(700)) },
+                modifier = Modifier.fillMaxSize()
             ) {
             composable(
                 route = mainStartDestination,
                 enterTransition = { if (eInkMode) EnterTransition.None else null },
                 exitTransition = {
                     when {
+                        readerFade.libraryHoldMillis > 0 && targetState.destination.route == Screen.Reader.route ->
+                            scaleOut(targetScale = 1f, animationSpec = tween(readerFade.libraryHoldMillis))
                         eInkMode || readerFade.visible -> ExitTransition.None
                         // Into the hidden library: the shelf recedes while the vault comes forward.
                         targetState.destination.route == Screen.HiddenLibrary.route ->
@@ -1235,127 +1366,8 @@ fun MainNavGraph(
                 },
                 popExitTransition = { if (eInkMode) ExitTransition.None else null }
             ) {
-                val homeListState = rememberLazyListState()
-                MainTabsPager(
-                    state = mainPagerState,
-                    modifier = Modifier.nestedScroll(homeBarCollapseState.connection)
-                        .then(scrollActivity?.let { Modifier.nestedScroll(it) } ?: Modifier),
-                    selection = mainTabSelection,
-                    precomposeInactivePages = shouldPrecomposeInactiveTabs,
-                    background = {
-                        AmbientGlow(rememberCoverColors(homeLastReadBook?.coverPath), scrollOffset = {
-                            if (homeListState.firstVisibleItemIndex > 0) Float.MAX_VALUE
-                            else homeListState.firstVisibleItemScrollOffset.toFloat()
-                        })
-                    },
-                    userScrollEnabled = !showTransition &&
-                        bookReaderTransition.phase == BookReaderTransitionPhase.Library &&
-                        !homeGoalSheetVisible && !showImportActions &&
-                        !showImportConfirmation && !showImportDestination &&
-                        !bookshelfContextMenuVisible && !bookshelfOverlayActive
-                ) { page ->
-                    val bookAnchorScope = remember(bookReaderTransition) {
-                        BookReaderAnchorScope(transitionState = bookReaderTransition)
-                    }
-                    val startupPlacement = onStartupContentPlaced.takeIf { page == selectedTab }
-                    CompositionLocalProvider(
-                        LocalBookReaderAnchorScope provides bookAnchorScope.takeIf {
-                            page == selectedTab && entranceAnimationsEnabled && !eInkMode
-                        },
-                        LocalMainNavigationInsets provides mainNavigationInsets
-                    ) {
-                        BookReaderLibraryLayer(
-                            transition = bookReaderTransition,
-                            blurEnabled = !eInkMode,
-                        ) {
-                            when (page) {
-                                0 -> {
-                                    HomeScreen(
-                                        onNavigateToReader = { book, sourceBounds ->
-                                            requestOpenBook(book, sourceBounds)
-                                        },
-                                        onTabBarVisibleChange = { visible -> tabBarVisible = visible },
-                                        onNavigateToStatistics = { selectTab(2) },
-                                        onNavigateToBookshelf = { selectTab(1) },
-                                        onImportClick = {
-                                            importRequestFolderId = null
-                                            selectedImportBooks = emptyList()
-                                            selectedImportBookUris = emptySet()
-                                            importCopiesIntoApp = true
-                                            isPreparingImport = false
-                                            importPreparationGeneration++
-                                            showImportActions = true
-                                            showImportConfirmation = false
-                                        },
-                                        showReadingGoalSheet = homeGoalSheetVisible,
-                                        onReadingGoalSheetVisibleChange = { visible -> homeGoalSheetVisible = visible },
-                                        renderReadingGoalSheet = false,
-                                        viewModel = homeViewModel,
-                                        listState = homeListState,
-                                        onStartupContentPlaced = startupPlacement
-                                    )
-                                }
-                                1 -> {
-                                    BookshelfScreen(
-                                        onFolderOpenChange = { bookshelfFolderOpen = it },
-                                        onCurrentFolderChange = { bookshelfCurrentFolderId = it },
-                                        onHeaderBottomChange = { bookshelfHeaderBottom = it },
-                                        initialLayoutMode = initialBookshelfLayoutMode,
-                                        onNavigateToReader = { book, sourceBounds ->
-                                            requestOpenBook(book, sourceBounds)
-                                        },
-                                        onNavigateToReaderCoverFlow = { book, sourceBounds ->
-                                            requestOpenBook(book, sourceBounds,
-                                                com.huangder.lumibooks.ui.animation.BookReaderPresentation.CoverFlow)
-                                        },
-                                        onNavigateToReaderZoom = { book, sourceBounds ->
-                                            // The spine shelf opens with a plain fade.
-                                            requestOpenBook(book, sourceBounds, fadeOpen = true)
-                                        },
-                                        onNavigateToReaderTurnstile = { book, sourceBounds ->
-                                            // The tile shelf: the page swings in like a start-screen app.
-                                            requestOpenBook(book, sourceBounds, fadeOpen = true, turnstile = true)
-                                        },
-                                        onAddBook = { folderId ->
-                                            importRequestFolderId = folderId
-                                            selectedImportBooks = emptyList()
-                                            selectedImportBookUris = emptySet()
-                                            importCopiesIntoApp = true
-                                            isPreparingImport = false
-                                            importPreparationGeneration++
-                                            showImportActions = true
-                                            showImportConfirmation = false
-                                        },
-                                        requestedFolderId = requestedOpenFolderId,
-                                        onRequestedFolderConsumed = onOpenBookshelfRequestConsumed,
-                                        onMessage = { transientMessage = it },
-                                        onRefreshAuthorizedDirectories = { startAuthorizedRefresh(false) },
-                                        onOverlayProgressChange = { progress ->
-                                            bookshelfOverlayProgress = progress.coerceIn(0f, 1f)
-                                        },
-                                        onSearchActiveChange = { bookshelfSearchActive = it },
-                                        onContextMenuVisibleChange = { visible ->
-                                            bookshelfContextMenuVisible = visible
-                                        },
-                                        onEnterCoverFlow = { commit ->
-                                            if (eInkMode) commit() else coverFlowEntrance.enter(entranceAnimationsEnabled, commit)
-                                        },
-                                        onOpenHiddenLibrary = { openHiddenLibrary() },
-                                        viewModel = homeViewModel,
-                                        onStartupContentPlaced = startupPlacement
-                                    )
-                                }
-                                else -> {
-                                    StatisticsScreen(
-                                        viewModel = statisticsViewModel,
-                                        onStartupContentPlaced = startupPlacement,
-                                        onMessage = { transientMessage = it }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                // The main tabs are composed once, outside NavHost, below this transparent
+                // placeholder; see the persistent layer after NavHost.
             }
 
             composable(
@@ -1468,6 +1480,7 @@ fun MainNavGraph(
                     Color(com.huangder.lumibooks.ui.reader.readerTransitionPaperColor(it))
                 } ?: AppColors.PageBg
                 val openingSession = remember(backStackEntry.id) { bookReaderTransition.sessionId }
+                var closeRequested by remember(backStackEntry.id) { mutableStateOf(false) }
                 val readerActive = currentEntry?.id == backStackEntry.id
                 // A hidden book's pages count as hidden content: re-lock over them after the app
                 // returns, and keep them out of the recents thumbnail.
@@ -1489,7 +1502,9 @@ fun MainNavGraph(
                                 .then(if (readerLocked) Modifier.clearAndSetSemantics { } else Modifier)
                                 .bookReaderWindowClip(bookReaderTransition)
                                 .drawBehind {
-                                    if (coverFlowReader && bookReaderTransition.usesHeroTransition) {
+                                    if (heroReader && bookReaderTransition.usesHeroTransition &&
+                                        bookReaderTransition.transitionPage == null &&
+                                        (coverFlowReader || bookReaderTransition.preparesReaderInMotion)) {
                                         drawRect(windowPaper)
                                     }
                                 }
@@ -1514,13 +1529,15 @@ fun MainNavGraph(
                                         // still transparent shows through, and the overlay then
                                         // fades in on top of it.
                                         Modifier.graphicsLayer {
-                                            alpha = if (showTransition && transitionBookId == bookId && !readerReady) 0f else 1f
+                                            alpha = if (readerFade.hidesReader(bookId) ||
+                                                (showTransition && transitionBookId == bookId && !readerReady)) 0f else 1f
                                         }
                                     }
                                 )
                         ) {
                 ReaderRouter(
                     bookId = bookId,
+                    readerNavigationScope = readerNavigationScope,
                     consumeListeningResume = if (readerActive && !readerLocked && pendingListeningResumeBookId == bookId) {
                         {
                             val pending = pendingListeningResumeBookId == bookId
@@ -1534,32 +1551,31 @@ fun MainNavGraph(
                     openingSnapshotsEnabled = (homeViewModel.findBook(bookId)?.format?.supportsEpubFeatures == true ||
                         entranceAnimationsEnabled && (bookOpenUsesHeroTransition || readerFade.owns(bookId))) &&
                         !eInkMode && !readingHiddenBook,
-                    onNavigateBack = {
-                        if (readerFade.owns(bookId)) {
-                            if (bookReaderTransition.activeBookId == bookId) bookReaderTransition.fallbackToLibrary()
-                            // Capture the page as shown, close the reader under it, fade it out.
-                            readerNavigationScope.launch {
-                                val shot = com.huangder.lumibooks.ui.animation.captureWindow(openingView)
-                                if (com.huangder.lumibooks.BuildConfig.DEBUG) {
-                                    android.util.Log.d("ReaderFade", "close book=$bookId capture=${shot != null}")
-                                }
+                    onNavigateBack = { closingPage ->
+                        if (!closeRequested && navController.currentBackStackEntry?.id == backStackEntry.id) {
+                            closeRequested = true
+                            val fade = readerFade.owns(bookId)
+                            val hero = bookReaderTransition.activeBookId == bookId
+                            val shot = closingPage
+                            if (fade) {
+                                if (hero) bookReaderTransition.fallbackToLibrary()
                                 readerFade.close(shot) { navController.popBackStack() }
-                            }
-                        } else if (bookReaderTransition.activeBookId == bookId) {
-                            val hasWindowHero = bookReaderTransition.presentation ==
-                                com.huangder.lumibooks.ui.animation.BookReaderPresentation.Window
-                            if (!bookReaderTransition.startClose()) {
-                                bookReaderTransition.fallbackToLibrary()
+                            } else if (hero) {
+                                val hasWindowHero = bookReaderTransition.presentation ==
+                                    com.huangder.lumibooks.ui.animation.BookReaderPresentation.Window
+                                if (!bookReaderTransition.startClose(shot)) {
+                                    bookReaderTransition.fallbackToLibrary()
+                                    navController.popBackStack()
+                                } else if (!hasWindowHero) {
+                                    navController.popBackStack()
+                                }
+                            } else {
                                 navController.popBackStack()
-                            } else if (!hasWindowHero) {
-                                navController.popBackStack()
                             }
-                        } else {
-                            navController.popBackStack()
+                            showTransition = false
+                            pendingBookId = null
+                            ReaderOpenPerformance.cancel(bookId)
                         }
-                        showTransition = false
-                        pendingBookId = null
-                        ReaderOpenPerformance.cancel(bookId)
                     },
                     onFirstContentDrawn = {
                         if (readerActive) {
@@ -1580,12 +1596,15 @@ fun MainNavGraph(
                             bookReaderTransition.updateReaderPaperColor(color, openingSession)
                         }
                     },
-                    windowReady = readerActive && (bookReaderTransition.activeBookId != bookId ||
-                        bookReaderTransition.phase in setOf(
-                            BookReaderTransitionPhase.ReaderLoading,
-                            BookReaderTransitionPhase.Ready,
+                    windowReady = readerActive && when {
+                        !heroReader || bookReaderTransition.activeBookId != bookId -> true
+                        bookReaderTransition.openingSnapshot != null -> bookReaderTransition.windowMotionComplete
+                        bookReaderTransition.preparesReaderInMotion -> true
+                        else -> bookReaderTransition.phase in setOf(
+                            BookReaderTransitionPhase.ReaderLoading, BookReaderTransitionPhase.Ready,
                             BookReaderTransitionPhase.Reader
-                        )),
+                        )
+                    },
                     prepareDuringOpening = readerActive && !readerLocked &&
                         bookReaderTransition.coverBook?.let { it.id == bookId && it.format.supportsEpubFeatures } == true,
                     readerActive = readerActive,
@@ -1639,6 +1658,195 @@ fun MainNavGraph(
                 }
             }
 
+            }
+            // Main tabs live outside NavHost so opening a book does not dispose them. Rebuilding
+            // the whole shelf on the way back cost one long frame right as the close began.
+            // The main route's back-stack entry still owns their lifecycle, view models and saved
+            // state, so collection and back handlers pause while another route covers them.
+            val mainEntry = remember(currentEntry) {
+                runCatching { navController.getBackStackEntry(mainStartDestination) }.getOrNull()
+            }
+            if (mainEntry != null) {
+                val mainTabsStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                val mainLayerInteractive = currentRoute == mainStartDestination
+                val mainLayerDrawn = mainLayerInteractive || readerFade.visible ||
+                    visibleEntries.any { it.id == mainEntry.id } ||
+                    (bookReaderTransition.phase != BookReaderTransitionPhase.Library &&
+                        bookReaderTransition.phase != BookReaderTransitionPhase.Reader)
+                // The shelf recedes behind the hidden library, as its NavHost exit used to.
+                val hiddenLibraryAbove = currentEntry != null && runCatching {
+                    navController.getBackStackEntry(Screen.HiddenLibrary.route)
+                }.isSuccess
+                val hiddenLibraryCover by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (hiddenLibraryAbove) 1f else 0f,
+                    animationSpec = if (eInkMode) androidx.compose.animation.core.snap()
+                        else tween(240, easing = FastOutSlowInEasing),
+                    label = "mainTabsHiddenLibrary"
+                )
+                Box(
+                    Modifier
+                        .zIndex(-1f)
+                        .fillMaxSize()
+                        .then(if (mainLayerInteractive) Modifier else Modifier.clearAndSetSemantics { })
+                        .graphicsLayer {
+                            alpha = 1f - hiddenLibraryCover
+                            scaleX = 1f - 0.03f * hiddenLibraryCover
+                            scaleY = scaleX
+                        }
+                        .drawWithContent { if (mainLayerDrawn) drawContent() }
+                ) {
+                    mainEntry.LocalOwnersProvider(mainTabsStateHolder) {
+                        val homeListState = rememberLazyListState()
+                        MainTabsPager(
+                            state = mainPagerState,
+                            modifier = Modifier.nestedScroll(homeBarCollapseState.connection)
+                                .then(scrollActivity?.let { Modifier.nestedScroll(it) } ?: Modifier),
+                            selection = mainTabSelection,
+                            precomposeInactivePages = shouldPrecomposeInactiveTabs,
+                            startupPagesToDraw = startupTabsToDraw,
+                            background = {
+                                AmbientGlow(rememberCoverColors(homeLastReadBook?.coverPath), scrollOffset = {
+                                    if (homeListState.firstVisibleItemIndex > 0) Float.MAX_VALUE
+                                    else homeListState.firstVisibleItemScrollOffset.toFloat()
+                                })
+                            },
+                            userScrollEnabled = !prepareStartupTabs && !showTransition &&
+                                bookReaderTransition.phase == BookReaderTransitionPhase.Library &&
+                                !homeGoalSheetVisible && !showImportActions &&
+                                !showImportConfirmation && !showImportDestination &&
+                                !bookshelfContextMenuVisible && !bookshelfOverlayActive
+                        ) { page ->
+                            val bookAnchorScope = remember(bookReaderTransition) {
+                                BookReaderAnchorScope(transitionState = bookReaderTransition)
+                            }
+                            val startupDraw = onStartupContentDrawn?.let { onContentDrawn ->
+                                when {
+                                    page in startupTabsToDraw -> {
+                                        {
+                                            if (page !in drawnStartupTabs) {
+                                                drawnStartupTabs = drawnStartupTabs + page
+                                            }
+                                        }
+                                    }
+                                    !prepareStartupTabs && page == selectedTab -> onContentDrawn
+                                    else -> null
+                                }
+                            }
+                            CompositionLocalProvider(
+                                LocalBookReaderAnchorScope provides bookAnchorScope.takeIf {
+                                    page == selectedTab && entranceAnimationsEnabled && !eInkMode
+                                },
+                                LocalMainNavigationInsets provides mainNavigationInsets
+                            ) {
+                                BookReaderLibraryLayer(
+                                    transition = bookReaderTransition,
+                                    blurEnabled = !eInkMode,
+                                ) {
+                                    when (page) {
+                                        0 -> {
+                                            HomeScreen(
+                                                onNavigateToReader = { book, sourceBounds ->
+                                                    requestOpenBook(book, sourceBounds)
+                                                },
+                                                onTabBarVisibleChange = { visible -> tabBarVisible = visible },
+                                                onNavigateToStatistics = { selectTab(2) },
+                                                onNavigateToBookshelf = { selectTab(1) },
+                                                onImportClick = {
+                                                    importRequestFolderId = null
+                                                    selectedImportBooks = emptyList()
+                                                    selectedImportBookUris = emptySet()
+                                                    importCopiesIntoApp = true
+                                                    isPreparingImport = false
+                                                    importPreparationGeneration++
+                                                    showImportActions = true
+                                                    showImportConfirmation = false
+                                                },
+                                                showReadingGoalSheet = homeGoalSheetVisible,
+                                                onReadingGoalSheetVisibleChange = { visible -> homeGoalSheetVisible = visible },
+                                                renderReadingGoalSheet = false,
+                                                viewModel = homeViewModel,
+                                                listState = homeListState,
+                                                onStartupContentDrawn = startupDraw
+                                            )
+                                        }
+                                        1 -> {
+                                            BookshelfScreen(
+                                                onFolderOpenChange = { bookshelfFolderOpen = it },
+                                                onCurrentFolderChange = { bookshelfCurrentFolderId = it },
+                                                onHeaderBottomChange = { bookshelfHeaderBottom = it },
+                                                initialLayoutMode = initialBookshelfLayoutMode,
+                                                onNavigateToReader = { book, sourceBounds ->
+                                                    requestOpenBook(book, sourceBounds)
+                                                },
+                                                onNavigateToReaderCoverFlow = { book, sourceBounds ->
+                                                    requestOpenBook(book, sourceBounds,
+                                                        com.huangder.lumibooks.ui.animation.BookReaderPresentation.CoverFlow)
+                                                },
+                                                onNavigateToReaderZoom = { book, sourceBounds ->
+                                                    // The spine shelf opens with a plain fade.
+                                                    requestOpenBook(book, sourceBounds, fadeOpen = true)
+                                                },
+                                                onNavigateToReaderTurnstile = { book, sourceBounds ->
+                                                    // The tile shelf: the page swings in like a start-screen app.
+                                                    requestOpenBook(book, sourceBounds, fadeOpen = true, turnstile = true)
+                                                },
+                                                onAddBook = { folderId ->
+                                                    importRequestFolderId = folderId
+                                                    selectedImportBooks = emptyList()
+                                                    selectedImportBookUris = emptySet()
+                                                    importCopiesIntoApp = true
+                                                    isPreparingImport = false
+                                                    importPreparationGeneration++
+                                                    showImportActions = true
+                                                    showImportConfirmation = false
+                                                },
+                                                requestedFolderId = requestedOpenFolderId,
+                                                onRequestedFolderConsumed = onOpenBookshelfRequestConsumed,
+                                                onMessage = { transientMessage = it },
+                                                onRefreshAuthorizedDirectories = { startAuthorizedRefresh(false) },
+                                                onOverlayProgressChange = { progress ->
+                                                    bookshelfOverlayProgress = progress.coerceIn(0f, 1f)
+                                                },
+                                                onSearchActiveChange = { bookshelfSearchActive = it },
+                                                onContextMenuVisibleChange = { visible ->
+                                                    bookshelfContextMenuVisible = visible
+                                                },
+                                                onEnterCoverFlow = { commit ->
+                                                    if (eInkMode) commit() else coverFlowEntrance.enter(entranceAnimationsEnabled, commit)
+                                                },
+                                                onOpenHiddenLibrary = { openHiddenLibrary() },
+                                                viewModel = homeViewModel,
+                                                onStartupContentDrawn = startupDraw
+                                            )
+                                        }
+                                        else -> {
+                                            StatisticsScreen(
+                                                viewModel = statisticsViewModel,
+                                                onStartupContentDrawn = startupDraw,
+                                                onMessage = { transientMessage = it }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (!mainLayerInteractive) {
+                        // Blank areas of the route above must not reach the shelf underneath.
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent(PointerEventPass.Initial)
+                                                .changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                        )
+                    }
+                }
             }
             }
         }
@@ -1806,13 +2014,13 @@ fun MainNavGraph(
                     ) {
                         FloatingImportButton(
                             onClick = requestImport,
-                            liquidGlassBackdrop = liquidGlassBackdrop,
+                            liquidGlassBackdrop = floatingControlsBackdrop,
                             hazeState = hazeState
                         )
                         FloatingTabBar(
                             selectedIndex = selectedTab,
                             hazeState = hazeState,
-                            liquidGlassBackdrop = liquidGlassBackdrop,
+                            liquidGlassBackdrop = floatingControlsBackdrop,
                             onTabSelected = selectTab,
                             vertical = true
                         )
@@ -1833,7 +2041,7 @@ fun MainNavGraph(
                         onTogglePlay = toggleListeningPlayback,
                         onClosePlayer = listeningMiniPlayerViewModel::stop,
                         hazeState = hazeState,
-                        liquidGlassBackdrop = liquidGlassBackdrop
+                        liquidGlassBackdrop = floatingControlsBackdrop
                     )
                 }
             }
@@ -1847,7 +2055,7 @@ fun MainNavGraph(
             ListeningMiniPlayer(
                 state = sidePlayer,
                 material = currentFloatingBarMaterial(),
-                liquidGlassBackdrop = liquidGlassBackdrop,
+                liquidGlassBackdrop = floatingControlsBackdrop,
                 hazeState = hazeState,
                 compact = false,
                 onOpen = { openListeningBook(sidePlayer.bookId) },
@@ -2095,6 +2303,11 @@ fun MainNavGraph(
         com.huangder.lumibooks.ui.animation.CoverFlowEntranceOverlay(coverFlowEntrance)
 
         com.huangder.lumibooks.ui.animation.ReaderFadeOverlay(readerFade)
+        ConfigurableBackHandler(enabled = waitingForFirstBookWindow) {
+            openingReaderBookId = null
+            pendingListeningResumeBookId = null
+            bookReaderTransition.fallbackToLibrary()
+        }
 
         if (showTransition && !eInkMode) {
             BookTransitionOverlay(

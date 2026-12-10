@@ -27,9 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
 import com.huangder.lumibooks.ui.theme.AppType
@@ -86,7 +88,16 @@ internal class CoverFlowEntranceState(private val scope: CoroutineScope) {
                     launch { sceneProgress.animateTo(1f, tween(if (motionEnabled) 1500 else 100, easing = LinearEasing)) }
                 }
             } finally {
-                active = false
+                // A lifecycle/configuration change can cancel this launch after Cover Flow
+                // has been committed. In that case a partially advanced sceneProgress keeps
+                // every cover and title entry at a fractional alpha indefinitely.
+                withContext(NonCancellable) {
+                    maskAlpha.snapTo(0f)
+                    titleAlpha.snapTo(0f)
+                    lightProgress.snapTo(1f)
+                    sceneProgress.snapTo(1f)
+                    active = false
+                }
             }
         }
     }

@@ -93,6 +93,7 @@ class SettingsViewModel @Inject constructor(
     private val backupArchiveManager: BackupArchiveManager,
     private val dictionaryRepository: com.huangder.lumibooks.dictionary.DictionaryRepository,
     private val highlightRuleRepository: com.huangder.lumibooks.domain.repository.HighlightRuleRepository,
+    private val openingSnapshotStore: com.huangder.lumibooks.ui.reader.ReaderOpeningSnapshotStore,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -1191,6 +1192,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 com.huangder.lumibooks.util.cache.ReaderCacheStore.get(context).clear()
+                openingSnapshotStore.clear()
                 com.huangder.lumibooks.util.kindle.KindleEpubCache.clear(context)
                 com.huangder.lumibooks.util.word.WordEpubCache.clear(context)
                 context.cacheDir.listFiles()?.forEach { entry ->
@@ -1239,6 +1241,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 dictionaryRepository.clearAll()
+                openingSnapshotStore.clear()
                 // 清除缓存
                 context.cacheDir.deleteRecursively()
                 // 清除内部存储（保留头像）
@@ -1290,7 +1293,7 @@ class SettingsViewModel @Inject constructor(
                 File(appInfo.applicationInfo?.sourceDir ?: "").length()
             } catch (_: Exception) { 0L }
 
-            val cacheSize = getDirSize(context.cacheDir)
+            val cacheSize = getDirSize(context.cacheDir) + openingSnapshotStore.diskSizeBytes()
             val filesSize = getDirSize(context.filesDir)
             val dictionarySize = dictionaryRepository.sizeBytes()
             val externalTtsCacheSize = externalTtsAudioCache.sizeBytes()

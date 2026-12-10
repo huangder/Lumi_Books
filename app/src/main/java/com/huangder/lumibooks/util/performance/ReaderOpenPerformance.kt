@@ -117,7 +117,7 @@ object ReaderOpenPerformance {
     private val _readyEvents = MutableSharedFlow<ReaderReadyEvent>(extraBufferCapacity = 8)
     val readyEvents: SharedFlow<ReaderReadyEvent> = _readyEvents.asSharedFlow()
 
-    fun start(bookId: String) {
+    fun start(bookId: String, startedAtMs: Long = SystemClock.elapsedRealtime()) {
         val cookie = nextCookie.getAndUpdate { current ->
             if (current == Int.MAX_VALUE) 1 else current + 1
         }
@@ -125,7 +125,7 @@ object ReaderOpenPerformance {
             bookId = bookId,
             cookie = cookie,
             operationId = "reader-open-$cookie",
-            startedAtMs = SystemClock.elapsedRealtime()
+            startedAtMs = startedAtMs
         )
         sessions.put(bookId, session)?.let { previous ->
             endAbandonedSession(previous, "superseded")

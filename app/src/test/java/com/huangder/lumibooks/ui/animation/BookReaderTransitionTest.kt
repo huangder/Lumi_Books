@@ -1,6 +1,7 @@
 package com.huangder.lumibooks.ui.animation
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -76,17 +77,16 @@ class BookReaderTransitionTest {
     }
 
     @Test
-    fun `edge blend is zero before the window expands`() {
-        val source = androidx.compose.ui.geometry.Rect(0f, 0f, 300f, 400f)
-        assertEquals(
-            0f,
-            BookReaderMotion.edgeBlend(
-                source = source,
-                windowWidth = source.width,
-                windowHeight = source.height
-            ),
-            0.001f
-        )
+    fun `cover keeps side margins and stops growing before the page window fills the screen`() {
+        val screen = Rect(0f, 0f, 400f, 900f)
+        val tile = Rect(10f, 100f, 230f, 394f)
+        val wideTile = Rect(10f, 100f, 340f, 540f)
+        assertEquals(1f, BookReaderMotion.coverScale(tile, tile, screen.width), 0f)
+        assertEquals(2.1f, BookReaderMotion.coverScale(Rect(0f, 0f, 100f, 180f), screen, screen.width), 0.001f)
+        assertEquals(screen.width * BookReaderMotion.MAX_COVER_WIDTH_FRACTION,
+            tile.width * BookReaderMotion.coverScale(tile, screen, screen.width), 0.001f)
+        assertEquals(wideTile.width,
+            wideTile.width * BookReaderMotion.coverScale(wideTile, screen, screen.width), 0.001f)
     }
 
     @Test

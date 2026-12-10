@@ -5,4 +5,5 @@
     <string name="app_update_download_baidu">Baidu Netdisk</string>
     <string name="app_update_download_lanzou">Lanzou Cloud</string>
     <string name="app_update_download_code">Code %1$s</string>
+    <string name="app_update_download_beta_footer">Preview builds are distributed only on GitHub.</string>
 </resources>

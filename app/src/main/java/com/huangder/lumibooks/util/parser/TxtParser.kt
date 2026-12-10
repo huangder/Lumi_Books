@@ -1897,7 +1897,8 @@ class TxtParser(private val context: Context? = null) : BookParser {
     /** Applies editor operations in one streaming rewrite. */
     fun rewriteWithOperations(
         operations: List<TxtEditOperation>,
-        reparseAfterWrite: Boolean = true
+        reparseAfterWrite: Boolean = true,
+        readingPosition: Pair<Int, Int>? = null
     ): TxtRewriteResult {
         val location = synchronized(parserStateLock) {
             sourceLocation.ifBlank { sourceFile?.absolutePath.orEmpty() }
@@ -1905,7 +1906,7 @@ class TxtParser(private val context: Context? = null) : BookParser {
         return synchronized(parseLock(location)) {
             synchronized(parserStateLock) {
                 ensureWritableSourceLocked()
-                rewriteWithOperationsLocked(operations, reparseAfterWrite)
+                rewriteWithOperationsLocked(operations, reparseAfterWrite, readingPosition)
             }
         }
     }
@@ -1930,7 +1931,8 @@ class TxtParser(private val context: Context? = null) : BookParser {
 
     private fun rewriteWithOperationsLocked(
         operations: List<TxtEditOperation>,
-        reparseAfterWrite: Boolean
+        reparseAfterWrite: Boolean,
+        readingPosition: Pair<Int, Int>?
     ): TxtRewriteResult {
         if (operations.isEmpty()) return TxtRewriteResult(success = true)
         val file = sourceFile ?: return TxtRewriteResult(false, errorMessage = "TXT source is unavailable")
@@ -1938,6 +1940,7 @@ class TxtParser(private val context: Context? = null) : BookParser {
         val buffer = ByteArray(STREAM_BUFFER_SIZE)
         val temporary = File(file.parentFile, file.name + ".editor.tmp")
         var changedChapterCount = 0
+        var readingByteOffset: Long? = null
         val affectsEveryChapter = operations.any {
             it is TxtReplaceText && it.chapterIndex == null
         }
@@ -1963,7 +1966,8 @@ class TxtParser(private val context: Context? = null) : BookParser {
                     var copiedUntil = 0L
                     entries.forEach { entry ->
                         copyRange(input, output, copiedUntil, entry.startByte, buffer)
-                        if (!affectsEveryChapter && entry.index !in affectedChapterIndexes) {
+                        val readingCharacter = readingPosition?.takeIf { it.first == entry.index }?.second
+                        if (readingCharacter == null && !affectsEveryChapter && entry.index !in affectedChapterIndexes) {
                             copyRange(input, output, entry.startByte, entry.endByte, buffer)
                             copiedUntil = entry.endByte
                             return@forEach
@@ -1977,7 +1981,20 @@ class TxtParser(private val context: Context? = null) : BookParser {
                             .let { if (it < 0) rawText.length else it }
                         val visibleEnd = rawText.indexOfLast { it != '\uFEFF' && it != '\r' && it != '\n' } + 1
                         val originalText = rawText.substring(visibleStart, visibleEnd.coerceAtLeast(visibleStart))
-                        val editedText = applyTxtEditOperations(entry.index, originalText, operations)
+                        var mappedCharacter = readingCharacter?.coerceIn(0, originalText.length) ?: 0
+                        val trackReplacement: ((TxtOffsetMigrationStep) -> Unit)? = if (readingCharacter != null) {
+                            { step -> mappedCharacter = mapTxtOffsetThroughSteps(mappedCharacter, listOf(step), false) }
+                        } else null
+                        val editedText = applyTxtEditOperations(entry.index, originalText, operations, trackReplacement)
+                        if (readingCharacter != null) {
+                            var offset = mappedCharacter.coerceIn(0, editedText.length)
+                            if (offset > 0 && offset < editedText.length && editedText[offset].isLowSurrogate()) offset--
+                            readingByteOffset = runCatching {
+                                output.channel.position() +
+                                    strictEncode(rawText.substring(0, visibleStart), charset).size +
+                                    strictEncode(editedText.substring(0, offset), charset).size
+                            }.getOrNull()
+                        }
 
                         if (editedText == originalText) {
                             output.write(rawBytes)
@@ -2034,6 +2051,7 @@ class TxtParser(private val context: Context? = null) : BookParser {
             TxtRewriteResult(
                 success = true,
                 changedChapterCount = changedChapterCount,
+                readingByteOffset = readingByteOffset,
                 errorMessage = reparseError?.let {
                     "TXT was saved, but its index could not be refreshed: " +
                         (it.message ?: it.javaClass.simpleName)

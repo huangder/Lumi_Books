@@ -1,6 +1,7 @@
 package com.huangder.lumibooks.util.performance
 
 import android.os.Process
+import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -11,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object ReaderClassWarmup {
     private val started = AtomicBoolean(false)
+    private val completed = CompletableDeferred<Unit>()
 
     // Names rather than class literals: Kotlin file facades have no literal. A name that R8
     // renamed is simply skipped.
@@ -28,13 +30,19 @@ object ReaderClassWarmup {
         "com.huangder.lumibooks.util.parser.EpubParser"
     )
 
-    fun start(loader: ClassLoader) {
-        if (!started.compareAndSet(false, true)) return
-        Thread({
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-            classNames.forEach { name ->
-                runCatching { Class.forName(name, true, loader) }
-            }
-        }, "reader-class-warmup").start()
+    suspend fun prepare(loader: ClassLoader) {
+        if (started.compareAndSet(false, true)) {
+            Thread({
+                try {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                    classNames.forEach { name ->
+                        runCatching { Class.forName(name, true, loader) }
+                    }
+                } finally {
+                    completed.complete(Unit)
+                }
+            }, "reader-class-warmup").start()
+        }
+        completed.await()
     }
 }

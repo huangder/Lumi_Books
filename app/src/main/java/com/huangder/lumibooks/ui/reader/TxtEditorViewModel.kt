@@ -13,6 +13,7 @@ import com.huangder.lumibooks.domain.model.bookmarkPositionForCharacterOffset
 import com.huangder.lumibooks.domain.repository.BookRepository
 import com.huangder.lumibooks.domain.repository.ReadingRepository
 import com.huangder.lumibooks.util.parser.TxtEditOperation
+import com.huangder.lumibooks.util.parser.TxtRewriteResult
 import com.huangder.lumibooks.util.parser.TxtEncoding
 import com.huangder.lumibooks.util.parser.TxtParser
 import com.huangder.lumibooks.util.parser.TxtReplaceRange
@@ -214,6 +215,7 @@ class TxtEditorViewModel @Inject constructor(
     private val bookId: String = savedStateHandle.get<String>("bookId") ?: ""
     private val initialChapterIndex: Int = savedStateHandle.get<Int>("chapterIndex") ?: 0
     private val initialCharOffset: Int = savedStateHandle.get<Int>("charOffset") ?: 0
+    private val initialByteOffset: Long? = savedStateHandle.get<Long>(TxtEditorActivity.EXTRA_SOURCE_BYTE_OFFSET)
     private val revealReadingPosition: Boolean =
         savedStateHandle.get<Boolean>("revealReadingPosition") ?: false
 
@@ -221,6 +223,7 @@ class TxtEditorViewModel @Inject constructor(
     val uiState: StateFlow<TxtEditorUiState> = _uiState.asStateFlow()
 
     private var parser: TxtParser? = null
+    private var readingPosition: Pair<Int, Int>? = null
     private var chapterTitles: List<String> = emptyList()
     private val operations = mutableListOf<TxtEditOperation>()
     private val structureChangedChapters = mutableSetOf<Int>()
@@ -254,11 +257,14 @@ class TxtEditorViewModel @Inject constructor(
                 chapterTitles = content.chapters.map { it.title }
                 val chapterCount = chapterTitles.size
                 require(chapterCount > 0) { "TXT has no editable chapters" }
-                val chapterIndex = initialChapterIndex.coerceIn(0, chapterCount - 1)
-                val text = withContext(Dispatchers.IO) {
-                    txtParser.getChapterContent(chapterIndex).toString()
+                val (position, text) = withContext(Dispatchers.IO) {
+                    val position = initialByteOffset?.let(txtParser::byteToCharacterPosition)
+                        ?: (initialChapterIndex.coerceIn(0, chapterCount - 1) to initialCharOffset)
+                    position to txtParser.getChapterContent(position.first).toString()
                 }
-                val cursor = initialCharOffset.coerceIn(0, text.length)
+                val chapterIndex = position.first
+                val cursor = position.second.coerceIn(0, text.length)
+                if (revealReadingPosition) readingPosition = chapterIndex to cursor
                 val initialRevealRange = if (revealReadingPosition) {
                     findTxtEntrySentenceRange(text, cursor)
                 } else {
@@ -492,13 +498,13 @@ class TxtEditorViewModel @Inject constructor(
         currentText: String,
         cursor: Int,
         scrollPosition: Int,
-        onSuccess: (structureChanged: Boolean) -> Unit
+        onSuccess: (structureChanged: Boolean, result: TxtRewriteResult?) -> Unit
     ) {
         commitCurrent(currentText, cursor, scrollPosition)
         val txtParser = parser ?: return
         val snapshot = operations.toList()
         if (snapshot.isEmpty()) {
-            onSuccess(false)
+            onSuccess(false, null)
             return
         }
         searchJob?.cancel()
@@ -519,7 +525,9 @@ class TxtEditorViewModel @Inject constructor(
                     // The reader reparses after this Activity closes. Rebuilding the whole index
                     // here makes large TXT saves unnecessarily slow and can misreport a completed
                     // file write as failed when only the follow-up parse fails.
-                    txtParser.rewriteWithOperations(snapshot, reparseAfterWrite = false)
+                    txtParser.rewriteWithOperations(
+                        snapshot, reparseAfterWrite = false, readingPosition = readingPosition
+                    )
                 }
                 if (result.success) {
                     if (annotationMigration != null) {
@@ -537,7 +545,7 @@ class TxtEditorViewModel @Inject constructor(
                     operations.clear()
                     structureChangedChapters.clear()
                     _uiState.value = _uiState.value.copy(isSaving = false)
-                    onSuccess(structureChanged)
+                    onSuccess(structureChanged, result)
                 } else {
                     _uiState.value = _uiState.value.copy(
                         isSaving = false,

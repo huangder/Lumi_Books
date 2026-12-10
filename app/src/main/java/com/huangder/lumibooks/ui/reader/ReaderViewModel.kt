@@ -158,6 +158,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -457,6 +458,7 @@ data class ReaderUiState(
     val annotationStyle: com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle =
         com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle.DEFAULT,
     val contentRevision: Long = 0L,
+    val txtEditRevision: Long = 0L,
     val replacementRevision: Long = 0L,
     val selectionMenuItems: SelectionMenuSettings = SelectionMenuSettings(),
     val readerControlSettings: com.huangder.lumibooks.domain.model.ReaderControlSettings =
@@ -3058,12 +3060,13 @@ class ReaderViewModel @Inject constructor(
     }
 
     private fun displayCharacterOffset(chapter: Int, offset: Int, txtDecodedOffset: Boolean = false): Int {
-        val result = canvasReplacement(chapter) ?: return offset
+        val result = canvasReplacement(chapter)
         val decoded = if (txtDecodedOffset) (parser as? TxtParser)?.getChapterContent(chapter) else null
-        val original = if (decoded == null) offset else {
-            mapReaderTxtOffsetToSource(result.source, decoded, offset)
-        }
-        return result.offsets.display(original)
+        val readerText = decoded?.let { result?.source ?: getChapterText(chapter) }
+        val original = if (decoded != null && readerText != null) {
+            mapReaderTxtOffsetToSource(readerText, decoded, offset)
+        } else offset
+        return result?.offsets?.display(original) ?: original
     }
 
     internal suspend fun displayedBookmark(bookmark: Bookmark): Bookmark = withContext(Dispatchers.IO) {
@@ -4686,13 +4689,13 @@ class ReaderViewModel @Inject constructor(
 
                     val chapterCount = content.chapters.size
                     require(chapterCount > 0) { context.getString(R.string.error_book_no_content) }
-                    val prepareOpeningChapter = isEpub && opensInWebView &&
+                    val prepareOpeningChapter = (isEpub || book.format.isKindle) && opensInWebView &&
                         comicPositionFromLocator(displayBook.locatorJson) == null
                     val (epubSessionForOpening, excludeLeadingCoverFromProgress) =
-                        if (isEpub && (chapterCount > 1 || prepareOpeningChapter)) withContext(Dispatchers.IO) {
+                        if (isEpub && chapterCount > 1 || prepareOpeningChapter) withContext(Dispatchers.IO) {
                             val session = getRenderSession() as? EpubRenderSession
                             session.takeIf { prepareOpeningChapter } to
-                                (chapterCount > 1 && session?.hasLeadingProgressCover() == true)
+                                (isEpub && chapterCount > 1 && session?.hasLeadingProgressCover() == true)
                         } else null to false
                     ReaderOpenPerformance.beginStage(bookId, ReaderOpenStage.PAGINATION)
                     val chapterTitles = content.chapters.map { it.title }
@@ -4758,6 +4761,8 @@ class ReaderViewModel @Inject constructor(
                         ?: fallbackRestorePoint.chapterFraction.takeIf { startChapter == fallbackRestorePoint.chapterIndex }
                         ?: 0f
                     val isRasterPageFormat = book.format.isRasterPageFormat
+                    val continuousPlaceholderReady = isContinuousReader && !isRasterPageFormat &&
+                        !(renderMode == EpubRenderMode.BOOK_LAYOUT && book.format.supportsEpubFeatures)
                     val cbzReadingDirection = if (book.format.name == "CBZ") {
                         com.huangder.lumibooks.domain.model.CbzReadingDirection.resolve(
                             storedKey = preferences.cbzReadingDirection,
@@ -4775,6 +4780,9 @@ class ReaderViewModel @Inject constructor(
                         renderMode == EpubRenderMode.READER_LAYOUT && replacementProgram.active
                     }
                     if (epubSessionForOpening != null) {
+                        if (!displayBook.isHidden && !displayBook.isArchived) {
+                            epubSessionForOpening.configureOpeningWebChapter(context, book.filePath, startChapter)
+                        }
                         openBackgroundScope.launch(Dispatchers.IO) {
                             try {
                                 epubSessionForOpening.prepareOpeningWebChapter(startChapter)
@@ -4839,13 +4847,9 @@ class ReaderViewModel @Inject constructor(
                         twoPageSpreadEnabled = twoPageSpreadEnabled,
                         pageRenderMode = preferences.pageRenderMode,
                         error = null,
-                        // Continuous readers can render a stable chapter-height placeholder
-                        // before the first chapter finishes decoding. Mark the reader ready at
-                        // this point so the navigation transition does not remain hidden while
-                        // background chapter work is still running. Paged readers still wait for
-                        // their renderer callback to avoid exposing an unmeasured page.
-                        isLoading = if (isContinuousReader && !isRasterPageFormat) false else _uiState.value.isLoading,
-                        pageReady = if (isContinuousReader && !isRasterPageFormat) true else _uiState.value.pageReady
+                        // Original-layout scrolling reports readiness from its renderer, including at chapter start.
+                        isLoading = if (continuousPlaceholderReady) false else _uiState.value.isLoading,
+                        pageReady = if (continuousPlaceholderReady) true else _uiState.value.pageReady
                     )
                     ReaderOpenPerformance.updateState(
                         bookId = bookId,
@@ -4861,7 +4865,7 @@ class ReaderViewModel @Inject constructor(
                         event = "reader_state_initialized"
                     )
 
-                    if (isContinuousReader && !isRasterPageFormat) {
+                    if (continuousPlaceholderReady) {
                         ReaderOpenPerformance.updateState(
                             bookId = bookId,
                             phase = "continuous_placeholder_ready",
@@ -4912,7 +4916,11 @@ class ReaderViewModel @Inject constructor(
                     loadBookmarks()
                     loadNotes()
                     if (fastTxtOpen?.state == TxtIndexState.FAST_PARTIAL && activeParser is TxtParser) {
-                        openWorkGate.schedule("txt-index") { startLargeTxtIndexBuild(book, activeParser) }
+                        openWorkGate.schedule("txt-index") {
+                            if (_uiState.value.txtIndexState != TxtIndexState.COMPLETE) {
+                                startLargeTxtIndexBuild(book, activeParser)
+                            }
+                        }
                     }
                     observedCacheGeneration = generationAtLoadStart
                     if (isCacheRecovery) {
@@ -5782,6 +5790,17 @@ class ReaderViewModel @Inject constructor(
             pendingPageFractionSemantics = ReaderPageFractionSemantics.START,
             pendingReaderPosition = null
         )
+    }
+
+    internal fun completeContinuousRestore(txtEditRevision: Long) {
+        val state = _uiState.value
+        if (state.txtEditRevision != txtEditRevision) return
+        clearPendingPageFraction()
+        if (state.pageReady && state.pendingReaderPosition != null &&
+            txtEditRevision > 0 && txtEditRevision == state.contentRevision
+        ) {
+            scheduleProgressSave()
+        }
         if (_uiState.value.pageReady) scheduleProgressSave()
     }
 
@@ -6607,6 +6626,9 @@ class ReaderViewModel @Inject constructor(
         return mapReaderTxtOffsetToSource(sourceText, readerText, readerOffset)
     }
 
+    internal fun txtEditorSourceByteOffset(chapterIndex: Int, charOffset: Int): Long? =
+        runCatching { (parser as? TxtParser)?.characterOffsetToByte(chapterIndex, charOffset) }.getOrNull()
+
     internal fun resolveTxtSourceRange(
         chapterIndex: Int,
         readerStart: Int,
@@ -6692,32 +6714,46 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 重新解析文件并刷新阅读状态（TXT编辑后调用）。
-     * 会保留当前章节和页面的最佳匹配位置。
-     */
-    fun reloadContent() {
+    internal fun reloadAfterTxtEdit(readingByteOffset: Long?) {
         viewModelScope.launch {
-            val book = _uiState.value.book ?: return@launch
-            val p = parser ?: return@launch
-            val oldChapterIndex = _uiState.value.currentChapterIndex
-            val oldChapterTitle = _uiState.value.chapterTitles.getOrNull(oldChapterIndex).orEmpty()
+            val previous = _uiState.value
+            val book = previous.book ?: return@launch
+            val p = parser as? TxtParser ?: return@launch
+            ++progressWriteVersion
+            largeTxtIndexJob?.cancelAndJoin()
 
-            val newContent = withContext(Dispatchers.IO) {
-                p.parse(book.filePath)
+            val (newContent, position) = withContext(Dispatchers.IO) {
+                val content = p.parse(book.filePath)
+                val anchor = readingByteOffset?.let { byte ->
+                    runCatching { p.byteToCharacterPosition(byte) }.getOrNull()
+                }?.let { (chapter, offset) ->
+                    chapter to displayCharacterOffset(chapter, offset, txtDecodedOffset = true)
+                }
+                content to anchor
             }
+            if (parser !== p) return@launch
             val newChapterTitles = newContent.chapters.map { it.title }
             val newChapterCount = newContent.chapters.size
+            largeTxtFastRanges = emptyList()
+            preloadJobs.values.forEach { it.cancel() }
+            preloadJobs.clear()
             preloadCache.clear()
             pageLayoutEngine.invalidateAll()
 
-            // 尝试通过标题匹配恢复章节位置，失败则回退到索引
-            val bestChapterIndex = if (oldChapterTitle.isNotBlank()) {
-                newChapterTitles.indexOf(oldChapterTitle).coerceAtLeast(0)
-            } else {
-                oldChapterIndex.coerceIn(0, (newChapterCount - 1).coerceAtLeast(0))
-            }
+            val oldChapter = previous.currentChapterIndex
+            val oldTitle = previous.chapterTitles.getOrNull(oldChapter)
+            val bestChapterIndex = position?.first
+                ?: oldChapter.takeIf { it in newChapterTitles.indices && newChapterTitles[it] == oldTitle }
+                ?: oldTitle?.let(newChapterTitles::indexOf)?.takeIf { it >= 0 }
+                ?: oldChapter.coerceIn(0, (newChapterCount - 1).coerceAtLeast(0))
+            val fraction = (previous.currentPageIndex.toFloat() / previous.totalPages.coerceAtLeast(1))
+                .coerceIn(0f, 0.9999f)
+            val flow = if (previous.readerWritingMode.usesContinuousScroll(
+                    previous.pageTransition, previous.eInkModeEnabled
+                )
+            ) ReaderPositionFlow.CONTINUOUS else ReaderPositionFlow.PAGED
 
+            val revision = _uiState.value.contentRevision + 1
             _uiState.value = _uiState.value.copy(
                 chapterCount = newChapterCount,
                 chapterTitles = newChapterTitles,
@@ -6728,10 +6764,20 @@ class ReaderViewModel @Inject constructor(
                 },
                 currentChapterIndex = bestChapterIndex,
                 currentPageIndex = 0,
-                contentRevision = _uiState.value.contentRevision + 1
+                totalPages = 0,
+                pageReady = false,
+                pendingPageFraction = 0f,
+                pendingPageFractionSemantics = ReaderPageFractionSemantics.START,
+                pendingReaderPosition = ReaderPositionLocator(
+                    bestChapterIndex, fraction, flow, characterOffset = position?.second
+                ).takeIf { newChapterCount > 0 },
+                txtIndexState = TxtIndexState.COMPLETE,
+                txtIndexProgress = 1f,
+                contentRevision = revision,
+                txtEditRevision = revision
             )
+            refreshReaderNotes(_notes.value)
             preloadAdjacentChapters()
-            saveProgress()
         }
     }
 
@@ -7659,10 +7705,18 @@ class ReaderViewModel @Inject constructor(
      * Stores the page the reader is leaving for the next opening. The settled position is
      * written first, so the key compares against exactly what the next opening reads back.
      */
-    internal suspend fun saveOpeningSnapshot(page: android.graphics.Bitmap, display: ReaderOpeningDisplay) {
+    internal fun openingPosition(): ReaderOpeningPosition = _uiState.value.openingPosition()
+
+    internal suspend fun saveOpeningSnapshot(
+        page: android.graphics.Bitmap,
+        display: ReaderOpeningDisplay,
+        capturedPosition: ReaderOpeningPosition,
+        recycleIfNotStored: Boolean = true
+    ) {
         val state = _uiState.value
-        if (state.book == null) {
-            page.recycle()
+        if (state.book == null || state.openingPosition() != capturedPosition) {
+            traceOpeningSnapshot("save_skipped_reader_position_changed")
+            if (recycleIfNotStored) page.recycle()
             return
         }
         var stored = false
@@ -7681,19 +7735,35 @@ class ReaderViewModel @Inject constructor(
             }
             if (book != null && !book.isHidden && !book.isArchived) {
                 val preferences = dataStoreManager.readerPreferences(bookId).first()
-                val key = withContext(Dispatchers.Default) {
+                val key = withContext(Dispatchers.IO) {
                     openingSnapshotStore.keyFor(book, preferences, display)
+                } ?: return
+                if (openingPosition() != capturedPosition) {
+                    traceOpeningSnapshot("save_skipped_position_changed_during_key")
+                    return
                 }
                 openingSnapshotStore.save(bookId, key, page)
                 stored = true
+            } else {
+                traceOpeningSnapshot("save_skipped_book_unavailable")
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            traceOpeningSnapshot("save_failed_${error.javaClass.simpleName}")
             android.util.Log.w("Reader", "Opening page was not kept", error)
         } finally {
-            if (!stored) page.recycle()
+            if (!stored && recycleIfNotStored) page.recycle()
         }
+    }
+
+    internal suspend fun keepOpeningWebChapter(chapterIndex: Int, contentRevision: Long) = withContext(Dispatchers.IO) {
+        val state = _uiState.value
+        if (state.currentChapterIndex != chapterIndex || state.contentRevision != contentRevision || !state.pageReady) {
+            return@withContext
+        }
+        runCatching { (renderSession as? EpubRenderSession)?.keepOpeningWebChapter(chapterIndex) }
+        Unit
     }
 
     fun clearError() {

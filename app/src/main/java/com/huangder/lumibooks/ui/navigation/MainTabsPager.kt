@@ -81,6 +81,7 @@ internal fun MainTabsPager(
     modifier: Modifier = Modifier,
     selection: MainTabSelection? = null,
     precomposeInactivePages: Boolean = true,
+    startupPagesToDraw: Set<Int> = emptySet(),
     background: (@Composable () -> Unit)? = null,
     content: @Composable (Int) -> Unit
 ) {
@@ -204,7 +205,9 @@ internal fun MainTabsPager(
                         state, page, isLtr,
                         // Selection resets the motion above. Keep the item modifier layers
                         // attached through the fade so retained pages keep their display lists.
-                        motion.takeIf { motionEnabled }, selection, precomposeInactivePages, content
+                        motion.takeIf { motionEnabled }, selection, precomposeInactivePages,
+                        drawForStartup = page in startupPagesToDraw,
+                        content = content
                     )
                 }
             }
@@ -220,6 +223,7 @@ private fun MainTabPage(
     motion: MainTabMotion?,
     selection: MainTabSelection?,
     precomposeInactivePages: Boolean,
+    drawForStartup: Boolean,
     content: @Composable (Int) -> Unit
 ) {
     val parent = LocalLifecycleOwner.current
@@ -238,12 +242,12 @@ private fun MainTabPage(
     if (!retained && !precomposeInactivePages && (active || visible)) {
         SideEffect { retained = true }
     }
-    if (!precomposeInactivePages && !retained && !active && !visible) return
+    if (!precomposeInactivePages && !retained && !active && !visible && !drawForStartup) return
 
-    DisposableEffect(parent, owner, active, visible) {
+    DisposableEffect(parent, owner, active, visible, drawForStartup) {
         fun updateLifecycle() {
             val parentState = parent.lifecycle.currentState
-            owner.registry.currentState = mainTabLifecycleState(parentState, active, visible)
+            owner.registry.currentState = mainTabLifecycleState(parentState, active, visible || drawForStartup)
         }
         val observer = LifecycleEventObserver { _, _ -> updateLifecycle() }
         parent.lifecycle.addObserver(observer)
@@ -263,7 +267,11 @@ private fun MainTabPage(
             Modifier.fillMaxSize()
                 .zIndex(if (active) 1f else 0f)
                 .drawWithContent {
-                    if (selection?.running == true) {
+                    if (drawForStartup) {
+                        // The opaque splash covers this pass. Record the page's display lists
+                        // at their final size even if it is not the selected tab.
+                        drawContent()
+                    } else if (selection?.running == true) {
                         if (page == selection.fromPage || page == selection.toPage) {
                             this@drawWithContent.drawContent()
                         }

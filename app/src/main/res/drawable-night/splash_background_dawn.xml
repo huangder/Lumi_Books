@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plain cold-start window, matching the Compose splash (wordmark on the base colour). -->
+<!-- Neutral cold-start window shared by the branded launcher entries. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch_background" />
 </layer-list>

@@ -146,7 +146,8 @@ data class TxtReplaceRange(
 data class TxtRewriteResult(
     val success: Boolean,
     val changedChapterCount: Int = 0,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val readingByteOffset: Long? = null
 )
 
 data class TxtOffsetMigrationStep(
@@ -199,7 +200,7 @@ fun mapTxtOffsetThroughSteps(
     steps.forEach { step ->
         var delta = 0
         var mappedInsideMatch = false
-        step.matches.forEach { match ->
+        for (match in step.matches) {
             when {
                 offset < match.start -> Unit
                 offset >= match.endExclusive -> {
@@ -210,7 +211,7 @@ fun mapTxtOffsetThroughSteps(
                     mappedInsideMatch = true
                 }
             }
-            if (mappedInsideMatch) return@forEach
+            if (mappedInsideMatch) break
         }
         if (!mappedInsideMatch) offset += delta
     }
@@ -220,13 +221,23 @@ fun mapTxtOffsetThroughSteps(
 fun applyTxtEditOperations(
     chapterIndex: Int,
     originalText: String,
-    operations: List<TxtEditOperation>
+    operations: List<TxtEditOperation>,
+    onReplacement: ((TxtOffsetMigrationStep) -> Unit)? = null
 ): String {
     var text = originalText
     operations.forEach { operation ->
         text = when (operation) {
             is TxtSetChapterText -> {
-                if (operation.chapterIndex == chapterIndex) operation.text else text
+                if (operation.chapterIndex == chapterIndex) {
+                    if (onReplacement != null) {
+                        computeMinimalTxtReplacement(chapterIndex, text, operation.text)?.let {
+                            onReplacement(TxtOffsetMigrationStep(
+                                listOf(TxtTextMatch(it.start, it.endExclusive)), it.replacement.length
+                            ))
+                        }
+                    }
+                    operation.text
+                } else text
             }
             is TxtReplaceText -> {
                 if (operation.chapterIndex == null || operation.chapterIndex == chapterIndex) {
@@ -234,7 +245,8 @@ fun applyTxtEditOperations(
                         text = text,
                         query = operation.query,
                         replacement = operation.replacement,
-                        ignoreCase = operation.ignoreCase
+                        ignoreCase = operation.ignoreCase,
+                        onReplacement = onReplacement
                     ).first
                 } else {
                     text
@@ -245,6 +257,9 @@ fun applyTxtEditOperations(
                     operation.start >= 0 &&
                     operation.endExclusive in operation.start..text.length
                 ) {
+                    onReplacement?.invoke(TxtOffsetMigrationStep(
+                        listOf(TxtTextMatch(operation.start, operation.endExclusive)), operation.replacement.length
+                    ))
                     text.replaceRange(operation.start, operation.endExclusive, operation.replacement)
                 } else {
                     text
@@ -276,10 +291,12 @@ fun replaceTxtLiteral(
     text: String,
     query: String,
     replacement: String,
-    ignoreCase: Boolean
+    ignoreCase: Boolean,
+    onReplacement: ((TxtOffsetMigrationStep) -> Unit)? = null
 ): Pair<String, Int> {
     val matches = findTxtLiteralMatches(text, query, ignoreCase)
     if (matches.isEmpty()) return text to 0
+    onReplacement?.invoke(TxtOffsetMigrationStep(matches, replacement.length))
 
     val capacity = text.length + (replacement.length - query.length) * matches.size
     val result = StringBuilder(capacity.coerceAtLeast(0))
