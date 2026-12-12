@@ -326,7 +326,7 @@ fun ThemeSettingsSheet(
     val typographyDragActive = activeSlider == "font-size" || activeSlider == "font-weight"
     SideEffect { onLayoutPreviewActiveChange(typographyDragActive) }
     DisposableEffect(Unit) { onDispose { onLayoutPreviewActiveChange(false) } }
-    val predictiveBackProgress = ConfigurableBottomSheetBackHandler { isClosing = true }
+    val predictiveBackProgress = ConfigurableBottomSheetBackHandler(enabled = !requestClose) { isClosing = true }
 
     // 监听 requestClose 状态，触发动画关闭
     LaunchedEffect(requestClose) {
@@ -348,6 +348,7 @@ fun ThemeSettingsSheet(
     val isLiquidGlass = hasGlassSurface && !eInkModeEnabled
     val isDark = isAppDark
     val sheetScrimAlpha = if (isLiquidGlass) 0.20f else 0.08f
+    val scrimColor = AppColors.Scrim
     val sheetContentBackdrop = rememberLayerBackdrop()
     val cardSheet = usesCardSheets()
     val sheetCorner = AppPresentation.SheetCorner
@@ -368,19 +369,17 @@ fun ThemeSettingsSheet(
         // 遮罩
         Box(
             Modifier.fillMaxSize()
-                .background(
-                    AppColors.Scrim.copy(
-                        alpha = sheetScrimAlpha *
-                            (1f - sheetOffset.value.coerceIn(0f, 1f))
-                    )
-                )
+                .drawBehind {
+                    val visibility = 1f - sheetOffset.value.coerceIn(0f, 1f)
+                    drawRect(scrimColor.copy(alpha = sheetScrimAlpha * visibility))
+                }
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { isClosing = true }
         )
 
         // 弹窗容器：玻璃底层与控件内容分层，内部控件折射容器而非书页。平板为居中卡片。
         Box(
             adaptiveSheetFrame(heightFraction = if (isLiquidGlass) 0.64f else 0.60f)
-                .materialBottomSheetMotion(sheetOffset.value, predictiveBackProgress)
+                .materialBottomSheetMotion({ sheetOffset.value }, predictiveBackProgress)
         ) {
             Box(
                 modifier = Modifier
@@ -413,7 +412,7 @@ fun ThemeSettingsSheet(
                 actions = {
                 LiquidGlassTextButton(
                     text = stringResource(R.string.advanced_settings),
-                    onClick = onOpenAdvanced,
+                    onClick = { if (!isClosing && !requestClose) onOpenAdvanced() },
                     modifier = Modifier.widthIn(min = 104.dp),
                     tintedColor = if (isLiquidGlass) null else AppColors.BgGray,
                     contentColor = AppColors.TextPrimary
@@ -2671,7 +2670,7 @@ fun AdvancedSettingsSheet(
 ) {
     if (!visible) return
 
-    val sheetOffset = remember { Animatable(1f) }
+    val sheetOffset = remember { Animatable(if (eInkModeEnabled) 0f else 1f) }
     val settingsPages = remember(eInkModeEnabled, imageAdjustmentsEnabled) {
         advancedSettingsPages(eInkModeEnabled, imageAdjustmentsEnabled)
     }
@@ -2686,10 +2685,7 @@ fun AdvancedSettingsSheet(
         expandedGroups[key] ?: defaultExpanded
 
     LaunchedEffect(visible) {
-        if (visible) {
-            sheetOffset.snapTo(1f)
-            if (eInkModeEnabled) sheetOffset.snapTo(0f) else sheetOffset.animateBottomSheetIn()
-        }
+        if (!eInkModeEnabled) sheetOffset.animateBottomSheetIn()
     }
 
     var isClosing by remember { mutableStateOf(false) }
@@ -2737,16 +2733,15 @@ fun AdvancedSettingsSheet(
         }
     }
 
+    val scrimColor = AppColors.Scrim
     LiquidGlassMenuHost(modifier = Modifier.fillMaxSize()) {
         // 遮罩
         Box(
             Modifier.fillMaxSize()
-                .background(
-                    AppColors.Scrim.copy(
-                        alpha = 0.20f * marginSheetAlpha *
-                            (1f - sheetOffset.value.coerceIn(0f, 1f))
-                    )
-                )
+                .drawBehind {
+                    val visibility = 1f - sheetOffset.value.coerceIn(0f, 1f)
+                    drawRect(scrimColor.copy(alpha = 0.20f * marginSheetAlpha * visibility))
+                }
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { isClosing = true }
         )
 
@@ -2756,7 +2751,7 @@ fun AdvancedSettingsSheet(
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = {})
                 }
-                .materialBottomSheetMotion(sheetOffset.value, predictiveBackProgress)
+                .materialBottomSheetMotion({ sheetOffset.value }, predictiveBackProgress)
                 .graphicsLayer { alpha = marginSheetAlpha },
             contentModifier = Modifier
                 .fillMaxSize()
