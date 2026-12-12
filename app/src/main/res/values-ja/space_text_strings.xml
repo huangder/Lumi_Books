@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_text_title_text">文字</string>
+    <string name="space_text_title_note">メモ</string>
+    <string name="space_text_hint_text">なにか書く…</string>
+    <string name="space_text_hint_note">メモする…</string>
+    <string name="space_text_size">サイズ</string>
+    <string name="space_text_align_start">左揃え</string>
+    <string name="space_text_align_center">中央揃え</string>
+    <string name="space_text_clip">クリップ</string>
+    <string name="space_text_color_desc">色</string>
+    <string name="space_text_paper_desc">紙</string>
+</resources>

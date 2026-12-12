@@ -88,7 +88,9 @@ object AppModule {
             DatabaseMigrations.MIGRATION_26_27,
             DatabaseMigrations.MIGRATION_27_28,
             DatabaseMigrations.MIGRATION_28_29,
-            DatabaseMigrations.MIGRATION_29_30
+            DatabaseMigrations.MIGRATION_29_30,
+            DatabaseMigrations.MIGRATION_30_31,
+            DatabaseMigrations.MIGRATION_31_32
         )
             .build()
     }
@@ -135,6 +137,16 @@ object AppModule {
     @Singleton
     fun providePersonalDictionaryDao(database: AppDatabase): PersonalDictionaryDao =
         database.personalDictionaryDao()
+
+    @Provides
+    @Singleton
+    fun provideSpaceReflectionDao(database: AppDatabase): com.huangder.lumibooks.data.local.dao.SpaceReflectionDao =
+        database.spaceReflectionDao()
+
+    @Provides
+    @Singleton
+    fun provideSpaceWallDao(database: AppDatabase): com.huangder.lumibooks.data.local.dao.SpaceWallDao =
+        database.spaceWallDao()
 
     @Provides
     @Singleton

@@ -5,6 +5,37 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.huangder.lumibooks.domain.model.AnnotationTags
 
 object DatabaseMigrations {
+    /** LUMI Space: everything pinned to the handbook wall. */
+    val MIGRATION_31_32 = object : Migration(31, 32) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS space_wall_items (" +
+                    "id TEXT NOT NULL PRIMARY KEY, type TEXT NOT NULL, refId TEXT, text TEXT, " +
+                    "x REAL NOT NULL, y REAL NOT NULL, rotation REAL NOT NULL, scale REAL NOT NULL, " +
+                    "z INTEGER NOT NULL, clip TEXT, clipOffset REAL NOT NULL, styleJson TEXT NOT NULL, " +
+                    "locked INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, " +
+                    "deleted INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_space_wall_items_refId ON space_wall_items (refId)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_space_wall_items_updatedAt ON space_wall_items (updatedAt)")
+        }
+    }
+
+    /** LUMI Space: sentences written beside daily reunions and finished books. */
+    val MIGRATION_30_31 = object : Migration(30, 31) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS space_reflections (" +
+                    "id TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, " +
+                    "noteSyncId TEXT, bookId TEXT, createdAt INTEGER NOT NULL, " +
+                    "updatedAt INTEGER NOT NULL, deleted INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_space_reflections_createdAt ON space_reflections (createdAt)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_space_reflections_noteSyncId ON space_reflections (noteSyncId)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_space_reflections_bookId ON space_reflections (bookId)")
+        }
+    }
+
     val MIGRATION_29_30 = object : Migration(29, 30) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL(

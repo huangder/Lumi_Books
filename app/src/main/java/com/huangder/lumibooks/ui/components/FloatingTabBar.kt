@@ -173,6 +173,15 @@ private val LiquidImportIconSize = 24.dp
 /** Half of the label line plus its gap, so the lone icon sits centered once the label fades. */
 private val CollapsedIconDrop = 7.dp
 
+/** True while LUMI Space replaces the classic home; the first tab then reads "Space". */
+val LocalSpaceHomeActive = androidx.compose.runtime.compositionLocalOf { false }
+
+private const val SPACE_TAB_TITLE = "Space"
+
+@Composable
+private fun tabTitle(tab: TabItem): String =
+    if (tab.testTag == "home_tab" && LocalSpaceHomeActive.current) SPACE_TAB_TITLE else stringResource(tab.titleRes)
+
 val tabs = listOf(
     TabItem(AppIcons.HomeTab, R.string.home_title, "home_tab"),
     TabItem(AppIcons.BookshelfTab, R.string.bookshelf_title, "bookshelf_tab"),
@@ -199,7 +208,7 @@ fun floatingTabBarHeight(): Dp {
     val labelStyle = tabLabelStyle()
     val density = LocalDensity.current
     val labelHeightPx = tabs.maxOf { tab ->
-        val layout = labelMeasurer.measure(stringResource(tab.titleRes), labelStyle, maxLines = 1, softWrap = false)
+        val layout = labelMeasurer.measure(tabTitle(tab), labelStyle, maxLines = 1, softWrap = false)
         maxOf(layout.size.height, kotlin.math.ceil(layout.getLineBottom(0)).toInt())
     }
     // 24dp icon + 2dp gap + 2x4dp item inset + 2x4dp content inset + 2dp slack, plus the label.
@@ -1093,7 +1102,7 @@ internal fun floatingTabRailThickness(): Dp {
     val labelStyle = tabLabelStyle()
     val density = LocalDensity.current
     val widestLabelPx = tabs.maxOf { tab ->
-        labelMeasurer.measure(stringResource(tab.titleRes), labelStyle, maxLines = 1, softWrap = false).size.width
+        labelMeasurer.measure(tabTitle(tab), labelStyle, maxLines = 1, softWrap = false).size.width
     }
     // 4dp content inset + 5dp item inset on each side, plus room for the pressed prism.
     return maxOf(LiquidTabBarHeight, with(density) { widestLabelPx.toDp() } + 26.dp)
@@ -1341,7 +1350,7 @@ private fun TabItemView(
             NavigationTabIcon(
                 tab = tab,
                 selected = isSelected,
-                contentDescription = stringResource(tab.titleRes),
+                contentDescription = tabTitle(tab),
                 tint = if (isSelected) selectedContentColor else contentColor,
                 modifier = Modifier
                     .size(24.dp)
@@ -1350,7 +1359,7 @@ private fun TabItemView(
             Spacer(Modifier.height(2.dp))
             androidx.compose.material3.Text(
                 modifier = Modifier.graphicsLayer { alpha = 1f - collapse() },
-                text = stringResource(tab.titleRes),
+                text = tabTitle(tab),
                 color = if (isSelected) selectedContentColor else contentColor,
                 fontSize = TabLabelFontSize,
                 fontWeight = FontWeight.Medium,

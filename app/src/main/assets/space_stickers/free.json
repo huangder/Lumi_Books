@@ -1,0 +1,187 @@
+{
+ "version": 1,
+ "stickers": [
+  {
+   "id": "clips_01",
+   "category": "clips",
+   "file": "space_stickers/free/clips_01.webp",
+   "w": 242,
+   "h": 260
+  },
+  {
+   "id": "clips_02",
+   "category": "clips",
+   "file": "space_stickers/free/clips_02.webp",
+   "w": 188,
+   "h": 260
+  },
+  {
+   "id": "clips_03",
+   "category": "clips",
+   "file": "space_stickers/free/clips_03.webp",
+   "w": 182,
+   "h": 260
+  },
+  {
+   "id": "clips_04",
+   "category": "clips",
+   "file": "space_stickers/free/clips_04.webp",
+   "w": 184,
+   "h": 262
+  },
+  {
+   "id": "clips_05",
+   "category": "clips",
+   "file": "space_stickers/free/clips_05.webp",
+   "w": 256,
+   "h": 228
+  },
+  {
+   "id": "clips_10",
+   "category": "clips",
+   "file": "space_stickers/free/clips_10.webp",
+   "w": 276,
+   "h": 128
+  },
+  {
+   "id": "clips_11",
+   "category": "clips",
+   "file": "space_stickers/free/clips_11.webp",
+   "w": 272,
+   "h": 128
+  },
+  {
+   "id": "clips_12",
+   "category": "clips",
+   "file": "space_stickers/free/clips_12.webp",
+   "w": 280,
+   "h": 140
+  },
+  {
+   "id": "plants_01",
+   "category": "plants",
+   "file": "space_stickers/free/plants_01.webp",
+   "w": 198,
+   "h": 238
+  },
+  {
+   "id": "plants_03",
+   "category": "plants",
+   "file": "space_stickers/free/plants_03.webp",
+   "w": 238,
+   "h": 246
+  },
+  {
+   "id": "flowers_01",
+   "category": "flowers",
+   "file": "space_stickers/free/flowers_01.webp",
+   "w": 276,
+   "h": 238
+  },
+  {
+   "id": "flowers_04",
+   "category": "flowers",
+   "file": "space_stickers/free/flowers_04.webp",
+   "w": 254,
+   "h": 240
+  },
+  {
+   "id": "animals_01",
+   "category": "animals",
+   "file": "space_stickers/free/animals_01.webp",
+   "w": 224,
+   "h": 264
+  },
+  {
+   "id": "animals_02",
+   "category": "animals",
+   "file": "space_stickers/free/animals_02.webp",
+   "w": 230,
+   "h": 266
+  },
+  {
+   "id": "stationery_01",
+   "category": "stationery",
+   "file": "space_stickers/free/stationery_01.webp",
+   "w": 242,
+   "h": 264
+  },
+  {
+   "id": "stationery_10",
+   "category": "stationery",
+   "file": "space_stickers/free/stationery_10.webp",
+   "w": 278,
+   "h": 216
+  },
+  {
+   "id": "reading_01",
+   "category": "reading",
+   "file": "space_stickers/free/reading_01.webp",
+   "w": 288,
+   "h": 190
+  },
+  {
+   "id": "reading_03",
+   "category": "reading",
+   "file": "space_stickers/free/reading_03.webp",
+   "w": 224,
+   "h": 280
+  },
+  {
+   "id": "food_01",
+   "category": "food",
+   "file": "space_stickers/free/food_01.webp",
+   "w": 278,
+   "h": 238
+  },
+  {
+   "id": "food_04",
+   "category": "food",
+   "file": "space_stickers/free/food_04.webp",
+   "w": 294,
+   "h": 250
+  },
+  {
+   "id": "weather_01",
+   "category": "weather",
+   "file": "space_stickers/free/weather_01.webp",
+   "w": 266,
+   "h": 262
+  },
+  {
+   "id": "weather_07",
+   "category": "weather",
+   "file": "space_stickers/free/weather_07.webp",
+   "w": 220,
+   "h": 230
+  },
+  {
+   "id": "doodles_01",
+   "category": "doodles",
+   "file": "space_stickers/free/doodles_01.webp",
+   "w": 280,
+   "h": 254
+  },
+  {
+   "id": "doodles_02",
+   "category": "doodles",
+   "file": "space_stickers/free/doodles_02.webp",
+   "w": 272,
+   "h": 260
+  },
+  {
+   "id": "labels_01",
+   "category": "labels",
+   "file": "space_stickers/free/labels_01.webp",
+   "w": 278,
+   "h": 216
+  },
+  {
+   "id": "labels_03",
+   "category": "labels",
+   "file": "space_stickers/free/labels_03.webp",
+   "w": 240,
+   "h": 260
+  }
+ ]
+}

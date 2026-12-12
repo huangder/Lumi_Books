@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_composer_place">貼る</string>
+    <string name="space_composer_save">保存</string>
+    <string name="space_composer_title_edit_text">テキストを編集</string>
+    <string name="space_composer_title_edit_note">メモを編集</string>
+    <string name="space_composer_font">フォント</string>
+    <string name="space_composer_text_color">文字の色</string>
+    <string name="space_composer_align">配置</string>
+    <string name="space_composer_align_end">右揃え</string>
+    <string name="space_composer_edge_color">フチの色</string>
+    <string name="space_composer_edge_width">フチの太さ</string>
+    <string name="space_composer_clip_desc">メモをクリップで留める</string>
+    <string name="space_composer_color_white">白</string>
+    <string name="space_composer_color_dark">チャコール</string>
+    <string name="space_composer_color_orange">オレンジ</string>
+    <string name="space_composer_color_yellow">クリーム</string>
+    <string name="space_composer_color_mint">ミント</string>
+    <string name="space_composer_color_sky">スカイ</string>
+    <string name="space_composer_color_lavender">ラベンダー</string>
+    <string name="space_composer_color_red">赤</string>
+    <string name="space_composer_color_blue">青</string>
+    <string name="space_composer_color_green">緑</string>
+    <string name="space_composer_color_brown">茶</string>
+    <string name="space_composer_color_pink">ピンク</string>
+    <string name="space_composer_color_ink">墨</string>
+    <string name="space_composer_paper_cream">クリーム</string>
+    <string name="space_composer_paper_kraft">クラフト</string>
+    <string name="space_composer_paper_grid">方眼</string>
+    <string name="space_composer_mine_empty">自分のステッカーはまだありません。「写真」から取り込むとここに表示されます。</string>
+    <string name="space_composer_photo_empty">アルバムかファイルから画像を選んでください</string>
+    <string name="space_composer_album">アルバム</string>
+    <string name="space_composer_file">ファイル</string>
+    <string name="space_composer_imports_left">無料版ではあと %1$d 枚取り込めます</string>
+    <string name="space_composer_crop">トリミング</string>
+    <string name="space_composer_ratio_original">オリジナル</string>
+</resources>

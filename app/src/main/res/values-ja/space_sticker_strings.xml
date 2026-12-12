@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_sticker_category_clips">クリップ・テープ</string>
+    <string name="space_sticker_category_plants">植物</string>
+    <string name="space_sticker_category_flowers">花</string>
+    <string name="space_sticker_category_animals">動物</string>
+    <string name="space_sticker_category_stationery">文房具</string>
+    <string name="space_sticker_category_reading">読書</string>
+    <string name="space_sticker_category_food">グルメ</string>
+    <string name="space_sticker_category_weather">天気</string>
+    <string name="space_sticker_category_doodles">落書き</string>
+    <string name="space_sticker_category_labels">紙もの</string>
+    <string name="space_sticker_recent">最近</string>
+    <string name="space_sticker_mine">マイ</string>
+    <string name="space_sticker_import">画像を読み込む</string>
+    <string name="space_sticker_recent_empty">まだステッカーを使っていません。好きな一枚を壁に貼ってみましょう。</string>
+    <string name="space_sticker_hint">ドラッグでそのまま貼る・タップで中央に貼る</string>
+    <string name="space_sticker_premium">プレミアムステッカー</string>
+</resources>

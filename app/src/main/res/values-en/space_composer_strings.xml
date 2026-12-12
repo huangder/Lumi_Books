@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_composer_place">Stick it</string>
+    <string name="space_composer_save">Save</string>
+    <string name="space_composer_title_edit_text">Edit text</string>
+    <string name="space_composer_title_edit_note">Edit note</string>
+    <string name="space_composer_font">Font</string>
+    <string name="space_composer_text_color">Text colour</string>
+    <string name="space_composer_align">Alignment</string>
+    <string name="space_composer_align_end">Align right</string>
+    <string name="space_composer_edge_color">Outline colour</string>
+    <string name="space_composer_edge_width">Outline width</string>
+    <string name="space_composer_clip_desc">Pin the note with a paperclip</string>
+    <string name="space_composer_color_white">White</string>
+    <string name="space_composer_color_dark">Charcoal</string>
+    <string name="space_composer_color_orange">Orange</string>
+    <string name="space_composer_color_yellow">Butter</string>
+    <string name="space_composer_color_mint">Mint</string>
+    <string name="space_composer_color_sky">Sky</string>
+    <string name="space_composer_color_lavender">Lavender</string>
+    <string name="space_composer_color_red">Red</string>
+    <string name="space_composer_color_blue">Blue</string>
+    <string name="space_composer_color_green">Green</string>
+    <string name="space_composer_color_brown">Brown</string>
+    <string name="space_composer_color_pink">Pink</string>
+    <string name="space_composer_color_ink">Ink</string>
+    <string name="space_composer_paper_cream">Cream</string>
+    <string name="space_composer_paper_kraft">Kraft</string>
+    <string name="space_composer_paper_grid">Grid</string>
+    <string name="space_composer_mine_empty">No stickers of your own yet. Import one under Photo and it will show up here.</string>
+    <string name="space_composer_photo_empty">Pick a picture from your gallery or files</string>
+    <string name="space_composer_album">Gallery</string>
+    <string name="space_composer_file">Files</string>
+    <string name="space_composer_imports_left">Free version: %1$d more imports left</string>
+    <string name="space_composer_crop">Crop</string>
+    <string name="space_composer_ratio_original">Original</string>
+</resources>

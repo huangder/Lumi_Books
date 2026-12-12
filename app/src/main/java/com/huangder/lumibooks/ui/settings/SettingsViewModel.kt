@@ -428,6 +428,16 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            launch {
+                dataStoreManager.spaceHomeUnlocked.collectLatest { unlocked ->
+                    _uiState.update { it.copy(spaceHomeUnlocked = unlocked) }
+                }
+            }
+            dataStoreManager.spaceHomeEnabled.collectLatest { enabled ->
+                _uiState.update { it.copy(spaceHomeEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
             dataStoreManager.twoPageSpreadEnabled.collectLatest { enabled ->
                 _uiState.value = _uiState.value.copy(twoPageSpreadEnabled = enabled)
             }
@@ -911,6 +921,19 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             dataStoreManager.saveEInkModeEnabled(enabled)
         }
+    }
+
+    /** Checks the closed-testing code for LUMI Space; on a match unlocks and turns it on. */
+    fun tryUnlockSpaceHome(code: String): Boolean {
+        if (!SpaceGate.matches(code)) return false
+        _uiState.update { it.copy(spaceHomeUnlocked = true, spaceHomeEnabled = true) }
+        viewModelScope.launch { dataStoreManager.unlockSpaceHome() }
+        return true
+    }
+
+    fun saveSpaceHomeEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(spaceHomeEnabled = enabled) }
+        viewModelScope.launch { dataStoreManager.saveSpaceHomeEnabled(enabled) }
     }
 
     fun saveCoverReadingProgressEnabled(enabled: Boolean) {

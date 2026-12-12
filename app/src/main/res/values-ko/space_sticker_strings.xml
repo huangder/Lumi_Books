@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_sticker_category_clips">클립·테이프</string>
+    <string name="space_sticker_category_plants">식물</string>
+    <string name="space_sticker_category_flowers">꽃</string>
+    <string name="space_sticker_category_animals">동물</string>
+    <string name="space_sticker_category_stationery">문구</string>
+    <string name="space_sticker_category_reading">독서</string>
+    <string name="space_sticker_category_food">음식</string>
+    <string name="space_sticker_category_weather">날씨</string>
+    <string name="space_sticker_category_doodles">낙서</string>
+    <string name="space_sticker_category_labels">종이</string>
+    <string name="space_sticker_recent">최근</string>
+    <string name="space_sticker_mine">내 스티커</string>
+    <string name="space_sticker_import">이미지 가져오기</string>
+    <string name="space_sticker_recent_empty">아직 사용한 스티커가 없어요. 마음에 드는 스티커를 벽에 붙여 보세요.</string>
+    <string name="space_sticker_hint">끌어서 바로 붙이고, 탭하면 가운데에 붙어요</string>
+    <string name="space_sticker_premium">프리미엄 스티커</string>
+</resources>

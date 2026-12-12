@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_text_title_text">文字</string>
+    <string name="space_text_title_note">便箋</string>
+    <string name="space_text_hint_text">寫點什麼…</string>
+    <string name="space_text_hint_note">記一筆…</string>
+    <string name="space_text_size">字號</string>
+    <string name="space_text_align_start">靠左</string>
+    <string name="space_text_align_center">置中</string>
+    <string name="space_text_clip">迴紋針</string>
+    <string name="space_text_color_desc">顏色</string>
+    <string name="space_text_paper_desc">紙張</string>
+</resources>

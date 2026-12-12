@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_text_title_text">글자</string>
+    <string name="space_text_title_note">메모</string>
+    <string name="space_text_hint_text">무언가 적어 보세요…</string>
+    <string name="space_text_hint_note">메모하기…</string>
+    <string name="space_text_size">크기</string>
+    <string name="space_text_align_start">왼쪽 정렬</string>
+    <string name="space_text_align_center">가운데 정렬</string>
+    <string name="space_text_clip">클립</string>
+    <string name="space_text_color_desc">색상</string>
+    <string name="space_text_paper_desc">종이</string>
+</resources>

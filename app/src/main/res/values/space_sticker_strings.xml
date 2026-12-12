@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_sticker_category_clips">夹子胶带</string>
+    <string name="space_sticker_category_plants">植物</string>
+    <string name="space_sticker_category_flowers">花</string>
+    <string name="space_sticker_category_animals">动物</string>
+    <string name="space_sticker_category_stationery">文具</string>
+    <string name="space_sticker_category_reading">阅读</string>
+    <string name="space_sticker_category_food">美食</string>
+    <string name="space_sticker_category_weather">天气</string>
+    <string name="space_sticker_category_doodles">涂鸦</string>
+    <string name="space_sticker_category_labels">纸品</string>
+    <string name="space_sticker_recent">最近</string>
+    <string name="space_sticker_mine">我的</string>
+    <string name="space_sticker_import">导入图片</string>
+    <string name="space_sticker_recent_empty">还没有用过贴纸。挑一张喜欢的，贴到墙上吧。</string>
+    <string name="space_sticker_hint">拖出去直接贴，点一下贴到中间</string>
+    <string name="space_sticker_premium">会员贴纸</string>
+</resources>

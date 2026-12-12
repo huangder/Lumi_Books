@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_composer_place">贴上</string>
+    <string name="space_composer_save">保存</string>
+    <string name="space_composer_title_edit_text">修改文字</string>
+    <string name="space_composer_title_edit_note">修改便签</string>
+    <string name="space_composer_font">字体</string>
+    <string name="space_composer_text_color">文字颜色</string>
+    <string name="space_composer_align">对齐</string>
+    <string name="space_composer_align_end">右对齐</string>
+    <string name="space_composer_edge_color">描边颜色</string>
+    <string name="space_composer_edge_width">描边粗细</string>
+    <string name="space_composer_clip_desc">在便签上别一枚回形针</string>
+    <string name="space_composer_color_white">白</string>
+    <string name="space_composer_color_dark">深灰</string>
+    <string name="space_composer_color_orange">橙</string>
+    <string name="space_composer_color_yellow">奶黄</string>
+    <string name="space_composer_color_mint">薄荷</string>
+    <string name="space_composer_color_sky">天蓝</string>
+    <string name="space_composer_color_lavender">薰衣草</string>
+    <string name="space_composer_color_red">红</string>
+    <string name="space_composer_color_blue">蓝</string>
+    <string name="space_composer_color_green">绿</string>
+    <string name="space_composer_color_brown">棕</string>
+    <string name="space_composer_color_pink">粉</string>
+    <string name="space_composer_color_ink">墨黑</string>
+    <string name="space_composer_paper_cream">米黄</string>
+    <string name="space_composer_paper_kraft">牛皮纸</string>
+    <string name="space_composer_paper_grid">方格</string>
+    <string name="space_composer_mine_empty">还没有自己的贴纸。在「图片」里导入一张，就会出现在这里。</string>
+    <string name="space_composer_photo_empty">从相册或文件里选一张图片</string>
+    <string name="space_composer_album">相册</string>
+    <string name="space_composer_file">文件</string>
+    <string name="space_composer_imports_left">免费版还可导入 %1$d 张</string>
+    <string name="space_composer_crop">裁剪比例</string>
+    <string name="space_composer_ratio_original">原始</string>
+</resources>
