@@ -1771,6 +1771,14 @@ fun MainNavGraph(
                                         }
                                         1 -> {
                                             BookshelfScreen(
+                                                spineEntranceReady = {
+                                                    startupFinished && entranceAnimationsEnabled && mainLayerInteractive &&
+                                                        page == selectedTab && !mainTabSelection.running &&
+                                                        !mainPagerState.isScrollInProgress && !readerFade.visible &&
+                                                        bookReaderTransition.phase == BookReaderTransitionPhase.Library &&
+                                                        !showTransition && !showImportActions && !showImportConfirmation &&
+                                                        !showImportDestination && !bookshelfOverlayActive
+                                                },
                                                 onFolderOpenChange = { bookshelfFolderOpen = it },
                                                 onCurrentFolderChange = { bookshelfCurrentFolderId = it },
                                                 onHeaderBottomChange = { bookshelfHeaderBottom = it },
