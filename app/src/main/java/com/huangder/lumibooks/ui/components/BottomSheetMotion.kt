@@ -41,15 +41,27 @@ fun Modifier.materialBottomSheetMotion(
     alpha: Float = 1f,
     /** Tablet card sheets (see adaptiveSheetFrame); panels that stay docked pass false. */
     centeredCard: Boolean = usesCardSheets()
+): Modifier = materialBottomSheetMotion(
+    { entryOffset }, predictiveBackProgress, alpha, centeredCard
+)
+
+/** Reads animated offsets within the layer so a frame does not recompose the sheet. */
+@Composable
+fun Modifier.materialBottomSheetMotion(
+    entryOffset: () -> Float,
+    predictiveBackProgress: Float,
+    alpha: Float = 1f,
+    centeredCard: Boolean = usesCardSheets()
 ): Modifier {
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass"
     val motionEnabled = LocalMotionEnabled.current
     return graphicsLayer {
+        val offset = entryOffset()
         val progress = predictiveBackProgress.coerceIn(0f, 1f)
         if (centeredCard && motionEnabled) {
             // Centered cards rise a short distance and fade like hosted dialogs instead of
             // travelling their full height from the screen edge.
-            val entry = entryOffset.coerceIn(0f, 1f)
+            val entry = offset.coerceIn(0f, 1f)
             translationY = entry * size.height * 0.10f + min(24.dp.toPx(), size.height) * progress
             this.alpha = alpha.coerceIn(0f, 1f) * (1f - entry)
             val entryScale = 1f - entry * 0.10f
@@ -69,14 +81,14 @@ fun Modifier.materialBottomSheetMotion(
         if (!motionEnabled) {
             translationY = 0f
             this.alpha = alpha.coerceIn(0f, 1f) *
-                (1f - entryOffset.coerceIn(0f, 1f))
+                (1f - offset.coerceIn(0f, 1f))
             scaleX = 1f
             scaleY = 1f
             transformOrigin = TransformOrigin(0.5f, 1f)
             return@graphicsLayer
         }
         if (!isLiquidGlass) {
-            val entry = entryOffset.coerceIn(0f, 1f)
+            val entry = offset.coerceIn(0f, 1f)
             val curvedEntry = 1f - FastOutSlowInEasing.transform(1f - entry)
             translationY = curvedEntry * size.height + min(24.dp.toPx(), size.height) * progress
             this.alpha = alpha.coerceIn(0f, 1f)
@@ -86,8 +98,8 @@ fun Modifier.materialBottomSheetMotion(
             return@graphicsLayer
         }
 
-        val entry = entryOffset.coerceIn(-0.06f, 1.08f)
-        val hiddenProgress = entryOffset.coerceIn(0f, 1f)
+        val entry = offset.coerceIn(-0.06f, 1.08f)
+        val hiddenProgress = offset.coerceIn(0f, 1f)
         translationY = entry * size.height
         this.alpha = alpha.coerceIn(0f, 1f) * (1f - hiddenProgress)
 

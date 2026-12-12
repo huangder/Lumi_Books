@@ -2485,7 +2485,6 @@ private fun ReaderScreenContent(
     val advancedSettingsSession = if (showAdvancedSheet) {
         key(bookId) { rememberSaveableStateHolder() }
     } else null
-    var openAdvancedAfterThemeClose by remember { mutableStateOf(false) }
     var showTxtEncodingDialog by remember(bookId) { mutableStateOf(false) }
 
     // 搜索状态
@@ -2888,7 +2887,6 @@ private fun ReaderScreenContent(
                     ReaderControl.SEARCH -> { viewModel.hideMenu(); showSearch = true }
                     ReaderControl.THEME -> {
                         viewModel.hideMenu()
-                        openAdvancedAfterThemeClose = false
                         requestCloseTheme = false
                         showThemeSheet = true
                     }
@@ -4855,21 +4853,12 @@ private fun ReaderScreenContent(
         },
         onDisplayModeChange = viewModel::saveReaderDisplayMode,
         onOpenAdvanced = {
-            if (!openAdvancedAfterThemeClose) {
-                openAdvancedAfterThemeClose = true
-                requestCloseTheme = true
-                scope.launch {
-                    delay(if (eInkMode || !motionEnabled) 0L else delayMillis(90L))
-                    if (openAdvancedAfterThemeClose) {
-                        showAdvancedSheet = true
-                        openAdvancedAfterThemeClose = false
-                    }
-                }
-            }
+            requestCloseTheme = true
+            showAdvancedSheet = true
         },
         eInkModeEnabled = eInkMode,
         onDismiss = {
-            if (!openAdvancedAfterThemeClose) {
+            if (!requestCloseTheme) {
                 viewModel.selectThemeEditMode(nightDisplay)
             }
             showThemeSheet = false
@@ -5050,11 +5039,16 @@ private fun ReaderScreenContent(
             return@LaunchedEffect
         }
         val chapterIndex = uiState.currentChapterIndex
-        val chapter = withContext(Dispatchers.IO) { viewModel.getChapterText(chapterIndex) }
-        previewText = chapter?.toString()?.replace('\uFFFC', ' ')?.take(420).orEmpty()
-        previewImage = (chapter as? android.text.Spanned)?.let {
-            it.getSpans(0, it.length, ImageSpan::class.java).firstOrNull()?.drawable
+        val (text, image) = withContext(Dispatchers.IO) {
+            val chapter = viewModel.getChapterText(chapterIndex)
+            val text = chapter?.take(420)?.toString()?.replace('\uFFFC', ' ').orEmpty()
+            val image = (chapter as? android.text.Spanned)?.let {
+                it.getSpans(0, it.length, ImageSpan::class.java).firstOrNull()?.drawable
+            }
+            text to image
         }
+        previewText = text
+        previewImage = image
     }
     AdvancedSettingsSheet(
         visible = showAdvancedSheet,
@@ -5698,7 +5692,6 @@ private fun ReaderScreenContent(
                         },
                         onThemeClick = {
                             viewModel.hideMenu()
-                            openAdvancedAfterThemeClose = false
                             requestCloseTheme = false
                             showThemeSheet = true
                         },
