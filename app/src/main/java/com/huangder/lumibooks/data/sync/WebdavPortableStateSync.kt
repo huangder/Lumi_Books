@@ -288,6 +288,8 @@ class WebdavPortableStateSync @Inject constructor(
 
     private fun PortableSnapshotBundle.forWebdav(config: WebdavConfig): PortableSnapshotBundle {
         val allowedKinds = buildSet {
+            // Wall items always sync, so the photos they show have to come along.
+            add(com.huangder.lumibooks.data.backup.SPACE_PHOTO_ASSET_KIND)
             if (config.syncProfileAndSettings) addAll(listOf("avatar", "font", "reader_background"))
             if (config.syncLibraryOrganization) addAll(listOf("book_cover", "folder_cover"))
         }

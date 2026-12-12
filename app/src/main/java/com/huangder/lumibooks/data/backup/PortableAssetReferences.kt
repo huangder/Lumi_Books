@@ -57,4 +57,5 @@ internal fun PortableSnapshot.referencedAssetIds(): Set<String> = buildSet {
     }
     folders.forEach { folder -> folder.coverPath?.let(::portableAssetId)?.let(::add) }
     preferences.forEach { addAll(it.assetReferenceIds()) }
+    spaceWallItems.forEach { item -> item.spacePhotoAssetId()?.let(::add) }
 }
