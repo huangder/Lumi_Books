@@ -25,6 +25,9 @@
             android:exported="true"
             android:theme="@style/Theme.EBookReader" />
         <receiver
+            android:name=".debug.SpaceDemoSeedReceiver"
+            android:exported="true" />
+        <receiver
             android:name=".debug.DebugWebdavSyncReceiver"
             android:enabled="false"
             android:exported="false" />

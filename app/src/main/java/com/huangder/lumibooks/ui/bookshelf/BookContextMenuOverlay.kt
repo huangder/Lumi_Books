@@ -84,6 +84,7 @@ sealed class ContextMenuAction {
     data object ToggleHidden : ContextMenuAction()
     data object Archive : ContextMenuAction()
     data object ToggleWantToRead : ContextMenuAction()
+    data object PinToSpace : ContextMenuAction()
 }
 
 /**
@@ -115,6 +116,7 @@ fun BookContextMenuOverlay(
     onArchive: ((Book) -> Unit)? = null,
     /** Adds to or removes from the to-read list; null leaves the item out. */
     onToggleWantToRead: ((Book) -> Unit)? = null,
+    onPinToSpace: ((Book) -> Unit)? = null,
     /** The hidden library drops shelf-organising actions (favourite, pin, tags, folders). */
     hiddenLibrary: Boolean = false
 ) {
@@ -182,12 +184,14 @@ fun BookContextMenuOverlay(
                         is ContextMenuAction.ToggleHidden -> onToggleHidden?.invoke(book)
                         is ContextMenuAction.Archive -> onArchive?.invoke(book)
                         is ContextMenuAction.ToggleWantToRead -> onToggleWantToRead?.invoke(book)
+                        is ContextMenuAction.PinToSpace -> onPinToSpace?.invoke(book)
                     }
                 },
                 hiddenLibrary = hiddenLibrary,
                 canToggleHidden = onToggleHidden != null,
                 canArchive = onArchive != null && !hiddenLibrary,
                 canToggleWantToRead = onToggleWantToRead != null && !hiddenLibrary,
+                canPinToSpace = onPinToSpace != null && !hiddenLibrary,
                 canExport = onExportBook != null,
                 onEditInfo = {
                     state.dismiss()
@@ -283,6 +287,7 @@ private fun ContextMenuLayout(
     canToggleHidden: Boolean,
     canArchive: Boolean,
     canToggleWantToRead: Boolean,
+    canPinToSpace: Boolean = false,
     canExport: Boolean,
     onEditInfo: () -> Unit
 ) {
@@ -363,6 +368,7 @@ private fun ContextMenuLayout(
             canToggleHidden = canToggleHidden,
             canArchive = canArchive,
             canToggleWantToRead = canToggleWantToRead,
+            canPinToSpace = canPinToSpace,
             canExport = canExport,
             isWantToRead = book.isWantToRead,
             onAction = onAction
@@ -471,6 +477,7 @@ private fun MenuActionsPanel(
     canToggleHidden: Boolean = false,
     canArchive: Boolean = false,
     canToggleWantToRead: Boolean = false,
+    canPinToSpace: Boolean = false,
     canExport: Boolean,
     isWantToRead: Boolean = false,
     onAction: (ContextMenuAction) -> Unit
@@ -502,6 +509,7 @@ private fun MenuActionsPanel(
             add(MenuItem(stringResource(R.string.add_tag), AppIcons.Tag, ContextMenuAction.Tags))
             add(MenuItem(stringResource(R.string.move_to_folder), AppIcons.FolderSimple, ContextMenuAction.MoveToFolder))
         }
+        if (canPinToSpace) add(MenuItem(stringResource(R.string.space_pin_to_wall), AppIcons.PushPin, ContextMenuAction.PinToSpace))
         add(MenuItem(stringResource(R.string.bookmarks_notes), AppIcons.Bookmark.regular, ContextMenuAction.BookmarksNotes))
         if (canExport) {
             add(MenuItem(stringResource(R.string.book_export_action), AppIcons.DownloadSimple, ContextMenuAction.ExportBook))

@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 一、日常问候 001–015 -->
+    <string-array name="space_slogans_daily">
+        <item>So glad to see you again.</item>
+        <item>What would you like to read today?</item>
+        <item>Long time no see. The pages are just as you left them.</item>
+        <item>Welcome back to your world of reading.</item>
+        <item>Another lovely day for reading.</item>
+        <item>There you are. Your book has been waiting.</item>
+        <item>Why not read a few pages?</item>
+        <item>Hello again. How\'s your reading been?</item>
+        <item>Which story shall we wander into today?</item>
+        <item>Welcome back. Make yourself at home.</item>
+        <item>Open a book, meet a new you.</item>
+        <item>Today\'s story is yours to choose.</item>
+        <item>Save a little time for reading.</item>
+        <item>So happy you stopped by today.</item>
+        <item>All is as it was, books and all.</item>
+    </string-array>
+
+    <!-- 二、清晨与晨光 016–030 -->
+    <string-array name="space_slogans_morning">
+        <item>Good morning. May a book keep you company today.</item>
+        <item>The morning light is just right for a page.</item>
+        <item>A new day, beginning with a few words.</item>
+        <item>Read a few lines, then go embrace the world.</item>
+        <item>Morning pages have a quiet all their own.</item>
+        <item>Good morning. There are new stories today.</item>
+        <item>Keep the first light of day for yourself.</item>
+        <item>Read a little before the world gets loud.</item>
+        <item>Sunlight and words, both gifts for today.</item>
+        <item>Wake slowly in the morning light.</item>
+        <item>Today\'s first chapter has begun.</item>
+        <item>May a few morning words brighten your day.</item>
+        <item>Why not start the day with a book you love?</item>
+        <item>A cup of tea, a few good pages.</item>
+        <item>Good morning. May today\'s reading leave you richer.</item>
+    </string-array>
+
+    <!-- 三、午后与闲暇 031–045 -->
+    <string-array name="space_slogans_afternoon">
+        <item>A perfect afternoon for words you love.</item>
+        <item>Steal a slow afternoon, just for you.</item>
+        <item>Leave a little blank space in a busy life.</item>
+        <item>For now, just you and a book.</item>
+        <item>Give this afternoon to a story.</item>
+        <item>Free time today. Good for reading.</item>
+        <item>Spend a little of the afternoon among words.</item>
+        <item>A little leisure, a little reading.</item>
+        <item>No rush. Just the chapters you love.</item>
+        <item>Afternoon sun falls right across the page.</item>
+        <item>A quiet pause in a busy day is living, too.</item>
+        <item>Step out of the everyday and into a book.</item>
+        <item>Add a little delight to an ordinary afternoon.</item>
+        <item>Nowhere to be, and a book to read.</item>
+        <item>Make this moment just the way you like it.</item>
+    </string-array>
+
+    <!-- 四、夜晚与晚安 046–060 -->
+    <string-array name="space_slogans_night">
+        <item>It\'s late. May some words keep you company.</item>
+        <item>Keep the last of today for yourself.</item>
+        <item>One more page before good night.</item>
+        <item>The night is gentle; the story is still awake.</item>
+        <item>Which story will you meet tonight?</item>
+        <item>The day is ending, but the pages are still warm.</item>
+        <item>In the quiet night, let the words speak.</item>
+        <item>Tonight: good for reading, good for dreaming.</item>
+        <item>Beyond the starlight, there\'s the light of words.</item>
+        <item>Leave the day\'s noise outside the book.</item>
+        <item>Finish this page, then off to sweet dreams.</item>
+        <item>The night is yours alone.</item>
+        <item>A lovely moon, and a book by your side.</item>
+        <item>Let words you love close out the day.</item>
+        <item>The story can wait. Get some rest tonight.</item>
+    </string-array>
+
+    <!-- 五、诗意与文学 061–075 -->
+    <string-array name="space_slogans_literary">
+        <item>Between the pages lies another world.</item>
+        <item>One page, a thousand worlds.</item>
+        <item>Between the lines, mountains and seas.</item>
+        <item>Meet faraway places in books before you go.</item>
+        <item>The world is vast. Luckily, there are books.</item>
+        <item>Reading is a journey with no luggage.</item>
+        <item>A small page can hold a vast sky.</item>
+        <item>Some landscapes bloom only in words.</item>
+        <item>Every turn of the page is a small departure.</item>
+        <item>The seasons in books are never in a hurry.</item>
+        <item>Beyond the everyday, poetry and far horizons.</item>
+        <item>Let a book be your boat, and go where your heart goes.</item>
+        <item>Words make no sound, yet they travel far.</item>
+        <item>Among all the books, there\'s always one like home.</item>
+        <item>Between the pages, meet another life.</item>
+    </string-array>
+
+    <!-- 六、温暖与陪伴 076–090 -->
+    <string-array name="space_slogans_companion">
+        <item>Whatever today brings, a book is waiting here.</item>
+        <item>No need to read fast. Just enjoy it.</item>
+        <item>Read as much or as little as you like.</item>
+        <item>Here, you set your own pace.</item>
+        <item>Rest when you\'re tired. The story won\'t go far.</item>
+        <item>Remember to be kind to yourself today.</item>
+        <item>Some words understand you just as you are now.</item>
+        <item>May you find books you love, and joy in them.</item>
+        <item>The books will always be here. No rush.</item>
+        <item>Give yourself a quiet little corner.</item>
+        <item>Read a little, daydream a little.</item>
+        <item>May this page bring you a little warmth.</item>
+        <item>Nothing to gain, nothing to prove. Just read.</item>
+        <item>Come back anytime. A story will greet you.</item>
+        <item>May you find your own joy in words.</item>
+    </string-array>
+
+    <!-- 七、探索与好奇 091–105 -->
+    <string-array name="space_slogans_curious">
+        <item>What happens on the next page?</item>
+        <item>Go meet a new world today.</item>
+        <item>The next line might be one to keep.</item>
+        <item>Curiosity is the best bookmark.</item>
+        <item>There\'s always a story beyond your imagination.</item>
+        <item>Go see the sights you\'ve never seen.</item>
+        <item>Try a book you never planned to read.</item>
+        <item>At the far end of a story, anything is possible.</item>
+        <item>What ideas will you meet today?</item>
+        <item>Open the unknown and let surprises happen.</item>
+        <item>There\'s more than one interesting world.</item>
+        <item>Next stop: wherever the pages lead.</item>
+        <item>Every book is a gift yet to be unwrapped.</item>
+        <item>Step into someone else\'s story, see another life.</item>
+        <item>Stay curious, and the world stays new.</item>
+    </string-array>
+
+    <!-- 八、轻松与趣味 106–120 -->
+    <string-array name="space_slogans_playful">
+        <item>Today\'s food for thought is served.</item>
+        <item>The stories on your shelf are lining up.</item>
+        <item>Today\'s trip of the mind: destination TBD.</item>
+        <item>Why not pick one at random?</item>
+        <item>Mr. Bookmark is right where you left him.</item>
+        <item>Read slowly if you like. Just keep it fun.</item>
+        <item>Your bookshelf is lively again today.</item>
+        <item>A good day to bump into a good book.</item>
+        <item>Want to see what happened after yesterday?</item>
+        <item>You bought the book. Might as well read a page.</item>
+        <item>Word-wandering mode: on.</item>
+        <item>Ding! Your little reading world is open.</item>
+        <item>What\'s new on the bookshelf today?</item>
+        <item>Please choose today\'s mental getaway.</item>
+        <item>Life has no restart button. Stories do.</item>
+    </string-array>
+
+    <!-- 九、生活与自我 121–135 -->
+    <string-array name="space_slogans_life">
+        <item>Reading isn\'t all of life, but it makes life richer.</item>
+        <item>Live slowly, read slowly.</item>
+        <item>In others\' stories, reflect on your own.</item>
+        <item>Stay passionate. Stay curious.</item>
+        <item>May your inner world be rich and free.</item>
+        <item>Beyond daily life, keep a world of your own.</item>
+        <item>Some answers hide in books not yet opened.</item>
+        <item>Reading opens new possibilities in ordinary days.</item>
+        <item>Be someone interesting. Read something interesting.</item>
+        <item>May your inner world always be full.</item>
+        <item>You don\'t have to go far to see the world.</item>
+        <item>In ordinary days, collect extraordinary words.</item>
+        <item>Life has many chapters, each worth a close read.</item>
+        <item>Think for yourself, and keep dreaming.</item>
+        <item>May you love life, and the worlds in books too.</item>
+    </string-array>
+
+    <!-- 十、LUMI 品牌专属 136–150 -->
+    <string-array name="space_slogans_brand">
+        <item>Welcome to LUMI, a quiet home for words.</item>
+        <item>A soft glow, a good page.</item>
+        <item>LUMI and you, reading the world together.</item>
+        <item>Today, let words light up your life.</item>
+        <item>At LUMI, make room for your reading time.</item>
+        <item>Every page has a light of its own.</item>
+        <item>Your reading universe is always open.</item>
+        <item>Let the glow between the pages light your days.</item>
+        <item>Here we keep your books, and your moments too.</item>
+        <item>Welcome back to your own corner of the mind.</item>
+        <item>Follow the glow of words to a wider world.</item>
+        <item>LUMI keeps your stories, and your reading journey.</item>
+        <item>Your world goes beyond the page.</item>
+        <item>Meet the words, embrace the life.</item>
+        <item>A thousand worlds, opening here.</item>
+    </string-array>
+</resources>

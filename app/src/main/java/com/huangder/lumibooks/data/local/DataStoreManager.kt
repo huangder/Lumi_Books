@@ -577,6 +577,8 @@ class DataStoreManager @Inject constructor(
         private val MENU_ANIMATION_STYLE = stringPreferencesKey("menu_animation_style")
         private val BOOK_OPEN_TRANSITION = stringPreferencesKey("book_open_transition")
         private val COVER_READING_PROGRESS_ENABLED = booleanPreferencesKey("cover_reading_progress_enabled")
+        private val SPACE_HOME_ENABLED = booleanPreferencesKey("space_home_enabled")
+        private val SPACE_HOME_UNLOCKED = booleanPreferencesKey("space_home_unlocked")
         private val E_INK_MODE_ENABLED = booleanPreferencesKey("e_ink_mode_enabled")
         private val TWO_PAGE_SPREAD_ENABLED = booleanPreferencesKey("two_page_spread_enabled")
         private val PAGE_RENDER_MODE = stringPreferencesKey("page_render_mode")
@@ -1324,6 +1326,32 @@ class DataStoreManager @Inject constructor(
     val coverReadingProgressEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[COVER_READING_PROGRESS_ENABLED] ?: false
     }.distinctUntilChanged()
+
+    /**
+     * LUMI Space replaces the classic home tab only on devices where it was unlocked (it is still
+     * in closed testing), and then unless the reader switched back.
+     */
+    val spaceHomeEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[SPACE_HOME_UNLOCKED] == true && (preferences[SPACE_HOME_ENABLED] ?: true)
+    }.distinctUntilChanged()
+
+    val spaceHomeUnlocked: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[SPACE_HOME_UNLOCKED] == true
+    }.distinctUntilChanged()
+
+    /** Unlocking also turns LUMI Space on. */
+    suspend fun unlockSpaceHome() {
+        context.dataStore.edit { preferences ->
+            preferences[SPACE_HOME_UNLOCKED] = true
+            preferences[SPACE_HOME_ENABLED] = true
+        }
+    }
+
+    suspend fun saveSpaceHomeEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[SPACE_HOME_ENABLED] = enabled
+        }
+    }
 
     suspend fun saveCoverReadingProgressEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->

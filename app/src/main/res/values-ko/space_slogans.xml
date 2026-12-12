@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 一、日常问候 001–015 -->
+    <string-array name="space_slogans_daily">
+        <item>다시 만나서 반가워요.</item>
+        <item>오늘은 무엇을 읽고 싶나요?</item>
+        <item>오랜만이에요. 책장은 그대로예요.</item>
+        <item>당신의 독서 세계에 다시 온 걸 환영해요.</item>
+        <item>오늘도 책 읽기 좋은 날이에요.</item>
+        <item>왔군요. 책이 기다리고 있었어요.</item>
+        <item>몇 페이지 읽어 보는 건 어때요?</item>
+        <item>또 만났네요. 요즘 독서는 어때요?</item>
+        <item>오늘은 어떤 이야기 속을 걸어 볼까요?</item>
+        <item>어서 와요. 편하게 쉬다 가세요.</item>
+        <item>책장을 넘기며, 새로운 나를 만나요.</item>
+        <item>오늘의 이야기는 당신이 골라요.</item>
+        <item>나를 위한 독서 시간을 조금 남겨 두세요.</item>
+        <item>오늘도 와 줘서 정말 기뻐요.</item>
+        <item>모든 게 그대로, 책 향기도 그대로.</item>
+    </string-array>
+
+    <!-- 二、清晨与晨光 016–030 -->
+    <string-array name="space_slogans_morning">
+        <item>좋은 아침이에요. 오늘도 책과 함께하길.</item>
+        <item>아침 햇살이 딱 좋아요. 한 페이지 넘겨 볼까요?</item>
+        <item>새로운 하루, 한 구절로 시작해요.</item>
+        <item>몇 줄 읽고 나서, 세상을 안아 주세요.</item>
+        <item>아침의 책장에는 특별한 고요가 있어요.</item>
+        <item>좋은 아침이에요. 오늘도 새로운 이야기가 있어요.</item>
+        <item>첫 아침 햇살은 나를 위해 남겨 둬요.</item>
+        <item>세상이 시끄러워지기 전에, 잠깐 읽어요.</item>
+        <item>햇살과 글, 모두 오늘의 선물이에요.</item>
+        <item>아침 햇살 속에서 천천히 깨어나요.</item>
+        <item>오늘의 첫 장이 시작됐어요.</item>
+        <item>아침의 글이 하루를 기분 좋게 해 주길.</item>
+        <item>새로운 하루, 좋아하는 책으로 시작해 봐요.</item>
+        <item>맑은 차 한 잔, 좋은 책 몇 페이지.</item>
+        <item>좋은 아침이에요. 오늘도 읽고, 얻는 하루가 되길.</item>
+    </string-array>
+
+    <!-- 三、午后与闲暇 031–045 -->
+    <string-array name="space_slogans_afternoon">
+        <item>오후가 딱 좋아요. 좋아하는 글을 읽어요.</item>
+        <item>바쁜 일상 속, 한나절의 여유.</item>
+        <item>바쁜 삶에 작은 여백을 남겨요.</item>
+        <item>지금은 책과 단둘이 있어 봐요.</item>
+        <item>오후의 시간을 이야기에 맡겨요.</item>
+        <item>오늘은 한가한 날, 책 읽기 좋은 날.</item>
+        <item>글 속에서 오후 한때를 보내요.</item>
+        <item>조금의 여유, 조금의 책 향기.</item>
+        <item>서두르지 않고, 좋아하는 장만 읽어요.</item>
+        <item>오후의 햇살이 책장 위에 내려앉아요.</item>
+        <item>바쁜 중에 쉬어 가는 것도 삶이에요.</item>
+        <item>잠시 일상을 떠나, 책 속을 거닐어요.</item>
+        <item>평범한 오후에 작은 재미를 더해요.</item>
+        <item>할 일 없는 날, 읽을 책이 있어요.</item>
+        <item>지금 이 순간을 내가 좋아하는 모습으로.</item>
+    </string-array>
+
+    <!-- 四、夜晚与晚安 046–060 -->
+    <string-array name="space_slogans_night">
+        <item>밤이 깊었어요. 글이 곁에 있기를.</item>
+        <item>오늘의 마지막 시간은 나를 위해.</item>
+        <item>잘 자기 전에, 한 페이지만 더.</item>
+        <item>다정한 밤, 이야기는 아직 잠들지 않았어요.</item>
+        <item>오늘 밤엔 어떤 이야기를 만날까요?</item>
+        <item>하루가 저물어도, 책장엔 온기가 남아 있어요.</item>
+        <item>고요한 밤, 글이 하는 말을 들어요.</item>
+        <item>오늘 밤, 책 읽기 좋고 꿈꾸기 좋은 날.</item>
+        <item>별빛 너머에, 글의 빛도 있어요.</item>
+        <item>낮의 소란은 책 밖에 두고 와요.</item>
+        <item>이 페이지를 다 읽으면, 좋은 꿈 꾸러 가요.</item>
+        <item>밤은 온전히 나만의 시간이에요.</item>
+        <item>달빛 고운 밤, 책도 곁에 있어요.</item>
+        <item>좋아하는 글로 오늘을 마무리해요.</item>
+        <item>이야기는 내일 이어도 돼요. 오늘은 일찍 쉬어요.</item>
+    </string-array>
+
+    <!-- 五、诗意与文学 061–075 -->
+    <string-array name="space_slogans_literary">
+        <item>책장 사이에 또 다른 세상이 있어요.</item>
+        <item>한 페이지에 담긴 수많은 세상.</item>
+        <item>행간마다 산과 바다가 있어요.</item>
+        <item>아직 가 보지 못한 먼 곳, 책 속에서 먼저 만나요.</item>
+        <item>세상은 넓지만, 다행히 책이 있어요.</item>
+        <item>독서는 짐이 필요 없는 여행이에요.</item>
+        <item>작은 페이지 안에서도 넓은 하늘이 보여요.</item>
+        <item>어떤 풍경은 글 속에서만 피어나요.</item>
+        <item>페이지를 넘길 때마다, 작은 출발.</item>
+        <item>책 속의 사계절은 결코 서두르지 않아요.</item>
+        <item>평범한 일상 너머에, 시와 먼 곳이 있어요.</item>
+        <item>책을 배 삼아, 마음 가는 대로.</item>
+        <item>글은 소리 없이도 먼 곳에 닿아요.</item>
+        <item>수많은 책 중에, 마음 놓일 곳이 꼭 있어요.</item>
+        <item>종이 사이에서, 또 다른 인생을 만나요.</item>
+    </string-array>
+
+    <!-- 六、温暖与陪伴 076–090 -->
+    <string-array name="space_slogans_companion">
+        <item>오늘이 어땠든, 여기엔 늘 당신을 기다리는 책이 있어요.</item>
+        <item>빨리 읽지 않아도 돼요. 좋으면 그걸로 충분해요.</item>
+        <item>얼마나 읽든 괜찮아요. 마음 가는 대로.</item>
+        <item>여기서는 당신만의 속도로 가도 돼요.</item>
+        <item>지치면 쉬어요. 이야기는 멀리 가지 않아요.</item>
+        <item>오늘도 나에게 조금 더 다정하게.</item>
+        <item>어떤 글은 지금의 당신을 꼭 알아줘요.</item>
+        <item>좋아하는 책을 만나, 기쁨도 만나길.</item>
+        <item>책은 늘 여기 있어요. 서두르지 않아도 돼요.</item>
+        <item>나에게 조용한 작은 구석을 선물해요.</item>
+        <item>가끔은 책을 읽고, 가끔은 멍하니.</item>
+        <item>이 페이지가 작은 온기를 전하길.</item>
+        <item>무언가를 얻지 않아도 돼요. 읽는 즐거움이면 충분해요.</item>
+        <item>언제 돌아와도, 이야기가 반겨 줄 거예요.</item>
+        <item>글 속에서 당신만의 즐거움을 찾길 바라요.</item>
+    </string-array>
+
+    <!-- 七、探索与好奇 091–105 -->
+    <string-array name="space_slogans_curious">
+        <item>다음 페이지에선 무슨 일이 일어날까요?</item>
+        <item>오늘은 새로운 세상을 만나러 가요.</item>
+        <item>어쩌면 다음 문장이 간직하고 싶은 문장일지도.</item>
+        <item>호기심은 가장 좋은 책갈피예요.</item>
+        <item>상상을 뛰어넘는 이야기는 언제나 있어요.</item>
+        <item>아직 보지 못한 풍경을 보러 가요.</item>
+        <item>계획에 없던 책을 한번 읽어 봐요.</item>
+        <item>이야기의 저편엔 무한한 가능성이 있어요.</item>
+        <item>오늘은 어떤 생각을 만나게 될까요?</item>
+        <item>미지를 펼치고, 놀라움을 맞이해요.</item>
+        <item>재미있는 세상은 눈앞의 하나만이 아니에요.</item>
+        <item>다음 정거장은 책장이 정해요.</item>
+        <item>모든 책은 아직 뜯지 않은 선물이에요.</item>
+        <item>다른 사람의 이야기 속에서, 다른 삶을 들여다봐요.</item>
+        <item>호기심을 잃지 않으면, 세상은 늘 새로워요.</item>
+    </string-array>
+
+    <!-- 八、轻松与趣味 106–120 -->
+    <string-array name="space_slogans_playful">
+        <item>오늘의 마음 양식, 준비 완료!</item>
+        <item>책장 속 이야기들이 줄을 서 있어요.</item>
+        <item>오늘의 머릿속 여행, 목적지 미정.</item>
+        <item>아무거나 한 권 골라 볼까요?</item>
+        <item>책갈피 씨가 아직 그 자리에서 기다려요.</item>
+        <item>진도는 느려도 돼요. 즐거움만 놓치지 않으면.</item>
+        <item>오늘도 당신의 책장은 북적북적해요.</item>
+        <item>오늘은 좋은 책과 우연히 마주치기 좋은 날.</item>
+        <item>어제 그 이야기, 어떻게 됐는지 볼까요?</item>
+        <item>책은 이미 샀으니, 몇 장 넘겨 봐요.</item>
+        <item>글 산책 모드, 지금 시작.</item>
+        <item>띵동! 당신의 작은 독서 세계가 열렸어요.</item>
+        <item>오늘 책장엔 무슨 새로운 일이 있을까요?</item>
+        <item>오늘의 마음 휴가지를 선택해 주세요.</item>
+        <item>인생은 다시 시작할 수 없지만, 이야기는 가능해요.</item>
+    </string-array>
+
+    <!-- 九、生活与自我 121–135 -->
+    <string-array name="space_slogans_life">
+        <item>독서가 삶의 전부는 아니지만, 삶을 풍요롭게 해요.</item>
+        <item>하루하루 천천히, 책도 천천히.</item>
+        <item>남의 이야기 속에서 나의 삶을 생각해요.</item>
+        <item>좋아하는 마음도, 호기심도 잃지 말아요.</item>
+        <item>풍요롭고 자유로운 마음을 가지길.</item>
+        <item>일상 너머에, 나만의 세상을 남겨 둬요.</item>
+        <item>어떤 답은 아직 펼치지 않은 책 속에 숨어 있어요.</item>
+        <item>독서는 평범한 날들에 또 하나의 가능성을 줘요.</item>
+        <item>재미있는 사람이 되어, 재미있는 책을 읽어요.</item>
+        <item>당신의 마음속 세상이 늘 풍성하길.</item>
+        <item>멀리 가지 않아도 세상을 볼 수 있어요.</item>
+        <item>평범한 날들 속에서, 특별한 글을 모아요.</item>
+        <item>삶에는 많은 장이 있고, 모두 천천히 읽을 가치가 있어요.</item>
+        <item>스스로 생각하고, 낭만적인 상상도 간직해요.</item>
+        <item>삶도, 책 속의 세상도 사랑하길.</item>
+    </string-array>
+
+    <!-- 十、LUMI 品牌专属 136–150 -->
+    <string-array name="space_slogans_brand">
+        <item>LUMI에 오신 걸 환영해요. 당신의 글 쉼터예요.</item>
+        <item>작은 빛 하나, 좋은 책 한 페이지.</item>
+        <item>LUMI와 당신, 함께 세상을 읽어요.</item>
+        <item>오늘도 글로 삶을 밝혀요.</item>
+        <item>LUMI에 당신의 독서 시간을 담아 두세요.</item>
+        <item>모든 페이지의 글에는 저마다의 빛이 있어요.</item>
+        <item>당신만의 독서 우주는 언제나 열려 있어요.</item>
+        <item>책장 사이의 작은 빛이 삶의 일부가 되길.</item>
+        <item>이곳은 책도, 당신의 시간도 간직해요.</item>
+        <item>당신만의 마음 쉼터로 돌아온 걸 환영해요.</item>
+        <item>글의 작은 빛을 따라, 더 넓은 세상으로.</item>
+        <item>LUMI는 이야기를 담을 뿐 아니라, 당신의 독서 여정을 함께해요.</item>
+        <item>당신의 세상은 책장 너머까지 이어져요.</item>
+        <item>글과 만나고, 삶을 끌어안아요.</item>
+        <item>수많은 세상이 여기서 펼쳐져요.</item>
+    </string-array>
+</resources>

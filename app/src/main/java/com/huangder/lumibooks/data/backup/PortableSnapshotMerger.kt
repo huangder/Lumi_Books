@@ -146,6 +146,12 @@ object PortableSnapshotMerger {
             // Vocabulary is global (not tied to a surviving book) and keyed by the word itself.
             vocabulary = mergeLatest(
                 local.vocabulary, remote.vocabulary, { it.normalized }, { it.updatedAt }, { it.id }
+            ),
+            spaceReflections = mergeLatest(
+                local.spaceReflections, remote.spaceReflections, { it.id }, { it.updatedAt }, { it.toString() }
+            ),
+            spaceWallItems = mergeLatest(
+                local.spaceWallItems, remote.spaceWallItems, { it.id }, { it.updatedAt }, { it.toString() }
             )
         )
     }

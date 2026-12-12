@@ -55,9 +55,11 @@ import com.huangder.lumibooks.data.local.entity.VocabularyWordEntity
         HighlightRuleExclusionEntity::class,
         ReadingJournalEventEntity::class,
         VocabularyWordEntity::class,
-        PersonalDictionaryEntryEntity::class
+        PersonalDictionaryEntryEntity::class,
+        com.huangder.lumibooks.data.local.entity.SpaceReflectionEntity::class,
+        com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity::class
     ],
-    version = 30,
+    version = 32,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -74,4 +76,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun readingJournalDao(): ReadingJournalDao
     abstract fun vocabularyDao(): VocabularyDao
     abstract fun personalDictionaryDao(): PersonalDictionaryDao
+    abstract fun spaceReflectionDao(): com.huangder.lumibooks.data.local.dao.SpaceReflectionDao
+    abstract fun spaceWallDao(): com.huangder.lumibooks.data.local.dao.SpaceWallDao
 }

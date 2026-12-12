@@ -111,3 +111,9 @@ internal fun EditionProvideAppCustomization(content: @Composable () -> Unit) = c
 
 @Composable
 internal fun EditionCustomThemeEntry() = Unit
+
+/** The open-source build offers the bundled free stickers only; photo stickers need the official app. */
+internal const val editionHasSpaceStickerImport: Boolean = false
+
+@Composable
+internal fun rememberSpaceStickerGate(): ((() -> Unit) -> Unit) = { }

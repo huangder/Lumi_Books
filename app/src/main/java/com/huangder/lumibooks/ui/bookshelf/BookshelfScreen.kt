@@ -369,6 +369,9 @@ fun BookshelfScreen(
     var hidingBookIds by remember { mutableStateOf(emptySet<String>()) }
     val hideScope = rememberCoroutineScope()
     val lockViewModel: com.huangder.lumibooks.ui.privacy.HiddenLibraryLockViewModel = hiltViewModel()
+    val spaceHomeOn by viewModel.spaceHomeEnabled.collectAsStateWithLifecycle()
+    // Same instance the Space home uses (both tabs share the screen's view-model store).
+    val spaceViewModel: com.huangder.lumibooks.ui.space.LumiSpaceViewModel = hiltViewModel()
     // Hidden books leave with the same shrink-and-fade as deleted ones, then move to the vault.
     // Covers stay faded until the write lands, so they never flash back for a frame.
     val startHide: (Set<String>) -> Unit = { ids ->
@@ -1432,6 +1435,15 @@ fun BookshelfScreen(
             onToggleWantToRead = { book ->
                 pendingContextMenuAction = PendingBookMenuAction(PendingBookMenuActionType.WantToRead, book)
             },
+            onPinToSpace = if (spaceHomeOn) ({ book ->
+                spaceViewModel.pinBookToWall(book.id) { added ->
+                    android.widget.Toast.makeText(
+                        context,
+                        context.getString(if (added) R.string.space_pinned_to_wall else R.string.space_book_on_wall),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }) else null,
             onToggleHidden = { book ->
                 pendingContextMenuAction = PendingBookMenuAction(PendingBookMenuActionType.Hide, book)
             }

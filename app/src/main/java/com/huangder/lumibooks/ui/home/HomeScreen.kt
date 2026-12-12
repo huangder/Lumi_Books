@@ -161,6 +161,8 @@ fun HomeScreen(
     onStartupContentDrawn: (() -> Unit)? = null
 ) {
     val screenState by viewModel.homeScreenState.collectAsStateWithLifecycle()
+    val spaceViewModel: com.huangder.lumibooks.ui.space.LumiSpaceViewModel = hiltViewModel()
+    val spaceHomeEnabled by spaceViewModel.spaceHomeEnabled.collectAsStateWithLifecycle()
     val (uiState, readingOverview) = screenState
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
     val tabBackdrop = LocalMainTabBackground.current?.backdrop
@@ -250,6 +252,43 @@ fun HomeScreen(
         val contentStart = navigationInsets.start + centeredMargin
         val contentEnd = centeredMargin
         val contentInsets = Modifier.padding(start = contentStart, end = contentEnd)
+        if (spaceHomeEnabled == true) {
+            val booksById = remember(uiState.books) { uiState.books.associateBy { it.id } }
+            val goalMs = uiState.dailyGoal * 60_000L
+            val weekRead = remember(uiState.weeklyData, goalMs) {
+                uiState.weeklyData.map { if (goalMs > 0L) it.duration >= goalMs else it.duration > 0L }
+            }
+            val todayIndex = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1
+            com.huangder.lumibooks.ui.space.LumiSpaceHome(
+                lastReadBook = lastReadBook,
+                booksById = booksById,
+                todayReadingTimeMs = uiState.todayReadingTime,
+                dailyGoalMinutes = uiState.dailyGoal,
+                weekRead = weekRead,
+                todayIndex = todayIndex,
+                streakDays = uiState.streakDays,
+                avatarUri = uiState.avatarUri,
+                onOpenBook = { book, bounds -> onNavigateToReader(book, bounds) },
+                onOpenNotes = { book ->
+                    context.startActivity(
+                        android.content.Intent(context, com.huangder.lumibooks.ui.bookshelf.BookNotesActivity::class.java)
+                            .putExtra(com.huangder.lumibooks.ui.bookshelf.BookNotesActivity.EXTRA_BOOK_ID, book.id)
+                    )
+                },
+                onImportClick = onImportClick,
+                onOpenGoal = { setShowGoalSheet(true) },
+                onAvatarClick = {
+                    context.startActivity(
+                        android.content.Intent(context, com.huangder.lumibooks.ui.settings.SettingsActivity::class.java)
+                    )
+                },
+                onTabBarVisibleChange = onTabBarVisibleChange,
+                viewModel = spaceViewModel,
+                recentBooks = remember(recentBooks) { recentBooks.filter { it.lastReadTime > 0L } },
+                onOpenDrawer = { com.huangder.lumibooks.ui.bookshelf.AnnotationFeedActivity.start(context) }
+            )
+        }
+        if (spaceHomeEnabled == false) {
         OverscrollBounce(
             modifier = Modifier.fillMaxSize(),
             state = bounceState,
@@ -350,6 +389,7 @@ fun HomeScreen(
                 statusBarTopPadding = statusBarTopPadding
             )
         }
+        } // classic home
 
         if (renderReadingGoalSheet) {
             ReadingGoalSheet(

@@ -216,6 +216,10 @@ class HomeViewModel @Inject constructor(
     private val importPipeline: BookImportPipeline,
     private val openingSnapshotStore: com.huangder.lumibooks.ui.reader.ReaderOpeningSnapshotStore
 ) : ViewModel() {
+    /** True while LUMI Space is the home page; the home tab is then labelled "Space". */
+    val spaceHomeEnabled: StateFlow<Boolean> = dataStoreManager.spaceHomeEnabled
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     /** Live WebDAV sync progress for the bookshelf banner and status sheet. */
     val webdavSyncStatus: StateFlow<com.huangder.lumibooks.data.sync.WebdavSyncStatus>
         get() = webdavSyncManager.status

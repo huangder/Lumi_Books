@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 一、日常问候 001–015 -->
+    <string-array name="space_slogans_daily">
+        <item>很高興，又與你見面。</item>
+        <item>今天，想讀點什麼？</item>
+        <item>好久不見，書頁依舊。</item>
+        <item>歡迎回到你的閱讀世界。</item>
+        <item>今天也是適合閱讀的一天。</item>
+        <item>你來啦，書正等著你。</item>
+        <item>不妨讀上幾頁。</item>
+        <item>又見面了，最近讀得還好嗎？</item>
+        <item>今天，想去哪個故事裡走走？</item>
+        <item>歡迎回來，隨意坐坐。</item>
+        <item>翻開書頁，遇見新的自己。</item>
+        <item>今天的故事，由你挑選。</item>
+        <item>留一點閱讀時間給自己吧。</item>
+        <item>很開心，今天也有你的身影。</item>
+        <item>一切如常，書香依舊。</item>
+    </string-array>
+
+    <!-- 二、清晨与晨光 016–030 -->
+    <string-array name="space_slogans_morning">
+        <item>早安，願今天有書相伴。</item>
+        <item>晨光正好，適合翻開一頁。</item>
+        <item>新的一天，從一段文字開始。</item>
+        <item>讀幾行文字，再去擁抱世界。</item>
+        <item>清晨的書頁，有一種特別的安靜。</item>
+        <item>早安，今天也有新的故事。</item>
+        <item>把第一道晨光留給自己。</item>
+        <item>趁世界還沒喧囂起來，先讀一會吧。</item>
+        <item>陽光與文字，都是今天的禮物。</item>
+        <item>在晨光裡，慢慢醒來。</item>
+        <item>今天的第一章，已經開啟。</item>
+        <item>願清晨的文字，給你一整天的好心情。</item>
+        <item>新的一天，不妨從喜歡的書開始。</item>
+        <item>一杯清茶，幾頁好書。</item>
+        <item>早安，願今日有所讀，亦有所獲。</item>
+    </string-array>
+
+    <!-- 三、午后与闲暇 031–045 -->
+    <string-array name="space_slogans_afternoon">
+        <item>午後正好，讀點喜歡的文字。</item>
+        <item>偷得浮生半日閒。</item>
+        <item>為忙碌的生活留一點空白。</item>
+        <item>此刻，不妨與書獨處。</item>
+        <item>把午後的時間交給故事。</item>
+        <item>今日閒暇，宜讀書。</item>
+        <item>在文字裡度過一小段午後。</item>
+        <item>一點閒暇，一點書香。</item>
+        <item>不趕時間，只讀喜歡的章節。</item>
+        <item>午後的陽光，恰好落在書頁上。</item>
+        <item>忙裡偷閒，也是一種生活。</item>
+        <item>暫別日常，去書裡逛逛。</item>
+        <item>為平凡的午後添一點樂趣。</item>
+        <item>無事小坐，有書可讀。</item>
+        <item>把此刻過成自己喜歡的樣子。</item>
+    </string-array>
+
+    <!-- 四、夜晚与晚安 046–060 -->
+    <string-array name="space_slogans_night">
+        <item>夜深了，願有文字陪著你。</item>
+        <item>把今天最後一點時間留給自己。</item>
+        <item>道晚安之前，再讀一頁。</item>
+        <item>夜色溫柔，故事未眠。</item>
+        <item>今晚，想與哪個故事相遇？</item>
+        <item>一日將盡，書頁仍有餘溫。</item>
+        <item>在安靜的夜裡，聽文字說話。</item>
+        <item>今夜，宜讀書，宜好夢。</item>
+        <item>星光之外，還有文字的光。</item>
+        <item>把白天的喧囂留在書外。</item>
+        <item>讀完這一頁，就去做個好夢。</item>
+        <item>夜晚是屬於自己的時間。</item>
+        <item>月色正好，書也在身旁。</item>
+        <item>讓喜歡的文字為今天收尾。</item>
+        <item>故事明天可以繼續，今晚早點休息。</item>
+    </string-array>
+
+    <!-- 五、诗意与文学 061–075 -->
+    <string-array name="space_slogans_literary">
+        <item>書頁之間，另有天地。</item>
+        <item>一方書頁，萬般世界。</item>
+        <item>字裡行間，自有山海。</item>
+        <item>還沒抵達的遠方，可以先在書中遇見。</item>
+        <item>世界很大，幸好還有書。</item>
+        <item>讀書，是一場不需行囊的遠行。</item>
+        <item>方寸之間，亦可見天地遼闊。</item>
+        <item>有些風景，只在文字裡盛開。</item>
+        <item>每一次翻頁，都是一次小小的出發。</item>
+        <item>書中的四季，從不匆忙。</item>
+        <item>人間煙火之外，還有詩與遠方。</item>
+        <item>以書為舟，隨心而行。</item>
+        <item>文字無聲，卻能抵達遠方。</item>
+        <item>萬卷之中，總有一處心安。</item>
+        <item>在紙頁之間，遇見另一種人生。</item>
+    </string-array>
+
+    <!-- 六、温暖与陪伴 076–090 -->
+    <string-array name="space_slogans_companion">
+        <item>無論今天過得如何，這裡總有一本書等你。</item>
+        <item>不必讀得很快，喜歡就好。</item>
+        <item>讀多少都好，隨自己的心意。</item>
+        <item>在這裡，你可以保有自己的步調。</item>
+        <item>累了就休息，故事不會走遠。</item>
+        <item>今天也記得對自己好一點。</item>
+        <item>有些文字，恰好懂得此刻的你。</item>
+        <item>願你讀到喜歡，也讀到歡喜。</item>
+        <item>書一直都在，不用急。</item>
+        <item>給自己一個安靜的小角落。</item>
+        <item>偶爾讀讀書，偶爾發發呆。</item>
+        <item>願這一頁，帶給你一點溫暖。</item>
+        <item>不必有什麼收穫，享受閱讀就好。</item>
+        <item>無論何時回來，都有故事相迎。</item>
+        <item>願你在文字裡，找到屬於自己的快樂。</item>
+    </string-array>
+
+    <!-- 七、探索与好奇 091–105 -->
+    <string-array name="space_slogans_curious">
+        <item>下一頁，會發生什麼事呢？</item>
+        <item>今天，去認識一個新的世界吧。</item>
+        <item>也許下一句話，就值得珍藏。</item>
+        <item>好奇心，是最好的書籤。</item>
+        <item>總有一個故事，超乎你的想像。</item>
+        <item>去看看那些不曾見過的風景。</item>
+        <item>試著讀一本計畫之外的書。</item>
+        <item>故事的另一端，有無限可能。</item>
+        <item>今天會遇見怎樣的思想？</item>
+        <item>翻開未知，讓驚喜發生。</item>
+        <item>有趣的世界，不只眼前這一種。</item>
+        <item>下一站，由書頁決定。</item>
+        <item>每本書，都是一份還沒拆開的禮物。</item>
+        <item>走進別人的故事，看看不一樣的人生。</item>
+        <item>保持好奇，世界便永遠新鮮。</item>
+    </string-array>
+
+    <!-- 八、轻松与趣味 106–120 -->
+    <string-array name="space_slogans_playful">
+        <item>今天的精神食糧，準備好了。</item>
+        <item>書架上的故事正在排隊。</item>
+        <item>今天的腦內旅行，目的地未定。</item>
+        <item>不如隨手挑一本？</item>
+        <item>書籤先生還在原地等你。</item>
+        <item>閱讀進度可以慢，快樂不能少。</item>
+        <item>你的書架今天也很熱鬧。</item>
+        <item>今天適合與一本好書不期而遇。</item>
+        <item>要不要看看昨天的故事後來怎麼了？</item>
+        <item>書都買了，不如翻個兩頁。</item>
+        <item>正式進入文字漫遊模式。</item>
+        <item>叮！你的閱讀小世界已開啟。</item>
+        <item>今天的書架，有什麼新鮮事？</item>
+        <item>請選擇今天的心靈度假目的地。</item>
+        <item>人生不能隨時重來，故事倒是可以。</item>
+    </string-array>
+
+    <!-- 九、生活与自我 121–135 -->
+    <string-array name="space_slogans_life">
+        <item>閱讀不是生活的全部，卻能豐富生活。</item>
+        <item>日子慢慢過，書也慢慢讀。</item>
+        <item>在別人的故事裡，思考自己的人生。</item>
+        <item>保持熱愛，也保持好奇。</item>
+        <item>願你擁有豐富而自由的內心。</item>
+        <item>生活之外，給自己留一片天地。</item>
+        <item>有些答案，藏在還沒翻開的書裡。</item>
+        <item>閱讀，讓平凡的日子多一種可能。</item>
+        <item>做一個有趣的人，讀一些有趣的書。</item>
+        <item>願你的精神世界始終豐盈。</item>
+        <item>不必走得很遠，也能看見世界。</item>
+        <item>在尋常的日子裡，收藏不尋常的文字。</item>
+        <item>生活有許多章節，每一章都值得細讀。</item>
+        <item>保持獨立思考，也保留浪漫想像。</item>
+        <item>願你既熱愛生活，也熱愛書中的世界。</item>
+    </string-array>
+
+    <!-- 十、LUMI 品牌专属 136–150 -->
+    <string-array name="space_slogans_brand">
+        <item>歡迎來到 LUMI，你的文字棲息地。</item>
+        <item>一點微光，一頁好書。</item>
+        <item>LUMI 與你，共讀人間。</item>
+        <item>今天，也讓文字照亮生活。</item>
+        <item>在 LUMI，安放你的閱讀時光。</item>
+        <item>每一頁文字，都有自己的光。</item>
+        <item>屬於你的閱讀宇宙，永遠開放。</item>
+        <item>讓書頁之間的微光，成為生活的一部分。</item>
+        <item>這裡收藏書籍，也收藏你的時光。</item>
+        <item>歡迎回到屬於你的心靈角落。</item>
+        <item>循著文字的微光，前往更大的世界。</item>
+        <item>LUMI 不只收藏故事，也見證你的閱讀旅程。</item>
+        <item>你的世界，不止於書頁。</item>
+        <item>與文字相遇，與生活相擁。</item>
+        <item>萬千世界，於此翻開。</item>
+    </string-array>
+</resources>

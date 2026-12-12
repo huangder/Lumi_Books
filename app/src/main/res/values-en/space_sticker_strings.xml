@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_sticker_category_clips">Clips &amp; Tape</string>
+    <string name="space_sticker_category_plants">Plants</string>
+    <string name="space_sticker_category_flowers">Flowers</string>
+    <string name="space_sticker_category_animals">Animals</string>
+    <string name="space_sticker_category_stationery">Stationery</string>
+    <string name="space_sticker_category_reading">Reading</string>
+    <string name="space_sticker_category_food">Food</string>
+    <string name="space_sticker_category_weather">Weather</string>
+    <string name="space_sticker_category_doodles">Doodles</string>
+    <string name="space_sticker_category_labels">Paper</string>
+    <string name="space_sticker_recent">Recent</string>
+    <string name="space_sticker_mine">Mine</string>
+    <string name="space_sticker_import">Import image</string>
+    <string name="space_sticker_recent_empty">No stickers used yet. Pick one you like and put it on the wall.</string>
+    <string name="space_sticker_hint">Drag out to place, tap to stick in the middle</string>
+    <string name="space_sticker_premium">Premium sticker</string>
+</resources>

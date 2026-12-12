@@ -186,7 +186,9 @@ class PortableSnapshotManager internal constructor(
                 highlightRuleExclusions = database.highlightRuleDao().getAllExclusions(),
                 journalEvents = database.readingJournalDao().getAll(),
                 vocabulary = database.vocabularyDao().getAll(),
-                personalDictionary = if (includePersonalDictionary) database.personalDictionaryDao().getAll() else null
+                personalDictionary = if (includePersonalDictionary) database.personalDictionaryDao().getAll() else null,
+                spaceReflections = database.spaceReflectionDao().getAll(),
+                spaceWallItems = database.spaceWallDao().getAll()
             ),
             assetSources = sources,
             originalPreferences = originalPreferences,
@@ -270,6 +272,8 @@ class PortableSnapshotManager internal constructor(
                     database.highlightRuleDao().clearRules()
                     database.readingJournalDao().deleteAll()
                     database.vocabularyDao().deleteAll()
+                    database.spaceReflectionDao().deleteAll()
+                    database.spaceWallDao().deleteAll()
                 }
                 if (restoredBooks.isNotEmpty()) bookDao.upsertBooks(restoredBooks)
                 val knownFolderIds = if (replace) emptySet() else existingFolders.mapTo(mutableSetOf()) { it.id }
@@ -345,6 +349,8 @@ class PortableSnapshotManager internal constructor(
                 }
                 applyJournalEvents(snapshot.journalEvents, replace)
                 applyVocabulary(snapshot.vocabulary, replace)
+                applySpaceReflections(snapshot.spaceReflections, replace)
+                applySpaceWallItems(snapshot.spaceWallItems, replace)
                 snapshot.personalDictionary?.let {
                     database.personalDictionaryDao().applySnapshot(it, replace)
                 }
@@ -614,6 +620,27 @@ class PortableSnapshotManager internal constructor(
         val existing = if (replace) emptyMap() else dao.getAll().associateBy { it.normalized }
         val accepted = words.groupBy { it.normalized }.values.map { copies -> copies.maxBy { it.updatedAt } }
             .filter { word -> (existing[word.normalized]?.updatedAt ?: Long.MIN_VALUE) <= word.updatedAt }
+        if (accepted.isNotEmpty()) dao.upsertAll(accepted)
+    }
+
+    /** Reflections keep their own ids across devices; the newer edit (or deletion) wins. */
+    private suspend fun applySpaceReflections(
+        reflections: List<com.huangder.lumibooks.data.local.entity.SpaceReflectionEntity>,
+        replace: Boolean
+    ) {
+        if (reflections.isEmpty()) return
+        val dao = database.spaceReflectionDao()
+        val existing = if (replace) emptyMap() else dao.getAll().associateBy { it.id }
+        val accepted = reflections.filter { (existing[it.id]?.updatedAt ?: Long.MIN_VALUE) <= it.updatedAt }
+        if (accepted.isNotEmpty()) dao.upsertAll(accepted)
+    }
+
+    /** Wall items keep their ids across devices; the newer move (or removal) wins. */
+    private suspend fun applySpaceWallItems(items: List<com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity>, replace: Boolean) {
+        if (items.isEmpty()) return
+        val dao = database.spaceWallDao()
+        val existing = if (replace) emptyMap() else dao.getAll().associateBy { it.id }
+        val accepted = items.filter { (existing[it.id]?.updatedAt ?: Long.MIN_VALUE) <= it.updatedAt }
         if (accepted.isNotEmpty()) dao.upsertAll(accepted)
     }
 

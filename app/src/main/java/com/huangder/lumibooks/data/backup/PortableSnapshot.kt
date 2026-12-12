@@ -84,7 +84,9 @@ data class PortableSnapshot(
     val annotationTagsWithoutGroupId: Set<String> = emptySet(),
     val journalEvents: List<ReadingJournalEventEntity> = emptyList(),
     val vocabulary: List<VocabularyWordEntity> = emptyList(),
-    val personalDictionary: List<PersonalDictionaryEntryEntity>? = null
+    val personalDictionary: List<PersonalDictionaryEntryEntity>? = null,
+    val spaceReflections: List<com.huangder.lumibooks.data.local.entity.SpaceReflectionEntity> = emptyList(),
+    val spaceWallItems: List<com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity> = emptyList()
 ) {
     fun toJson(): String = JSONObject().apply {
         put("schemaVersion", schemaVersion)
@@ -119,6 +121,8 @@ data class PortableSnapshot(
         if (journalEvents.isNotEmpty()) put("journalEvents", journalEvents.toJsonArray(::journalEventToJson))
         if (vocabulary.isNotEmpty()) put("vocabulary", vocabulary.toJsonArray(::vocabularyToJson))
         personalDictionary?.let { put("personalDictionary", personalDictionaryToJson(it)) }
+        if (spaceReflections.isNotEmpty()) put("spaceReflections", spaceReflections.toJsonArray(::spaceReflectionToJson))
+        if (spaceWallItems.isNotEmpty()) put("spaceWallItems", spaceWallItems.toJsonArray(::spaceWallItemToJson))
     }.toString()
 
     companion object {
@@ -163,7 +167,9 @@ data class PortableSnapshot(
                 vocabulary = root.array("vocabulary").mapObjects(::vocabularyFromJson),
                 personalDictionary = if (root.has("personalDictionary")) {
                     personalDictionaryFromJson(root.getJSONArray("personalDictionary"))
-                } else null
+                } else null,
+                spaceReflections = root.array("spaceReflections").mapObjects(::spaceReflectionFromJson),
+                spaceWallItems = root.array("spaceWallItems").mapObjects(::spaceWallItemFromJson)
             ).flattenLegacyTagHierarchy()
         }
     }
@@ -417,6 +423,37 @@ private fun vocabularyFromJson(json: JSONObject) = VocabularyWordEntity(
     locatorJson = json.nullableString("locatorJson"), lookupCount = json.optInt("lookupCount", 1),
     mastered = json.optBoolean("mastered"), createdAt = json.optLong("createdAt"),
     updatedAt = json.optLong("updatedAt", json.optLong("createdAt")), deleted = json.optBoolean("deleted")
+)
+
+private fun spaceReflectionToJson(item: com.huangder.lumibooks.data.local.entity.SpaceReflectionEntity) = JSONObject().apply {
+    put("id", item.id); put("kind", item.kind); put("text", item.text)
+    putNullable("noteSyncId", item.noteSyncId); putNullable("bookId", item.bookId)
+    put("createdAt", item.createdAt); put("updatedAt", item.updatedAt); put("deleted", item.deleted)
+}
+
+private fun spaceReflectionFromJson(json: JSONObject) = com.huangder.lumibooks.data.local.entity.SpaceReflectionEntity(
+    id = json.getString("id"), kind = json.optString("kind"), text = json.optString("text"),
+    noteSyncId = json.nullableString("noteSyncId"), bookId = json.nullableString("bookId"),
+    createdAt = json.optLong("createdAt"), updatedAt = json.optLong("updatedAt", json.optLong("createdAt")),
+    deleted = json.optBoolean("deleted")
+)
+
+private fun spaceWallItemToJson(item: com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity) = JSONObject().apply {
+    put("id", item.id); put("type", item.type); putNullable("refId", item.refId); putNullable("text", item.text)
+    put("x", item.x.toDouble()); put("y", item.y.toDouble()); put("rotation", item.rotation.toDouble())
+    put("scale", item.scale.toDouble()); put("z", item.z); putNullable("clip", item.clip)
+    put("clipOffset", item.clipOffset.toDouble()); put("styleJson", item.styleJson); put("locked", item.locked)
+    put("createdAt", item.createdAt); put("updatedAt", item.updatedAt); put("deleted", item.deleted)
+}
+
+private fun spaceWallItemFromJson(json: JSONObject) = com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity(
+    id = json.getString("id"), type = json.optString("type"), refId = json.nullableString("refId"),
+    text = json.nullableString("text"), x = json.optDouble("x").toFloat(), y = json.optDouble("y").toFloat(),
+    rotation = json.optDouble("rotation").toFloat(), scale = json.optDouble("scale", 1.0).toFloat(),
+    z = json.optInt("z"), clip = json.nullableString("clip"), clipOffset = json.optDouble("clipOffset", 0.0).toFloat(),
+    styleJson = json.optString("styleJson"), locked = json.optBoolean("locked"),
+    createdAt = json.optLong("createdAt"), updatedAt = json.optLong("updatedAt", json.optLong("createdAt")),
+    deleted = json.optBoolean("deleted")
 )
 
 private fun tombstoneToJson(item: SyncTombstoneEntity) = JSONObject().apply {

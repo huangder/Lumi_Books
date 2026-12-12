@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_composer_place">붙이기</string>
+    <string name="space_composer_save">저장</string>
+    <string name="space_composer_title_edit_text">텍스트 수정</string>
+    <string name="space_composer_title_edit_note">메모 수정</string>
+    <string name="space_composer_font">글꼴</string>
+    <string name="space_composer_text_color">글자 색</string>
+    <string name="space_composer_align">정렬</string>
+    <string name="space_composer_align_end">오른쪽 정렬</string>
+    <string name="space_composer_edge_color">테두리 색</string>
+    <string name="space_composer_edge_width">테두리 두께</string>
+    <string name="space_composer_clip_desc">메모에 클립 꽂기</string>
+    <string name="space_composer_color_white">흰색</string>
+    <string name="space_composer_color_dark">차콜</string>
+    <string name="space_composer_color_orange">주황</string>
+    <string name="space_composer_color_yellow">버터</string>
+    <string name="space_composer_color_mint">민트</string>
+    <string name="space_composer_color_sky">하늘</string>
+    <string name="space_composer_color_lavender">라벤더</string>
+    <string name="space_composer_color_red">빨강</string>
+    <string name="space_composer_color_blue">파랑</string>
+    <string name="space_composer_color_green">초록</string>
+    <string name="space_composer_color_brown">갈색</string>
+    <string name="space_composer_color_pink">분홍</string>
+    <string name="space_composer_color_ink">먹색</string>
+    <string name="space_composer_paper_cream">크림</string>
+    <string name="space_composer_paper_kraft">크라프트</string>
+    <string name="space_composer_paper_grid">모눈</string>
+    <string name="space_composer_mine_empty">아직 내 스티커가 없어요. \'사진\'에서 가져오면 여기에 나타나요.</string>
+    <string name="space_composer_photo_empty">앨범이나 파일에서 이미지를 골라 주세요</string>
+    <string name="space_composer_album">앨범</string>
+    <string name="space_composer_file">파일</string>
+    <string name="space_composer_imports_left">무료 버전은 %1$d장 더 가져올 수 있어요</string>
+    <string name="space_composer_crop">자르기 비율</string>
+    <string name="space_composer_ratio_original">원본</string>
+</resources>

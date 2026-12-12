@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="space_text_title_text">Text</string>
+    <string name="space_text_title_note">Note</string>
+    <string name="space_text_hint_text">Write something…</string>
+    <string name="space_text_hint_note">Jot it down…</string>
+    <string name="space_text_size">Size</string>
+    <string name="space_text_align_start">Align left</string>
+    <string name="space_text_align_center">Centered</string>
+    <string name="space_text_clip">Paperclip</string>
+    <string name="space_text_color_desc">Colour</string>
+    <string name="space_text_paper_desc">Paper</string>
+</resources>
