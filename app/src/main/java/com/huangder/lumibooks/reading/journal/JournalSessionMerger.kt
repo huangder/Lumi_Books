@@ -8,6 +8,9 @@ import java.time.ZoneId
 internal object JournalSessionMerger {
     /** A pause up to this long (switching apps briefly, a dimmed screen) continues the session. */
     const val MAX_GAP_MS = 2L * 60 * 1000
+    private const val MIN_DURATION_MS = 60_000L
+
+    fun shouldPersist(session: ReadingJournalEventEntity): Boolean = session.durationMs >= MIN_DURATION_MS
 
     fun extend(
         open: ReadingJournalEventEntity?,

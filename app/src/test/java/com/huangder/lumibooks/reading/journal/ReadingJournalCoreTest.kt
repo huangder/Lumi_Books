@@ -26,6 +26,19 @@ class ReadingJournalCoreTest {
         assertEquals(2 * 60_000L, second.durationMs)
     }
 
+    @Test fun sessionNeedsOneMinuteOfActivityBeforeItCanBeSaved() {
+        val start = at("2026-11-08", 9)
+        val first = extend(null, "a", false, start, start + 15_000)
+        val second = extend(first, "a", false, start + 60_000, start + 104_999)
+        assertFalse(JournalSessionMerger.shouldPersist(first))
+        assertFalse(JournalSessionMerger.shouldPersist(second))
+
+        val atThreshold = extend(second, "a", false, start + 104_999, start + 105_000)
+        assertTrue(JournalSessionMerger.shouldPersist(atThreshold))
+        assertEquals(first.id, atThreshold.id)
+        assertEquals(60_000L, atThreshold.durationMs)
+    }
+
     @Test fun longPausesOtherBooksModesAndNewDaysStartNewSessions() {
         val open = extend(null, "a", false, at("2026-11-08", 9), at("2026-11-08", 9, 10))
         assertNotEquals(open.id, extend(open, "a", false, at("2026-11-08", 9, 15), at("2026-11-08", 9, 16)).id)
