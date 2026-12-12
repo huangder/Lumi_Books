@@ -528,9 +528,8 @@ fun MainNavGraph(
             libraryPreparation.await()
             readerPreparation.await()
         }
-        if (motionEnabled) {
-            mainTabSelection.prepareFirstSelection(mainPagerState, initialPage = selectedTab)
-        }
+        // The pager has already drawn each tab under the splash. Selecting them here
+        // would resume hidden pages and block interaction on three invisible fades.
         latestStartupContentDrawn?.invoke()
     }
     val selectTab: (Int) -> Unit = { index ->
