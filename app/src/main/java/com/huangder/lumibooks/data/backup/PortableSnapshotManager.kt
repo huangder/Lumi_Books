@@ -188,7 +188,9 @@ class PortableSnapshotManager internal constructor(
                 vocabulary = database.vocabularyDao().getAll(),
                 personalDictionary = if (includePersonalDictionary) database.personalDictionaryDao().getAll() else null,
                 spaceReflections = database.spaceReflectionDao().getAll(),
-                spaceWallItems = database.spaceWallDao().getAll()
+                spaceWallItems = database.spaceWallDao().getAll().map { item ->
+                    item.toPortableSpacePhoto(context.filesDir) { owner, file -> addFile(SPACE_PHOTO_ASSET_KIND, owner, file) }
+                }
             ),
             assetSources = sources,
             originalPreferences = originalPreferences,
@@ -350,7 +352,7 @@ class PortableSnapshotManager internal constructor(
                 applyJournalEvents(snapshot.journalEvents, replace)
                 applyVocabulary(snapshot.vocabulary, replace)
                 applySpaceReflections(snapshot.spaceReflections, replace)
-                applySpaceWallItems(snapshot.spaceWallItems, replace)
+                applySpaceWallItems(snapshot.spaceWallItems, replace, assetPaths)
                 snapshot.personalDictionary?.let {
                     database.personalDictionaryDao().applySnapshot(it, replace)
                 }
@@ -492,7 +494,8 @@ class PortableSnapshotManager internal constructor(
             "folder_cover" to covers,
             "avatar" to File(context.filesDir, "avatars"),
             "font" to File(context.filesDir, "fonts"),
-            "reader_background" to File(context.filesDir, "reader_backgrounds")
+            "reader_background" to File(context.filesDir, "reader_backgrounds"),
+            SPACE_PHOTO_ASSET_KIND to File(context.filesDir, SPACE_PHOTO_DIR)
         )
     }
 
@@ -504,6 +507,8 @@ class PortableSnapshotManager internal constructor(
             "avatar" -> File(root, "avatar.jpg")
             "folder_cover" -> File(root, "folder_custom_${owner}_${asset.sha256}.$extension")
             "book_cover" -> File(root, "custom_${owner}_${asset.sha256}.$extension")
+            // Same name as on the source device, so the photo library lines up too.
+            SPACE_PHOTO_ASSET_KIND -> File(root, "$owner.$extension")
             else -> File(root, asset.fileName)
         }
     }
@@ -636,11 +641,17 @@ class PortableSnapshotManager internal constructor(
     }
 
     /** Wall items keep their ids across devices; the newer move (or removal) wins. */
-    private suspend fun applySpaceWallItems(items: List<com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity>, replace: Boolean) {
+    private suspend fun applySpaceWallItems(
+        items: List<com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity>,
+        replace: Boolean,
+        assetPaths: Map<String, String>
+    ) {
         if (items.isEmpty()) return
         val dao = database.spaceWallDao()
-        val existing = if (replace) emptyMap() else dao.getAll().associateBy { it.id }
+        val local = dao.getAll().associateBy { it.id }
+        val existing = if (replace) emptyMap() else local
         val accepted = items.filter { (existing[it.id]?.updatedAt ?: Long.MIN_VALUE) <= it.updatedAt }
+            .map { it.fromPortableSpacePhoto(context.filesDir, assetPaths, local[it.id]) }
         if (accepted.isNotEmpty()) dao.upsertAll(accepted)
     }
 
