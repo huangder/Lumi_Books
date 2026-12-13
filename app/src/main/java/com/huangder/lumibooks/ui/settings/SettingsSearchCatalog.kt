@@ -178,6 +178,7 @@ internal fun settingsSearchCatalog(
     val backup = page(R.string.category_backup, "backup", Icon.Backup, Tile.Teal, "bei fen yu hui fu | bei fen yu huan yuan")
     backup.row(R.string.backup_data_action, "bei fen shu ju")
     backup.row(R.string.restore_data_action, "hui fu shu ju | huan yuan shu ju")
+    backup.row(R.string.scheduled_backup, "ding shi ben di bei fen | zi dong bei fen | auto backup")
 
     val services = page(R.string.category_third_party_services, "third_party_services", Icon.Services, Tile.Cyan, "di san fang fu wu")
     services.action(R.string.dictionary_title, "ci dian | zi dian") { openDictionarySettings(context) }

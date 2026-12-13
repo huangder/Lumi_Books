@@ -91,6 +91,7 @@ class SettingsViewModel @Inject constructor(
     private val webdavAutoSyncScheduler: com.huangder.lumibooks.data.sync.WebdavAutoSyncScheduler,
     private val floatingSubtitleOverlayController: FloatingSubtitleOverlayController,
     private val backupArchiveManager: BackupArchiveManager,
+    internal val backupSchedule: com.huangder.lumibooks.data.backup.BackupSchedule,
     private val dictionaryRepository: com.huangder.lumibooks.dictionary.DictionaryRepository,
     private val highlightRuleRepository: com.huangder.lumibooks.domain.repository.HighlightRuleRepository,
     private val openingSnapshotStore: com.huangder.lumibooks.ui.reader.ReaderOpeningSnapshotStore,

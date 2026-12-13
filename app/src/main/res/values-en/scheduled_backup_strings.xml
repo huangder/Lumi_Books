@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scheduled_backup">Scheduled local backup</string>
+    <string name="scheduled_backup_hint">Includes book files. Battery saving may delay the daily backup.</string>
+    <string name="scheduled_backup_folder">Backup folder</string>
+    <string name="scheduled_backup_pick">Choose a local folder</string>
+    <string name="scheduled_backup_time">Daily backup time</string>
+    <string name="scheduled_backup_keep">Recent backups to keep</string>
+    <string name="scheduled_backup_all">All</string>
+    <string name="scheduled_backup_policy">After verifying a new backup, Lumi only removes older automatic backups made by this device in this folder.</string>
+    <string name="scheduled_backup_saved">%1$s · Backup saved</string>
+    <string name="scheduled_backup_access">%1$s · Access lost. Choose the folder again.</string>
+    <string name="scheduled_backup_failed">%1$s · Backup failed. Check free space and folder access.</string>
+    <string name="scheduled_backup_pending">%1$s · Backup saved. Some old backups could not be removed.</string>
+    <string name="scheduled_backup_error">Could not set up backups. Choose a writable local folder.</string>
+</resources>

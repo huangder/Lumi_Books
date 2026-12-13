@@ -2365,6 +2365,9 @@ fun BackupRestoreDetail(viewModel: SettingsViewModel) {
 
     Spacer(Modifier.height(AppSpace.md))
 
+    ScheduledBackupSettings(viewModel.backupSchedule)
+    Spacer(Modifier.height(AppSpace.md))
+
     // 备份说明
     DetailCard {
         Column(Modifier.fillMaxWidth().padding(AppSpace.md)) {
