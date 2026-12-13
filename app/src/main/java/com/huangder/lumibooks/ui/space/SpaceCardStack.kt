@@ -1,6 +1,6 @@
 package com.huangder.lumibooks.ui.space
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -56,11 +56,14 @@ import kotlin.math.sign
 /** How far each card behind sits above the one in front, so its top edge peeks out. */
 internal val StackPeekStep = 9.dp
 
+internal fun stackDestination(front: Int, count: Int, drag: Float): Int =
+    (front + if (drag > 0f) count - 1 else 1) % count
+
 /**
  * A pile of cards, like a stacked home-screen widget turned on its side. The front card follows a
  * horizontal swipe and tilts with it; past a third of the width (or on a fling) it flies off and
- * slips back under the pile while the next card rises into place. Either direction advances, and
- * the pile loops. The cards behind peek out over the top edge, a little smaller, turned a few
+ * slips back under the pile while the next card rises into place. A right swipe draws the last
+ * card out from underneath. The cards behind peek out over the top edge, a little smaller, turned a few
  * degrees and veiled. Vertical swipes are left to whatever scrolls around the pile.
  *
  * [equalHeights]: the pile takes the height of its tallest card seen so far and every card fills
@@ -93,7 +96,8 @@ internal fun SpaceCardStack(
     var leaving by remember { mutableStateOf<Int?>(null) }
     var leaveFromX by remember { mutableFloatStateOf(0f) }
     var leaveT by remember { mutableFloatStateOf(0f) }
-    val fade = remember { Animatable(1f) }
+    var fade by remember { mutableFloatStateOf(1f) }
+    var drawingPrevious by remember { mutableStateOf(false) }
     var widthPx by remember { mutableFloatStateOf(1f) }
     var tallest by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -109,19 +113,42 @@ internal fun SpaceCardStack(
         rise = 0f
         leaving = null
         leaveT = 0f
+        drawingPrevious = false
+        fade = 1f
     }
 
-    fun advance(velocity: Float) {
+    androidx.compose.runtime.LaunchedEffect(count, motion, fadeOnly) {
+        interrupt()
+        dragX = 0f
+        front %= count
+    }
+
+    fun advance() {
         interrupt()
         val old = front % latestCount
-        val next = (old + 1) % latestCount
+        val next = stackDestination(old, latestCount, dragX)
         if (!latestMotion) {
             settleJob = scope.launch {
-                if (latestFadeOnly) fade.animateTo(0f, tween(75))
+                if (latestFadeOnly) animate(1f, 0f, animationSpec = tween(75)) { v, _ -> fade = v }
                 front = next
                 latestOnFront(next)
                 dragX = 0f
-                if (latestFadeOnly) fade.animateTo(1f, tween(75))
+                if (latestFadeOnly) animate(0f, 1f, animationSpec = tween(75)) { v, _ -> fade = v }
+            }
+            return
+        }
+        if (dragX > 0f) {
+            // Clear the front card's left edge before changing the draw order. The old front
+            // then sinks one slot while the incoming card settles over it from the left.
+            drawingPrevious = true
+            settleJob = scope.launch {
+                animate(dragX, widthPx * 0.62f, animationSpec = tween(100)) { v, _ -> dragX = v }
+                front = next
+                latestOnFront(next)
+                dragX = 0f
+                animate(0f, 1f, animationSpec = tween(210, easing = FastOutSlowInEasing)) { v, _ -> leaveT = v }
+                drawingPrevious = false
+                leaveT = 0f
             }
             return
         }
@@ -148,7 +175,10 @@ internal fun SpaceCardStack(
         interrupt()
         settleJob = scope.launch {
             if (latestMotion) {
-                animate(dragX, 0f, velocity, spring(dampingRatio = 0.72f, stiffness = 480f)) { v, _ -> dragX = v }
+                val direction = sign(dragX)
+                animate(dragX, 0f, velocity, spring(dampingRatio = 0.88f, stiffness = 480f)) { v, _ ->
+                    dragX = direction * (direction * v).coerceAtLeast(0f)
+                }
             } else {
                 dragX = 0f
             }
@@ -180,7 +210,7 @@ internal fun SpaceCardStack(
                 // Remember the tallest card seen so the pile never shrinks under the finger.
                 if (equalHeights && it.height > tallest) tallest = it.height
             }
-            .pointerInput(count) {
+            .pointerInput(count, motion, fadeOnly) {
                 if (count <= 1) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -200,18 +230,20 @@ internal fun SpaceCardStack(
                                 if (abs(total.x) <= abs(total.y) * 1.2f) return@awaitEachGesture
                                 claimed = true
                                 interrupt()
+                                dragX = total.x - sign(total.x) * viewConfiguration.touchSlop
+                                tracker.addPosition(change.uptimeMillis, change.position)
                                 change.consume()
                             }
                         } else {
                             tracker.addPosition(change.uptimeMillis, change.position)
-                            dragX += change.positionChange().x
+                            dragX = (dragX + change.positionChange().x).coerceIn(-widthPx, widthPx)
                             change.consume()
                         }
                     }
                     if (!claimed) return@awaitEachGesture
                     val velocity = tracker.calculateVelocity().x
                     val flung = abs(velocity) > 900f * density.density && sign(velocity) == sign(dragX)
-                    if (abs(dragX) > widthPx * 0.35f || flung) advance(velocity) else settleBack(velocity)
+                    if (abs(dragX) > widthPx * 0.35f || flung) advance() else settleBack(velocity)
                 }
             },
         content = {
@@ -248,7 +280,15 @@ internal fun SpaceCardStack(
                             .haze { endDepth * leaveT }
                     } else {
                         fun depth(): Float {
-                            val progress = (abs(dragX) / widthPx).coerceIn(0f, 1f)
+                            if (!motion) return d.toFloat()
+                            if (drawingPrevious && dragX == 0f) {
+                                return if (d == 0) 0.45f * (1f - leaveT) else d - (1f - leaveT) * 0.55f
+                            }
+                            if (dragX > 0f) {
+                                val pull = (dragX / (widthPx * 0.62f)).coerceIn(0f, 1f)
+                                return if (d == count - 1) endDepth + (0.45f - endDepth) * pull else d + 0.45f * pull
+                            }
+                            val progress = (-dragX / widthPx).coerceIn(0f, 1f)
                             return if (d == 0) rise else (d + rise - progress).coerceAtLeast(0f)
                         }
                         Modifier
@@ -259,15 +299,19 @@ internal fun SpaceCardStack(
                                 scaleX = s
                                 scaleY = s
                                 translationY = -stepPx * e.coerceAtMost(peek + 1f)
-                                if (d == 0) {
-                                    translationX = dragX
-                                    rotationZ = dragX / widthPx * 8f + stackTilt(e)
-                                    alpha = fade.value
-                                } else {
-                                    rotationZ = stackTilt(e)
-                                    // Past the peeking cards: one fades in during a swipe, the rest stay hidden.
-                                    alpha = (peek + 1f - e).coerceIn(0f, 1f)
+                                val returning = drawingPrevious && dragX == 0f
+                                val pull = (dragX / (widthPx * 0.62f)).coerceIn(0f, 1f)
+                                translationX = when {
+                                    !motion -> 0f
+                                    returning && d == 0 -> -widthPx * 0.64f * (1f - leaveT)
+                                    returning && d == 1 -> widthPx * 0.38f * (1f - leaveT)
+                                    dragX > 0f && d == count - 1 -> -widthPx * 0.64f * pull
+                                    dragX > 0f && d == 0 -> widthPx * 0.38f * pull
+                                    d == 0 -> dragX
+                                    else -> 0f
                                 }
+                                rotationZ = stackTilt(e) + translationX / widthPx * 8f
+                                alpha = if (d == 0) fade else (peek + 1f - e).coerceIn(0f, 1f)
                             }
                             .haze { depth().coerceAtMost(peek + 1f) }
                     }

@@ -98,4 +98,8 @@
     <string name="space_gate_title">测试码</string>
     <string name="space_gate_wrong">不对哦，再试试</string>
     <string name="space_gate_opened">LUMI Space 已开启</string>
+    <string name="space_font_wenkai">霞鹜文楷</string>
+    <string name="space_auto_cutout">自动抠图</string>
+    <string name="space_cutout_fallback">未识别到清晰主体，已保留原图。</string>
+    <string name="space_export">导出</string>
 </resources>

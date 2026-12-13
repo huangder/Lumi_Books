@@ -5161,7 +5161,7 @@ private fun FontImportNameDialog(
 }
 
 @Composable
-private fun FontButton(
+internal fun FontButton(
     label: String,
     isSelected: Boolean,
     onClick: () -> Unit,

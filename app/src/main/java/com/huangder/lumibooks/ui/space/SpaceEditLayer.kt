@@ -198,6 +198,7 @@ internal fun SpaceEditToolbar(
     modifier: Modifier = Modifier,
     /** Opens the paper picker; null hides the button (e-ink has one paper only). */
     onBackground: (() -> Unit)? = null,
+    onExport: (() -> Unit)? = null,
     canUndo: Boolean = false,
     canRedo: Boolean = false,
     onUndo: () -> Unit = {},
@@ -225,10 +226,11 @@ internal fun SpaceEditToolbar(
             HistoryButton(AppIcons.ArrowClockwise, stringResource(R.string.space_redo_step), canRedo, colors, onRedo)
             Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp).background(colors.cardInkSoft.copy(alpha = 0.25f)))
             if (selected == null) {
-                Text(
+                if (onExport == null) Text(
                     stringResource(R.string.space_edit_hint), color = colors.cardInkSoft, fontSize = 13.sp,
                     modifier = Modifier.padding(start = 12.dp, end = 6.dp)
                 )
+                onExport?.let { ToolbarButton(stringResource(R.string.space_export), colors, it) }
                 onBackground?.let { ToolbarButton(stringResource(R.string.space_background), colors, it) }
                 ToolbarButton(stringResource(R.string.space_scatter), colors, onScatter, accent = true)
             } else {

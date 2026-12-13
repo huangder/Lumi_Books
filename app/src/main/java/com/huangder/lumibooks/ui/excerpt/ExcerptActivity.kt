@@ -192,12 +192,15 @@ fun ExcerptSheet(request: ExcerptRequest, onClose: () -> Unit, glassBackdrop: Ba
 
 
 internal object ExcerptImages {
-    fun write(context: Context, document: ExcerptDocument, share: Boolean, fileNamePrefix: String = "LUMI_excerpt_"): Uri {
+    fun write(context: Context, document: ExcerptDocument, share: Boolean, fileNamePrefix: String = "LUMI_excerpt_"): Uri =
+        writePng(context, share, fileNamePrefix) { document.writePng(it) }
+
+    fun writePng(context: Context, share: Boolean, fileNamePrefix: String, encode: (java.io.OutputStream) -> Unit): Uri {
         if (share) {
             val directory = File(context.cacheDir, "excerpts").apply { mkdirs() }
             val file = File(directory, "$fileNamePrefix${UUID.randomUUID()}.png")
             try {
-                file.outputStream().use { document.writePng(it) }
+                file.outputStream().use(encode)
                 return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             } catch (error: Exception) { file.delete(); throw error }
         }
@@ -212,7 +215,7 @@ internal object ExcerptImages {
         }
         val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
         try {
-            checkNotNull(resolver.openOutputStream(uri)).use { document.writePng(it) }
+            checkNotNull(resolver.openOutputStream(uri)).use(encode)
             if (Build.VERSION.SDK_INT >= 29) resolver.update(uri, ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)
             }, null, null)

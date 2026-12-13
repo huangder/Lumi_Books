@@ -117,3 +117,18 @@ internal const val editionHasSpaceStickerImport: Boolean = false
 
 @Composable
 internal fun rememberSpaceStickerGate(): ((() -> Unit) -> Unit) = { }
+
+internal suspend fun spacePhotoSubject(context: android.content.Context, source: android.graphics.Bitmap): android.graphics.Bitmap? =
+    null
+
+internal const val editionHasSpaceExport = false
+
+@Composable
+internal fun EditionSpaceExport(
+    visible: Boolean,
+    items: List<com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity>,
+    books: Map<String, com.huangder.lumibooks.domain.model.Book>,
+    colors: com.huangder.lumibooks.ui.space.SpaceColors,
+    glass: com.kyant.backdrop.Backdrop?,
+    onDismiss: () -> Unit
+) = Unit

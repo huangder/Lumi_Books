@@ -71,7 +71,8 @@ fun DieCutSticker(
     shadowOffset: Dp = 1.5.dp,
     decodeSize: Int = 512,
     /** Draw the whole sticker as one flat colour (used for lifted shadows). */
-    silhouette: Color? = null
+    silhouette: Color? = null,
+    onReady: ((Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
@@ -96,14 +97,16 @@ fun DieCutSticker(
     }
     val image by produceState(initialValue = spec?.let { rendered.get(it.key) }, spec, decodeSize) {
         val s = spec ?: return@produceState
-        rendered.get(s.key)?.let { value = it; return@produceState }
+        rendered.get(s.key)?.let { value = it; onReady?.invoke(true); return@produceState }
         val source = withContext(Dispatchers.IO) {
+            if (model is Bitmap) return@withContext model
             val request = ImageRequest.Builder(context).data(model).size(decodeSize).allowHardware(false).build()
             ((context.imageLoader.execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
-        } ?: return@produceState
+        } ?: run { onReady?.invoke(false); return@produceState }
         val out = withContext(Dispatchers.Default) { renderDieCut(source, s) }
         rendered.put(s.key, out)
         value = out
+        onReady?.invoke(true)
     }
     Canvas(modifier.onSizeChanged { size = it }) {
         val img = image ?: return@Canvas

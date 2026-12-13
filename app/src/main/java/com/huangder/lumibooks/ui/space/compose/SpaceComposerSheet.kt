@@ -57,7 +57,7 @@ internal fun SpaceComposerSheet(
     onAddText: (text: String, styleJson: String) -> Unit,
     onAddNote: (text: String, styleJson: String) -> Unit,
     onSaveEdit: (id: String, text: String, styleJson: String) -> Unit,
-    onAddPhoto: (uri: android.net.Uri, ratio: String, styleJson: String) -> Unit,
+    onAddPhoto: (photo: android.graphics.Bitmap, ratio: String, cutout: Boolean, styleJson: String) -> Unit,
     onImportBlocked: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,

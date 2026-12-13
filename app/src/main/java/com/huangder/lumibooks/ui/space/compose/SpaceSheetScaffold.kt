@@ -84,6 +84,7 @@ internal fun SpaceSheetScaffold(
     modifier: Modifier = Modifier,
     maxHeightFraction: Float = 0.85f,
     away: () -> Float = { 0f },
+    onHidden: () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -98,6 +99,7 @@ internal fun SpaceSheetScaffold(
             if (eInk) sheetOffset.snapTo(0f) else sheetOffset.animateBottomSheetIn()
         } else {
             if (eInk) sheetOffset.snapTo(1f) else sheetOffset.animateBottomSheetOut()
+            onHidden()
         }
     }
     val visibleState = rememberUpdatedState(visible)

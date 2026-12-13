@@ -98,4 +98,8 @@
     <string name="space_gate_title">Testing code</string>
     <string name="space_gate_wrong">That code doesn\'t match</string>
     <string name="space_gate_opened">LUMI Space is on</string>
+    <string name="space_font_wenkai">LXGW WenKai</string>
+    <string name="space_auto_cutout">Remove background</string>
+    <string name="space_cutout_fallback">No clear subject found. The original photo is shown.</string>
+    <string name="space_export">Export</string>
 </resources>

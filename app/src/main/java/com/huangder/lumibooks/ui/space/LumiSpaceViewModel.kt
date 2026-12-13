@@ -49,6 +49,7 @@ class LumiSpaceViewModel @Inject constructor(
 
     /** Premium unlocked; the open-source build reports true. */
     val unlocked: StateFlow<Boolean> = premiumAccess.unlocked
+    val customFonts = dataStoreManager.customFonts
 
     private val _stickers = MutableStateFlow<List<com.huangder.lumibooks.ui.space.stickers.SpaceSticker>>(emptyList())
     val stickers: StateFlow<List<com.huangder.lumibooks.ui.space.stickers.SpaceSticker>> = _stickers.asStateFlow()
@@ -322,6 +323,7 @@ class LumiSpaceViewModel @Inject constructor(
                 rememberRecent(payload.sticker.id)
                 // Photos get a little more room than die-cut art.
                 val style = org.json.JSONObject().put("w", w * 1.25).put("h", h * 1.25).put("file", "$IMPORT_DIR/${file.name}")
+                if (payload.sticker.id.startsWith("cut-")) style.put("cutout", true)
                 // Edge colour and width chosen in the photo sheet.
                 runCatching { org.json.JSONObject(extraStyle) }.getOrNull()?.let { extra ->
                     extra.keys().forEach { key -> style.put(key, extra.get(key)) }
@@ -442,35 +444,35 @@ class LumiSpaceViewModel @Inject constructor(
     /** Non-members may keep a few photo stickers; members and builds without a paywall have no cap. */
     fun canImportMore(): Boolean = unlocked.value || _imported.value.size < FREE_IMPORT_LIMIT
 
-    /** Copies a picked photo into app storage as a sticker (longest side 1024px). */
-    suspend fun importSticker(uri: android.net.Uri, ratio: String = "original"): com.huangder.lumibooks.ui.space.stickers.ImportedSticker? =
-        kotlinx.coroutines.withContext(Dispatchers.IO) {
-            runCatching {
+    private val importMutex = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun importSticker(photo: android.graphics.Bitmap, ratio: String, cutout: Boolean):
+        com.huangder.lumibooks.ui.space.stickers.ImportedSticker? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        importMutex.withLock {
+            if (!canImportMore()) return@withLock null
+            val id = (if (cutout) "cut-" else "") + UUID.randomUUID()
+            val file = java.io.File(importDir, "$id.webp")
+            try {
                 importDir.mkdirs()
-                val resolver = appContext.contentResolver
-                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
-                var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= IMPORT_MAX_SIDE) sample *= 2
-                val decoded = resolver.openInputStream(uri)?.use {
-                    android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
-                } ?: return@runCatching null
-                val scale = minOf(1f, IMPORT_MAX_SIDE.toFloat() / maxOf(decoded.width, decoded.height))
-                val bitmap = if (scale < 1f) {
-                    android.graphics.Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true)
-                } else decoded
-                val oriented = cropToRatio(rotateByExif(bitmap, uri), ratio)
-                val id = UUID.randomUUID().toString()
-                val file = java.io.File(importDir, "$id.webp")
+                val image = if (cutout) photo else cropToRatio(photo, ratio)
                 file.outputStream().use { out ->
                     @Suppress("DEPRECATION")
-                    val format = if (android.os.Build.VERSION.SDK_INT >= 30) android.graphics.Bitmap.CompressFormat.WEBP_LOSSY else android.graphics.Bitmap.CompressFormat.WEBP
-                    oriented.compress(format, 88, out)
+                    val format = when {
+                        android.os.Build.VERSION.SDK_INT < 30 -> android.graphics.Bitmap.CompressFormat.WEBP
+                        cutout -> android.graphics.Bitmap.CompressFormat.WEBP_LOSSLESS
+                        else -> android.graphics.Bitmap.CompressFormat.WEBP_LOSSY
+                    }
+                    check(image.compress(format, 88, out))
                 }
                 refreshImported()
                 com.huangder.lumibooks.ui.space.stickers.ImportedSticker(id, file)
-            }.getOrNull()
+            } catch (error: Exception) {
+                file.delete()
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                null
+            }
         }
+    }
 
     /** Centre crop to "1:1", "3:4" or "4:3" (width:height); "original" keeps the photo as is. */
     private fun cropToRatio(bitmap: android.graphics.Bitmap, ratio: String): android.graphics.Bitmap {
@@ -485,24 +487,6 @@ class LumiSpaceViewModel @Inject constructor(
             val h = (bitmap.width / target).toInt().coerceAtLeast(1)
             android.graphics.Bitmap.createBitmap(bitmap, 0, (bitmap.height - h) / 2, bitmap.width, h)
         }
-    }
-
-    private fun rotateByExif(bitmap: android.graphics.Bitmap, uri: android.net.Uri): android.graphics.Bitmap {
-        val degrees = runCatching {
-            appContext.contentResolver.openInputStream(uri)?.use {
-                when (android.media.ExifInterface(it).getAttributeInt(
-                    android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL
-                )) {
-                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f
-        }.getOrDefault(0f)
-        if (degrees == 0f) return bitmap
-        val m = android.graphics.Matrix().apply { postRotate(degrees) }
-        return android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
     }
 
     private fun refreshImported() {
@@ -712,7 +696,6 @@ class LumiSpaceViewModel @Inject constructor(
         const val MAX_REFLECTION_LENGTH = 500
         private const val INITIAL_COVERS = 6
         const val FREE_IMPORT_LIMIT = 3
-        private const val IMPORT_MAX_SIDE = 1024
         private const val IMPORT_DIR = "space_stickers_imported"
         private const val RECENT_STICKER_LIMIT = 24
         private const val KEY_RECENT_STICKERS = "recent_stickers"

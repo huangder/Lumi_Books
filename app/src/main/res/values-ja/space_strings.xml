@@ -98,4 +98,8 @@
     <string name="space_gate_title">テストコード</string>
     <string name="space_gate_wrong">コードが違います</string>
     <string name="space_gate_opened">LUMI Space をオンにしました</string>
+    <string name="space_font_wenkai">霞鶩文楷</string>
+    <string name="space_auto_cutout">背景を自動で削除</string>
+    <string name="space_cutout_fallback">被写体を識別できなかったため、元の写真を表示しています。</string>
+    <string name="space_export">書き出す</string>
 </resources>
