@@ -89,7 +89,9 @@ class WebdavBookDeletionTest {
             MockWebServer().use { server ->
                 server.dispatcher = object : Dispatcher() {
                     override fun dispatch(request: RecordedRequest): MockResponse = when (request.method) {
-                        "GET" -> MockResponse().setBody(remoteState).setHeader("ETag", "\"stale\"")
+                        "GET" -> if (request.requestUrl?.encodedPath?.endsWith("/state.json") == true) {
+                            MockResponse().setBody(remoteState).setHeader("ETag", "\"stale\"")
+                        } else MockResponse().setResponseCode(404)
                         "MKCOL", "PUT" -> MockResponse().setResponseCode(201)
                         "PROPFIND" -> MockResponse().setResponseCode(207).setBody("<d:multistatus xmlns:d=\"DAV:\"/>")
                         else -> MockResponse().setResponseCode(404)

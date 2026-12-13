@@ -79,6 +79,7 @@
     <string name="space_memory_no_line">아직 하이라이트가 없어요. 읽으며 한 문장을 하이라이트하면 여기에 남아요.</string>
     <string name="space_memory_counts">하이라이트 %1$d개 · 메모 %2$d개</string>
     <string name="space_memory_words_hint">이 책에 한마디…</string>
+    <string name="space_memory_word_deleted">글을 삭제했어요</string>
     <string name="space_memory_all_notes">모든 메모</string>
     <string name="space_memory_take_down">다이어리에서 떼기</string>
     <string name="space_memory_tab_lines">하이라이트</string>

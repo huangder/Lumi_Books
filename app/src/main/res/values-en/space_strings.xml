@@ -79,6 +79,7 @@
     <string name="space_memory_no_line">No highlights yet. Mark a line as you read and it will be kept here.</string>
     <string name="space_memory_counts">%1$d highlights · %2$d notes</string>
     <string name="space_memory_words_hint">Write a line for this book…</string>
+    <string name="space_memory_word_deleted">Entry deleted</string>
     <string name="space_memory_all_notes">All notes</string>
     <string name="space_memory_take_down">Take off the page</string>
     <string name="space_memory_tab_lines">Highlights</string>

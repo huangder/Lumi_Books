@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -239,7 +240,7 @@ fun WallCanvas(
 ) {
     val density = LocalDensity.current
     val visible = remember(items, booksById) {
-        items.filter { it.type != SpaceWallItemEntity.TYPE_BOOK || it.refId in booksById }
+        items.filter { !it.deleted && (it.type != SpaceWallItemEntity.TYPE_BOOK || it.refId in booksById) }
     }
     val latestItems by rememberUpdatedState(visible)
     val latestActions by rememberUpdatedState(actions)
@@ -288,7 +289,37 @@ fun WallCanvas(
         leavingSurface = null
     }
     val texture by rememberWallTexture(shownSurface)
-    val leavingTexture by rememberWallTexture(leavingSurface ?: shownSurface)
+    val leavingTexture = leavingSurface?.let { rememberWallTexture(it).value }
+
+    // Keep a band of off-screen items warm. Recompose only when membership changes,
+    // never for each pixel of the pan. Hit testing and exports still see the whole wall.
+    val entries = remember(visible) {
+        visible.mapIndexed { index, row ->
+            val (w, h) = WallPlacement.footprint(row.type, row.styleJson)
+            WallEntry(index, row, hypot(w, h) / 2f + 32f)
+        }
+    }
+    val inView by remember(entries, view, density, interaction) {
+        derivedStateOf {
+            val size = view.size
+            if (entries.size <= 40) entries
+            else if (size == IntSize.Zero || view.screenOffset() == Offset.Unspecified) emptyList()
+            else {
+                val start = view.toWall(Offset.Zero, density.density)
+                val end = view.toWall(Offset(size.width.toFloat(), size.height.toFloat()), density.density)
+                entries.filter { entry ->
+                    val row = entry.row
+                    if (row.id == interaction.liftedId || row.id == interaction.poppedId) true
+                    else {
+                        val t = interaction.pending[row.id]
+                        val padding = entry.radius * (t?.scale ?: row.scale) * 1.15f + 160f
+                        (t?.x ?: row.x) in (start.x - padding)..(end.x + padding) &&
+                            (t?.y ?: row.y) in (start.y - padding)..(end.y + padding)
+                    }
+                }
+            }
+        }
+    }
 
     Box(
         modifier
@@ -317,9 +348,10 @@ fun WallCanvas(
                 detectWallGestures(env)
             }
     ) {
+        val drawn = inView
         Layout(
             content = {
-                visible.forEachIndexed { index, item ->
+                drawn.forEach { (index, item) ->
                     key(item.id) {
                         WallItem(item, item.refId?.let(booksById::get), colors, index, entrance, interaction)
                     }
@@ -341,7 +373,7 @@ fun WallCanvas(
             val lifted = interaction.liftedId
             layout(constraints.maxWidth, constraints.maxHeight) {
                 placeables.forEachIndexed { i, p ->
-                    val item = visible[i]
+                    val item = drawn[i].row
                     p.place(
                         (item.x * density.density - p.width / 2f).roundToInt(),
                         (item.y * density.density - p.height / 2f).roundToInt(),
@@ -378,13 +410,15 @@ private fun TrashCan(interaction: WallInteraction, colors: SpaceColors, modifier
     }
 }
 
+private data class WallEntry(val index: Int, val row: SpaceWallItemEntity, val radius: Float)
+
 /**
  * The camera as seen on screen. While the panel moves, the wall eases and zooms around the
  * screen centre; doing that here instead of transforming the whole layer keeps the paper
  * covering every pixel.
  */
 private class WallView(val camera: WallCamera) {
-    var size = IntSize.Zero
+    var size by mutableStateOf(IntSize.Zero)
     var shiftY: () -> Float = { 0f }
     var zoom: () -> Float = { 1f }
     var fling: Job? = null
@@ -791,8 +825,9 @@ private suspend fun AwaitPointerEventScope.dragItem(
 /** Sheets fall onto the wall one after another, tilt, bounce and settle. */
 private const val ROTATION_SNAP = 4f
 
-private fun entranceLocal(progress: Float, index: Int): Float =
-    ((progress * 1200f - index * 60f) / 520f).coerceIn(0f, 1f)
+// Leave all items the full 520 ms to land before the 1200 ms entrance ends.
+internal fun entranceLocal(progress: Float, index: Int): Float =
+    ((progress * 1200f - (index * 60f).coerceAtMost(680f)) / 520f).coerceIn(0f, 1f)
 
 private fun overshoot(t: Float): Float {
     val s = 1.9f
@@ -820,7 +855,7 @@ private fun WallItem(
                 val t = interaction.transformOf(item)
                 translationX = (t.x - item.x) * density
                 translationY = (t.y - item.y) * density
-                val local = entranceLocal(entrance(), index.coerceAtMost(14))
+                val local = entranceLocal(entrance(), index)
                 val e = overshoot(local)
                 val lift = if (item.id == interaction.liftedId) interaction.lift.value else 0f
                 val trash = if (item.id == interaction.liftedId) interaction.trash.value else 0f

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
@@ -48,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,18 +75,23 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -110,7 +117,11 @@ import com.huangder.lumibooks.ui.animation.BookReaderTransitionPhase
 import com.huangder.lumibooks.ui.animation.LocalBookReaderAnchorScope
 import com.huangder.lumibooks.ui.animation.bookCoverMemoryCacheKey
 import com.huangder.lumibooks.ui.animation.bookCoverTransitionAnchor
+import com.huangder.lumibooks.ui.components.LiquidGlassMenuItem
+import com.huangder.lumibooks.ui.components.LiquidGlassMenuSpec
+import com.huangder.lumibooks.ui.components.LocalLiquidGlassMenuHost
 import com.huangder.lumibooks.ui.components.LumiTextField
+import com.huangder.lumibooks.ui.components.annotationMenuWidth
 import com.huangder.lumibooks.ui.components.lumiCardSurface
 import com.huangder.lumibooks.ui.components.rememberCoverColors
 import com.huangder.lumibooks.ui.icons.AppIcons
@@ -394,6 +405,7 @@ internal fun MemoryCardOverlay(
     data: MemoryCardData?,
     colors: SpaceColors,
     onWrite: (String) -> Unit,
+    onDeleteWord: (SpaceReflectionEntity) -> Unit,
     onContinue: (Rect?) -> Unit,
     onAllNotes: () -> Unit,
     onRemove: () -> Unit
@@ -606,6 +618,7 @@ internal fun MemoryCardOverlay(
                             motion = motion,
                             focus = focus,
                             onWrite = onWrite,
+                            onDeleteWord = onDeleteWord,
                             onContinue = {
                                 keyboard?.hide()
                                 focus.clearFocus()
@@ -866,6 +879,7 @@ private fun CardBack(
     motion: MemoryMotion,
     focus: FocusManager,
     onWrite: (String) -> Unit,
+    onDeleteWord: (SpaceReflectionEntity) -> Unit,
     onContinue: () -> Unit,
     onAllNotes: () -> Unit,
     onRemove: () -> Unit
@@ -923,7 +937,7 @@ private fun CardBack(
             when (MemoryTab.entries[tab]) {
                 MemoryTab.Timeline -> Timeline(book, data, palette)
                 MemoryTab.Lines -> HighlightSection(data, palette, motion, lineIndex) { lineIndex = it }
-                MemoryTab.Words -> WordsSection(data, palette, draft, { draft = it }, onWrite)
+                MemoryTab.Words -> WordsSection(data, palette, draft, { draft = it }, onWrite, onDeleteWord)
             }
         }
         val stackModifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp)
@@ -1268,19 +1282,23 @@ private fun WordsSection(
     palette: TabPalette,
     draft: String,
     onDraft: (String) -> Unit,
-    onWrite: (String) -> Unit
+    onWrite: (String) -> Unit,
+    onDeleteWord: (SpaceReflectionEntity) -> Unit
 ) {
     val words = data?.words.orEmpty()
     val zone = ZoneId.systemDefault()
+    val deleteLabel = stringResource(R.string.space_delete)
+    val menuWidth = annotationMenuWidth(listOf(deleteLabel), extraWidth = 66.dp, fontSize = AppType.BodySmall)
     words.forEach { word ->
-        Row(Modifier.fillMaxWidth().padding(bottom = AppSpace.sm), verticalAlignment = Alignment.Top) {
-            Text(
-                word.text, color = palette.sheetInk, fontSize = AppType.BodySmall, lineHeight = 21.sp,
-                fontFamily = resolveAppFontFamily(KaiTi), modifier = Modifier.weight(1f)
-            )
-            Text(
-                shortDate(Instant.ofEpochMilli(word.createdAt).atZone(zone).toLocalDate()),
-                color = palette.sheetInkSoft, fontSize = AppType.Caption, modifier = Modifier.padding(start = AppSpace.sm, top = 2.dp)
+        key(word.id) {
+            MemoryWordRow(
+                text = word.text,
+                date = shortDate(Instant.ofEpochMilli(word.createdAt).atZone(zone).toLocalDate()),
+                ink = palette.sheetInk,
+                softInk = palette.sheetInkSoft,
+                deleteLabel = deleteLabel,
+                menuWidth = menuWidth,
+                onDelete = { onDeleteWord(word) }
             )
         }
     }
@@ -1313,4 +1331,59 @@ private fun WordsSection(
         } else null,
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+@Composable
+internal fun MemoryWordRow(
+    text: String,
+    date: String,
+    ink: Color,
+    softInk: Color,
+    deleteLabel: String,
+    menuWidth: Dp,
+    onDelete: () -> Unit
+) {
+    val host = LocalLiquidGlassMenuHost.current
+    val focus = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
+    val radius = with(LocalDensity.current) { 12.dp.toPx() }
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    fun showMenu(press: Offset?): Boolean {
+        val row = coordinates?.takeIf { it.isAttached } ?: return false
+        if (host == null) return false
+        // A long entry can extend beyond the scroll viewport. Anchor to the actual touch.
+        val center = press?.let { row.localToRoot(it) } ?: row.boundsInRoot().center
+        focus.clearFocus()
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        host.show(
+            LiquidGlassMenuSpec(
+                anchorBounds = Rect(center, radius),
+                width = menuWidth,
+                keepTriggerInteractive = false,
+                preferAbove = true,
+                items = listOf(LiquidGlassMenuItem(deleteLabel, AppIcons.Trash, destructive = true, onClick = onDelete))
+            )
+        )
+        return true
+    }
+    val openMenu by rememberUpdatedState(::showMenu)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            .onGloballyPositioned { coordinates = it }
+            .semantics(mergeDescendants = true) { onLongClick(deleteLabel) { openMenu(null) } }
+            .pointerInput(Unit) {
+                detectTapGestures(onLongPress = { openMenu(it) }, onTap = { focus.clearFocus() })
+            }
+            .padding(vertical = AppSpace.sm),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text, color = ink, fontSize = AppType.BodySmall, lineHeight = 21.sp,
+            fontFamily = resolveAppFontFamily(KaiTi), modifier = Modifier.weight(1f)
+        )
+        Text(
+            date, color = softInk, fontSize = AppType.Caption,
+            modifier = Modifier.padding(start = AppSpace.sm, top = 2.dp)
+        )
+    }
 }

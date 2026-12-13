@@ -79,6 +79,7 @@
     <string name="space_memory_no_line">まだハイライトがありません。読みながら一節に線を引くと、ここに残ります。</string>
     <string name="space_memory_counts">ハイライト %1$d 件 · メモ %2$d 件</string>
     <string name="space_memory_words_hint">この本にひと言…</string>
+    <string name="space_memory_word_deleted">ひと言を削除しました</string>
     <string name="space_memory_all_notes">すべてのメモ</string>
     <string name="space_memory_take_down">手帳から外す</string>
     <string name="space_memory_tab_lines">ハイライト</string>

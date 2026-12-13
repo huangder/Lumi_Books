@@ -163,6 +163,10 @@ class PortableSnapshotManager internal constructor(
             })
         }
 
+        // Register wall photos before taking the immutable asset list for both ZIP and WebDAV.
+        val wall = database.spaceWallDao().getAll().map { item ->
+            item.toPortableSpacePhoto(context.filesDir) { owner, file -> addFile(SPACE_PHOTO_ASSET_KIND, owner, file) }
+        }
         PortableSnapshotBundle(
             snapshot = PortableSnapshot(
                 createdAt = System.currentTimeMillis(),
@@ -188,9 +192,7 @@ class PortableSnapshotManager internal constructor(
                 vocabulary = database.vocabularyDao().getAll(),
                 personalDictionary = if (includePersonalDictionary) database.personalDictionaryDao().getAll() else null,
                 spaceReflections = database.spaceReflectionDao().getAll(),
-                spaceWallItems = database.spaceWallDao().getAll().map { item ->
-                    item.toPortableSpacePhoto(context.filesDir) { owner, file -> addFile(SPACE_PHOTO_ASSET_KIND, owner, file) }
-                }
+                spaceWallItems = wall
             ),
             assetSources = sources,
             originalPreferences = originalPreferences,

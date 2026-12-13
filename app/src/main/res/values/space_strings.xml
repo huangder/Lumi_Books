@@ -79,6 +79,7 @@
     <string name="space_memory_no_line">还没有划线。读的时候划下一句，它会留在这里。</string>
     <string name="space_memory_counts">%1$d 条划线 · %2$d 条笔记</string>
     <string name="space_memory_words_hint">给这本书写一句…</string>
+    <string name="space_memory_word_deleted">已删除这条留言</string>
     <string name="space_memory_all_notes">全部笔记</string>
     <string name="space_memory_take_down">从墙上取下</string>
     <string name="space_memory_tab_lines">划线</string>

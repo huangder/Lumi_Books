@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -76,6 +78,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
@@ -108,6 +111,7 @@ import androidx.compose.ui.layout.positionInRoot
 import kotlinx.coroutines.flow.first
 import com.huangder.lumibooks.ui.space.wall.WallPlacement
 import com.huangder.lumibooks.ui.theme.AppSpace
+import com.huangder.lumibooks.ui.theme.AppType
 import com.huangder.lumibooks.ui.theme.AppSurfaceRole
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
@@ -220,9 +224,10 @@ internal fun LumiSpaceHome(
     var ghost by remember { mutableStateOf<com.huangder.lumibooks.ui.space.stickers.StickerPayload?>(null) }
     var ghostPos by remember { mutableStateOf(Offset.Zero) }
     var rootOffset by remember { mutableStateOf(Offset.Zero) }
+    val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(undo?.token) {
         if (undo != null) {
-            delay(4500)
+            delay(accessibility?.calculateRecommendedTimeoutMillis(4500L, containsText = true, containsControls = true) ?: 4500L)
             undo = null
         }
     }
@@ -283,6 +288,7 @@ internal fun LumiSpaceHome(
             }
         }
         val removedText = stringResource(R.string.space_removed)
+        val wordDeletedText = stringResource(R.string.space_memory_word_deleted)
         val scatteredText = stringResource(R.string.space_scattered)
         val importFailedText = stringResource(R.string.space_import_failed)
         /** Lands a new item once its row is on the wall; [fromLift] = it was dropped off the finger. */
@@ -428,6 +434,9 @@ internal fun LumiSpaceHome(
             onHaptic = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
             glass = if (isLiquidGlass) wallBackdrop else null,
             editMode = interaction.editMode,
+            onExport = if (com.huangder.lumibooks.edition.editionHasSpaceExport && items.any {
+                !it.deleted && (it.type != com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity.TYPE_BOOK || it.refId in booksById)
+            }) ({ exportOpen = true; undo = null; addOpen = false; addAtWall = null }) else null,
             onEditToggle = {
                 interaction.editMode = !interaction.editMode
                 interaction.selectedId = null
@@ -656,69 +665,61 @@ internal fun LumiSpaceHome(
                 }
             )
         }
-        AnimatedVisibility(
-            visible = handbook && !interaction.dragging,
-            enter = fadeIn() + scaleIn(initialScale = 0.6f),
-            exit = fadeOut() + scaleOut(targetScale = 0.6f),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = navBottom + if (interaction.editMode) 84.dp else 40.dp)
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(horizontal = AppSpace.md).padding(bottom = navBottom + AppSpace.md),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(AppSpace.sm)
         ) {
-            SpaceAddBar(
-                expanded = addOpen,
-                canImportPhoto = canImportPhoto,
+            AnimatedVisibility(
+                visible = handbook && !interaction.dragging,
+                enter = fadeIn() + scaleIn(initialScale = 0.6f),
+                exit = fadeOut() + scaleOut(targetScale = 0.6f),
+                modifier = Modifier.widthIn(max = 480.dp)
+            ) {
+                SpaceAddBar(
+                    expanded = addOpen,
+                    canImportPhoto = canImportPhoto,
+                    colors = colors,
+                    glass = glass,
+                    onToggle = {
+                        if (addOpen) addAtWall = null
+                        addOpen = !addOpen
+                    },
+                    onSticker = { addOpen = false; composerEdit = null; composer = ComposerMode.Sticker },
+                    onText = { addOpen = false; composerEdit = null; composer = ComposerMode.Text },
+                    onNote = { addOpen = false; composerEdit = null; composer = ComposerMode.Note },
+                    onPhoto = { addOpen = false; composerEdit = null; composer = ComposerMode.Photo },
+                    onBook = { addOpen = false; composerEdit = null; composer = ComposerMode.Book }
+                )
+            }
+            val selectedItem = interaction.selectedId?.let { id -> items.firstOrNull { it.id == id } }
+            SpaceEditToolbar(
+                visible = handbook && interaction.editMode && !interaction.dragging,
+                selected = selectedItem,
                 colors = colors,
-                glass = glass,
-                onToggle = {
-                    if (addOpen) addAtWall = null
-                    addOpen = !addOpen
+                onEdit = {
+                    selectedItem?.let(::editItem)
                 },
-                onSticker = { addOpen = false; composerEdit = null; composer = ComposerMode.Sticker },
-                onText = { addOpen = false; composerEdit = null; composer = ComposerMode.Text },
-                onNote = { addOpen = false; composerEdit = null; composer = ComposerMode.Note },
-                onPhoto = { addOpen = false; composerEdit = null; composer = ComposerMode.Photo },
-                onBook = { addOpen = false; composerEdit = null; composer = ComposerMode.Book }
+                onFront = { selectedItem?.let { viewModel.bringToFront(it.id) } },
+                onCopy = { selectedItem?.let { viewModel.duplicate(it.id)?.let(::popWhenShown) } },
+                onDelete = { selectedItem?.let { removeWithUndo(it.id) } },
+                onScatter = {
+                    val before = viewModel.scatter()
+                    undo = SpaceUndo(scatteredText, System.nanoTime()) { if (before.isNotEmpty()) viewModel.undo() }
+                },
+                modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp),
+                glass = glass,
+                onBackground = if (colors.eInk) null else ({ backgroundOpen = true }),
+                canUndo = canUndo,
+                canRedo = canRedo,
+                onUndo = { undo = null; viewModel.undo() },
+                onRedo = { undo = null; viewModel.redo() },
+                onBackward = { selectedItem?.let { viewModel.sendBackward(it.id) } },
+                onLock = { selectedItem?.let { viewModel.toggleLock(it.id) } },
+                onClip = { selectedItem?.let { viewModel.cycleClip(it.id) } }
             )
         }
-        val selectedItem = interaction.selectedId?.let { id -> items.firstOrNull { it.id == id } }
-        SpaceEditToolbar(
-            visible = handbook && interaction.editMode && !interaction.dragging,
-            selected = selectedItem,
-            colors = colors,
-            onEdit = {
-                selectedItem?.let(::editItem)
-            },
-            onFront = { selectedItem?.let { viewModel.bringToFront(it.id) } },
-            onCopy = { selectedItem?.let { viewModel.duplicate(it.id)?.let(::popWhenShown) } },
-            onDelete = { selectedItem?.let { removeWithUndo(it.id) } },
-            onScatter = {
-                val before = viewModel.scatter()
-                undo = SpaceUndo(scatteredText, System.nanoTime()) { if (before.isNotEmpty()) viewModel.undo() }
-            },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + 20.dp),
-            onExport = if (com.huangder.lumibooks.edition.editionHasSpaceExport && items.any {
-                it.type != com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity.TYPE_BOOK || it.refId in booksById
-            }) ({ exportOpen = true; undo = null }) else null,
-            onBackground = if (colors.eInk) null else ({ backgroundOpen = true }),
-            canUndo = canUndo,
-            canRedo = canRedo,
-            onUndo = { undo = null; viewModel.undo() },
-            onRedo = { undo = null; viewModel.redo() },
-            onBackward = { selectedItem?.let { viewModel.sendBackward(it.id) } },
-            onLock = { selectedItem?.let { viewModel.toggleLock(it.id) } },
-            onClip = { selectedItem?.let { viewModel.cycleClip(it.id) } }
-        )
-        SpaceUndoBar(
-            undo = undo,
-            colors = colors,
-            onUndo = {
-                undo?.undo?.invoke()
-                undo = null
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = navBottom + if (interaction.editMode) 84.dp else 48.dp)
-        )
         SpaceComposerSheet(
             mode = composer,
             editing = composerEdit,
@@ -811,6 +812,7 @@ internal fun LumiSpaceHome(
         if (ghost != null) StickerGhost(ghost, { ghostPos }, interaction.pixelsPerUnit(), colors)
         SpaceNoteViewer(
             note = viewingNote,
+            glass = glass,
             colors = colors,
             onEdit = {
                 viewingNote?.let(::editItem)
@@ -834,6 +836,11 @@ internal fun LumiSpaceHome(
             data = memoryData,
             colors = colors,
             onWrite = { text -> memoryBook?.let { viewModel.saveBookWords(it.id, text) } },
+            onDeleteWord = { word ->
+                viewModel.deleteMemoryWord(word) { restore ->
+                    undo = SpaceUndo(wordDeletedText, System.nanoTime(), restore)
+                }
+            },
             onContinue = { bounds -> memoryBook?.let { onOpenBook(it, bounds) } },
             onAllNotes = { memoryBook?.let(onOpenNotes) },
             onRemove = {
@@ -846,6 +853,25 @@ internal fun LumiSpaceHome(
             }
         )
         }
+        // Keep the action above the card and available if the reader closes it immediately.
+        SpaceUndoBar(
+            undo = undo,
+            glass = if (memory.visible) null else glass,
+            colors = colors,
+            onUndo = {
+                undo?.undo?.invoke()
+                undo = null
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .imePadding()
+                .padding(horizontal = AppSpace.md)
+                .padding(bottom = navBottom + when {
+                    memory.visible -> AppSpace.sm
+                    interaction.editMode -> 148.dp
+                    handbook -> 84.dp
+                    else -> 48.dp
+                })
+        )
     }
     }
 }
@@ -883,43 +909,53 @@ private fun SpaceTopBar(
     glass: com.kyant.backdrop.Backdrop?,
     editMode: Boolean,
     onEditToggle: () -> Unit,
+    onExport: (() -> Unit)?,
     screenCenter: Offset,
     modifier: Modifier
 ) {
     var rulerOpen by remember { mutableStateOf(false) }
-    Box(modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val compact = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.2f
+        val ringsWidth = maxWidth * .48f
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth()
+                .then(if (handbook) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(colors.wall, colors.wall.copy(alpha = .92f), colors.wall.copy(alpha = 0f))
+                )))
+                .padding(horizontal = AppSpace.md, vertical = AppSpace.sm),
             verticalAlignment = Alignment.Top
         ) {
             if (handbook) {
-                SpaceChip(colors, glass, CircleShape, onBack, Modifier.size(44.dp)) {
+                GlassSurface(colors, glass, CircleShape, Modifier.size(44.dp), onBack) {
                     Icon(AppIcons.ArrowLeft, contentDescription = stringResource(R.string.back), tint = colors.ink, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(10.dp))
-                SpaceChip(colors, glass, RoundedCornerShape(50), { rulerOpen = !rulerOpen }, Modifier.height(44.dp)) {
-                    ZoomText(colors, camera, Modifier.padding(horizontal = 16.dp))
+                GlassSurface(colors, glass, RoundedCornerShape(50), Modifier.height(44.dp), { rulerOpen = !rulerOpen }) {
+                    if (compact) Icon(AppIcons.MagnifyingGlass, percentLabel(camera.scale),
+                        tint = colors.ink, modifier = Modifier.width(44.dp).height(20.dp))
+                    else ZoomText(colors, camera, Modifier.padding(horizontal = 12.dp))
                 }
             } else {
                 Column {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("LUMI", color = colors.wallInk, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
-                        Text("SPACE", color = colors.wallInk, fontSize = 22.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp)
+                        val logoSize = (if (compact) 18 else 22).dp.let { with(LocalDensity.current) { it.toSp() } }
+                        Text("LUMI", color = colors.wallInk, fontSize = logoSize, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+                        Text("SPACE", color = colors.wallInk, fontSize = logoSize, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp)
                     }
                     ZoomLabel(colors, camera, big = false) { rulerOpen = !rulerOpen }
                 }
             }
             Spacer(Modifier.weight(1f))
             if (handbook) {
-                SpaceChip(colors, glass, RoundedCornerShape(50), onEditToggle, Modifier.height(44.dp)) {
-                    Text(
-                        stringResource(if (editMode) R.string.space_done else R.string.space_edit),
-                        color = if (editMode) colors.accent else colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 18.dp)
-                    )
+                if (onExport != null) {
+                    TopAction(colors, glass, stringResource(R.string.space_export), AppIcons.ShareNetwork,
+                        compact, false) { rulerOpen = false; onExport() }
+                    Spacer(Modifier.width(AppSpace.sm))
                 }
+                TopAction(colors, glass, stringResource(if (editMode) R.string.space_done else R.string.space_edit),
+                    if (editMode) AppIcons.Check else AppIcons.PencilSimple, compact, editMode, onEditToggle)
             } else {
-                WeekRings(colors, weekRead, todayIndex, onOpenGoal)
+                WeekRings(colors, weekRead, todayIndex, onOpenGoal, Modifier.widthIn(max = ringsWidth))
             }
         }
         AnimatedVisibility(
@@ -928,43 +964,22 @@ private fun SpaceTopBar(
             exit = fadeOut() + scaleOut(targetScale = 0.92f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.1f, 0f)),
             modifier = Modifier.padding(top = 64.dp, start = 16.dp, end = 16.dp)
         ) {
-            ZoomRuler(colors, camera, onFitAll, onReset, onHaptic, onClose = { rulerOpen = false }, pivot = screenCenter)
+            ZoomRuler(colors, glass, camera, onFitAll, onReset, onHaptic, onClose = { rulerOpen = false }, pivot = screenCenter)
         }
     }
 }
 
-/** Round or capsule control floating over the wall: liquid glass in that theme, paper elsewhere. */
 @Composable
-internal fun SpaceChip(
-    colors: SpaceColors,
-    glass: com.kyant.backdrop.Backdrop?,
-    shape: androidx.compose.ui.graphics.Shape,
-    onClick: () -> Unit,
-    modifier: Modifier,
-    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
+private fun TopAction(
+    colors: SpaceColors, glass: com.kyant.backdrop.Backdrop?, label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector, compact: Boolean,
+    active: Boolean, onClick: () -> Unit
 ) {
-    if (glass != null) {
-        LiquidGlassSurface(
-            shape = shape,
-            fallbackColor = colors.panel,
-            backdrop = glass,
-            onClick = onClick,
-            controlEdge = true,
-            role = AppSurfaceRole.Control,
-            modifier = modifier,
-            content = content
-        )
-    } else {
-        Box(
-            modifier
-                .then(if (colors.eInk) Modifier else Modifier.shadow(8.dp, shape, spotColor = Color.Black.copy(alpha = 0.18f)))
-                .clip(shape)
-                .background(colors.panel)
-                .then(if (colors.eInk) Modifier.border(1.dp, colors.ink, shape) else Modifier)
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-            content = content
-        )
+    val tint = if (active) colors.accent else colors.ink
+    GlassSurface(colors, glass, RoundedCornerShape(50), Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp), onClick) {
+        if (compact) Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp))
+        else Text(label, color = tint, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = AppSpace.sm))
     }
 }
 
@@ -991,6 +1006,7 @@ private fun ZoomLabel(colors: SpaceColors, camera: WallCamera, big: Boolean, onC
 @Composable
 private fun ZoomRuler(
     colors: SpaceColors,
+    glass: com.kyant.backdrop.Backdrop?,
     camera: WallCamera,
     onFitAll: () -> Unit,
     onReset: () -> Unit,
@@ -998,58 +1014,52 @@ private fun ZoomRuler(
     onClose: () -> Unit,
     pivot: Offset
 ) {
-    Column(
-        Modifier
-            .widthIn(max = 420.dp)
-            .fillMaxWidth()
-            .shadow(16.dp, RoundedCornerShape(20.dp), spotColor = Color.Black.copy(alpha = 0.2f))
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.panel)
-            .padding(14.dp)
-    ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
-            val w = constraints.maxWidth.toFloat()
-            val minLn = ln(WALL_MIN_SCALE)
-            val maxLn = ln(WALL_MAX_SCALE)
-            fun xOf(s: Float) = (ln(s) - minLn) / (maxLn - minLn) * w
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(w) {
-                        detectHorizontalDragGestures { change, drag ->
-                            change.consume()
-                            val before = camera.scale
-                            val after = exp(ln(before) + drag / w * (maxLn - minLn)).coerceIn(WALL_MIN_SCALE, WALL_MAX_SCALE)
-                            camera.zoomAround(pivot, after)
-                            if (listOf(0.5f, 1f, 2f).any { (before - it) * (after - it) <= 0f && before != after }) onHaptic()
+    GlassSurface(colors, glass, RoundedCornerShape(24.dp), Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+        Column(Modifier.padding(AppSpace.md)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
+                val w = constraints.maxWidth.toFloat()
+                val minLn = ln(WALL_MIN_SCALE)
+                val maxLn = ln(WALL_MAX_SCALE)
+                fun xOf(s: Float) = (ln(s) - minLn) / (maxLn - minLn) * w
+                Canvas(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(w) {
+                            detectHorizontalDragGestures { change, drag ->
+                                change.consume()
+                                val before = camera.scale
+                                val after = exp(ln(before) + drag / w * (maxLn - minLn)).coerceIn(WALL_MIN_SCALE, WALL_MAX_SCALE)
+                                camera.zoomAround(pivot, after)
+                                if (listOf(0.5f, 1f, 2f).any { (before - it) * (after - it) <= 0f && before != after }) onHaptic()
+                            }
                         }
+                ) {
+                    val ticks = listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f)
+                    ticks.forEach { t ->
+                        val x = xOf(t)
+                        val major = t == 0.5f || t == 1f || t == 2f
+                        drawLine(colors.inkSoft.copy(alpha = if (major) 0.9f else 0.45f), Offset(x, if (major) 6f else 14f), Offset(x, size.height * 0.55f), 2f)
                     }
-            ) {
-                val ticks = listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f)
-                ticks.forEach { t ->
-                    val x = xOf(t)
-                    val major = t == 0.5f || t == 1f || t == 2f
-                    drawLine(colors.inkSoft.copy(alpha = if (major) 0.9f else 0.45f), Offset(x, if (major) 6f else 14f), Offset(x, size.height * 0.55f), 2f)
+                    var s = WALL_MIN_SCALE
+                    while (s < WALL_MAX_SCALE) {
+                        val x = xOf(s)
+                        drawLine(colors.inkSoft.copy(alpha = 0.22f), Offset(x, 18f), Offset(x, size.height * 0.45f), 1.5f)
+                        s *= 1.08f
+                    }
+                    val cx = xOf(camera.scale)
+                    drawLine(colors.accent, Offset(cx, 0f), Offset(cx, size.height * 0.62f), 5f)
                 }
-                var s = WALL_MIN_SCALE
-                while (s < WALL_MAX_SCALE) {
-                    val x = xOf(s)
-                    drawLine(colors.inkSoft.copy(alpha = 0.22f), Offset(x, 18f), Offset(x, size.height * 0.45f), 1.5f)
-                    s *= 1.08f
-                }
-                val cx = xOf(camera.scale)
-                drawLine(colors.accent, Offset(cx, 0f), Offset(cx, size.height * 0.62f), 5f)
-            }
-            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("25", "50", "100", "200", "300").forEach {
-                    Text(it, color = colors.inkSoft, fontSize = 10.sp)
+                Row(Modifier.align(Alignment.BottomStart).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("25", "50", "100", "200", "300").forEach {
+                        Text(it, color = colors.inkSoft, fontSize = 10.sp)
+                    }
                 }
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RulerChip(colors, stringResource(R.string.space_zoom_fit)) { onFitAll(); onClose() }
-            RulerChip(colors, "100%") { onReset(); onClose() }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RulerChip(colors, stringResource(R.string.space_zoom_fit)) { onFitAll(); onClose() }
+                RulerChip(colors, "100%") { onReset(); onClose() }
+            }
         }
     }
 }

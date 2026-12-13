@@ -641,6 +641,21 @@ class LumiSpaceViewModel @Inject constructor(
         viewModelScope.launch { reflectionDao.softDelete(id, System.currentTimeMillis()) }
     }
 
+    fun deleteMemoryWord(word: SpaceReflectionEntity, onDeleted: (undo: () -> Unit) -> Unit) {
+        viewModelScope.launch {
+            // Backup merges use updatedAt, even if an imported row is ahead of the local clock.
+            val deletedAt = maxOf(System.currentTimeMillis(), word.updatedAt + 1)
+            if (reflectionDao.setDeleted(word.id, word.updatedAt, true, deletedAt) == 1) {
+                onDeleted {
+                    viewModelScope.launch {
+                        val restoredAt = maxOf(System.currentTimeMillis(), deletedAt + 1)
+                        reflectionDao.setDeleted(word.id, deletedAt, false, restoredAt)
+                    }
+                }
+            }
+        }
+    }
+
     // ── 回忆卡: the back of a cover ──
 
     /**
