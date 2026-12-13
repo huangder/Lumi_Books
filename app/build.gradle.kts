@@ -135,6 +135,7 @@ android {
             java.srcDir(if (premiumEdition) "src/premium/test" else "src/oss/test")
         }
     }
+    if (premiumEdition) androidResources.noCompress += "tflite"
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -266,7 +267,7 @@ dependencies {
     implementation("io.coil-kt:coil:2.7.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-svg:2.7.0")
-    if (premiumEdition) implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
+    if (premiumEdition) implementation("com.google.ai.edge.litert:litert:1.4.2")
 
     // SVG rasterisation for reader-layout images (coil-svg already pulls this in at runtime;
     // declared explicitly so the reader can rasterise SVG illustrations itself).
