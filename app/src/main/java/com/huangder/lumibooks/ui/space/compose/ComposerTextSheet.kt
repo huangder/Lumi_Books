@@ -103,7 +103,7 @@ internal fun ComposerTextSheet(
     var value by remember { mutableStateOf(initialText) }
     var style by remember { mutableStateOf(parseWallStyle(initialStyleJson)) }
     val fonts = rememberSpaceFontOptions()
-    val family = fonts.firstOrNull { it.key == style.font }?.family ?: fonts.first().family
+    val family = fonts.firstOrNull { it.key == style.font }?.family ?: com.huangder.lumibooks.ui.theme.KaiTi
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val focus = remember { FocusRequester() }
@@ -155,41 +155,37 @@ internal fun ComposerTextSheet(
             runCatching { focus.requestFocus() }
             keyboard?.show()
         }
-        // Preview and input stay put; the options scroll under them.
-        ComposerPreviewFrame(
-            colors = colors,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = ComposerSidePad)
-                .height(if (isNote) NotePreviewHeight else TextPreviewHeight)
-        ) {
-            PreviewSticker(
-                isNote = isNote,
-                text = shown,
-                placeholder = text.isBlank(),
-                style = style.copy(w = previewFootprint.first, h = previewFootprint.second),
-                colors = colors
+        // Keep options reachable even with the keyboard open in a short window.
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            ComposerPreviewFrame(
+                colors = colors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = ComposerSidePad)
+                    .height(if (isNote) NotePreviewHeight else TextPreviewHeight)
+            ) {
+                PreviewSticker(
+                    isNote = isNote,
+                    text = shown,
+                    placeholder = text.isBlank(),
+                    style = style.copy(w = previewFootprint.first, h = previewFootprint.second),
+                    colors = colors
+                )
+            }
+            Spacer(Modifier.height(AppSpace.md - 4.dp))
+            LumiTextField(
+                value = value,
+                onValueChange = { value = it },
+                placeholder = { Text(hint) },
+                maxLines = if (isNote) 5 else 3,
+                modifier = Modifier.padding(horizontal = ComposerSidePad).focusRequester(focus)
             )
-        }
-        Spacer(Modifier.height(AppSpace.md - 4.dp))
-        LumiTextField(
-            value = value,
-            onValueChange = { value = it },
-            placeholder = { Text(hint) },
-            maxLines = if (isNote) 5 else 3,
-            modifier = Modifier.padding(horizontal = ComposerSidePad).focusRequester(focus)
-        )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = AppSpace.sm)
-        ) {
-            if (isNote) {
-                NoteOptions(style, colors) { style = it }
-            } else {
-                TextOptions(style, colors) { style = it }
+            Column(Modifier.fillMaxWidth().padding(bottom = AppSpace.sm)) {
+                if (isNote) {
+                    NoteOptions(style, colors) { style = it }
+                } else {
+                    TextOptions(style, colors) { style = it }
+                }
             }
         }
     }
@@ -223,17 +219,25 @@ private fun PreviewSticker(isNote: Boolean, text: String, placeholder: Boolean, 
     }
 }
 
-/** Fonts through the app's segmented control. */
+/** Reader font buttons, with the label set in the actual face. */
 @Composable
 private fun FontSection(style: WallTextStyle, onStyle: (WallTextStyle) -> Unit) {
     val fonts = rememberSpaceFontOptions()
     ComposerSection(stringResource(R.string.space_composer_font)) {
-        LumiSegmentedControl(
-            labels = fonts.map { it.label },
-            selectedIndex = fonts.indexOfFirst { it.key == style.font }.coerceAtLeast(0),
-            onSelect = { onStyle(style.copy(font = fonts[it].key)) },
-            modifier = Modifier.padding(horizontal = ComposerSidePad)
-        )
+        val selected = fonts.firstOrNull { it.key == style.font } ?: fonts.firstOrNull()
+        Column(Modifier.padding(horizontal = ComposerSidePad), verticalArrangement = Arrangement.spacedBy(AppSpace.sm)) {
+            fonts.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpace.sm)) {
+                    pair.forEach { font ->
+                        com.huangder.lumibooks.ui.reader.FontButton(
+                            font.label, selected == font, { onStyle(style.copy(font = font.key)) },
+                            font.family, Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 

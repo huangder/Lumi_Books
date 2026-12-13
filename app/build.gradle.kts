@@ -266,6 +266,7 @@ dependencies {
     implementation("io.coil-kt:coil:2.7.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-svg:2.7.0")
+    if (premiumEdition) implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
 
     // SVG rasterisation for reader-layout images (coil-svg already pulls this in at runtime;
     // declared explicitly so the reader can rasterise SVG illustrations itself).

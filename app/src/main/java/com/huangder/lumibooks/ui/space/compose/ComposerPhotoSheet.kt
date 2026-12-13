@@ -1,6 +1,15 @@
 package com.huangder.lumibooks.ui.space.compose
 
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import coil.imageLoader
+import com.huangder.lumibooks.ui.components.LumiSwitchRow
+import com.huangder.lumibooks.ui.space.stickers.DieCutSticker
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,8 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,7 +61,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.ui.icons.AppIcons
@@ -84,20 +92,64 @@ internal fun ComposerPhotoSheet(
     importsLeft: Int?,
     colors: SpaceColors,
     glass: com.kyant.backdrop.Backdrop?,
-    onAdd: (uri: Uri, ratio: String, styleJson: String) -> Unit,
+    onAdd: (photo: Bitmap, ratio: String, cutout: Boolean, styleJson: String) -> Unit,
     onImportBlocked: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var uri by remember { mutableStateOf<Uri?>(null) }
-    var intrinsicAspect by remember { mutableFloatStateOf(0f) }
+    val context = LocalContext.current
+    var source by remember { mutableStateOf<Bitmap?>(null) }
+    var subject by remember { mutableStateOf<Bitmap?>(null) }
+    var cutout by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    var processing by remember { mutableStateOf(false) }
+    val preview = if (cutout) subject else source
+    var pickId by remember { mutableStateOf(0) }
+    LaunchedEffect(pickId, visible, cutout) {
+        val picked = uri ?: return@LaunchedEffect
+        if (!visible) {
+            source = null
+            subject = null
+            return@LaunchedEffect
+        }
+        processing = true
+        try {
+            if (source == null) {
+                val request = ImageRequest.Builder(context).data(picked).size(1024)
+                    .scale(coil.size.Scale.FIT).precision(coil.size.Precision.EXACT).allowHardware(false).build()
+                source = (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap
+            }
+            val original = source ?: return@LaunchedEffect
+            if (cutout && subject == null) {
+                subject = com.huangder.lumibooks.edition.spacePhotoSubject(context, original)
+                failed = subject == null
+                if (failed) cutout = false
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+            cutout = false
+        } catch (_: LinkageError) {
+            failed = true
+            cutout = false
+        } finally {
+            processing = false
+        }
+    }
     var ratio by remember { mutableStateOf(PhotoRatios.first()) }
     var edge by remember { mutableStateOf(PHOTO_DEFAULT_EDGE) }
     var edgeW by remember { mutableFloatStateOf(PHOTO_DEFAULT_EDGE_W) }
 
     val onPicked: (Uri?) -> Unit = { picked ->
         if (picked != null) {
+            pickId++
             uri = picked
-            intrinsicAspect = 0f
+            source = null
+            subject = null
+            cutout = true
+            failed = false
+            processing = true
         }
     }
     val album = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), onPicked)
@@ -122,13 +174,13 @@ internal fun ComposerPhotoSheet(
                 AppDialogAction(
                     text = stringResource(R.string.space_composer_place),
                     onClick = {
-                        uri?.let { picked ->
+                        if (blocked) onImportBlocked() else preview?.let { selected ->
                             val json = JSONObject().put("edge", edge).put("edgeW", edgeW.toDouble()).toString()
-                            onAdd(picked, ratio, json)
+                            onAdd(selected, ratio, cutout, json)
                         }
                     },
                     role = AppDialogActionRole.Primary,
-                    enabled = uri != null
+                    enabled = preview != null && !processing && visible
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -167,13 +219,28 @@ internal fun ComposerPhotoSheet(
                         )
                     }
                 } else {
-                    val aspect = when (ratio) {
-                        "1:1" -> 1f
-                        "3:4" -> 3f / 4f
-                        "4:3" -> 4f / 3f
-                        else -> intrinsicAspect.takeIf { it > 0f } ?: 1f
+                    if (preview == null) {
+                        Text(stringResource(if (processing) R.string.loading else R.string.space_import_failed),
+                            color = colors.ink, fontSize = AppType.BodySmall)
+                    } else if (cutout) {
+                        val aspect = preview.width.toFloat() / preview.height
+                        BoxWithConstraints(Modifier.fillMaxSize().padding(AppSpace.lg), contentAlignment = Alignment.Center) {
+                            val w = min(maxWidth.value, maxHeight.value * aspect)
+                            val scale = maxOf(w, w / aspect) / 115f
+                            DieCutSticker(preview, Modifier.size(w.dp, (w / aspect).dp),
+                                edgeColor = wallEdgeColor(edge, colors) ?: colors.stickerEdge,
+                                edgeWidth = (edgeW * scale).dp, dim = if (colors.wallDark) .08f else 0f,
+                                shadowColor = if (colors.eInk) Color.Transparent else Color.Black.copy(alpha = .18f))
+                        }
+                    } else {
+                        val aspect = when (ratio) {
+                            "1:1" -> 1f
+                            "3:4" -> 3f / 4f
+                            "4:3" -> 4f / 3f
+                            else -> preview.width.toFloat() / preview.height
+                        }
+                        PhotoCard(preview, aspect, edge, edgeW, colors)
                     }
-                    PhotoCard(picked, aspect, edge, edgeW, colors) { intrinsicAspect = it }
                 }
             }
             Spacer(Modifier.height(AppSpace.md - 4.dp))
@@ -192,14 +259,25 @@ internal fun ComposerPhotoSheet(
                 )
             }
 
-            val ratioLabels = PhotoRatios.map { if (it == "original") stringResource(R.string.space_composer_ratio_original) else it }
-            ComposerSection(stringResource(R.string.space_composer_crop)) {
-                LumiSegmentedControl(
-                    labels = ratioLabels,
-                    selectedIndex = PhotoRatios.indexOf(ratio),
-                    onSelect = { ratio = PhotoRatios[it] },
-                    modifier = Modifier.padding(horizontal = ComposerSidePad)
+            if (uri != null) {
+                LumiSwitchRow(
+                    title = stringResource(R.string.space_auto_cutout),
+                    checked = cutout,
+                    subtitle = if (failed) stringResource(R.string.space_cutout_fallback) else null,
+                    onCheckedChange = { cutout = it; failed = false },
+                    modifier = Modifier.padding(horizontal = ComposerSidePad - AppSpace.md)
                 )
+            }
+            if (!cutout) {
+                val ratioLabels = PhotoRatios.map { if (it == "original") stringResource(R.string.space_composer_ratio_original) else it }
+                ComposerSection(stringResource(R.string.space_composer_crop)) {
+                    LumiSegmentedControl(
+                        labels = ratioLabels,
+                        selectedIndex = PhotoRatios.indexOf(ratio),
+                        onSelect = { ratio = PhotoRatios[it] },
+                        modifier = Modifier.padding(horizontal = ComposerSidePad)
+                    )
+                }
             }
             ComposerSection(stringResource(R.string.space_composer_edge_color)) {
                 ComposerSwatchRow(composerEdgeSwatches(), edge, WHITE_EDGE) { edge = it }
@@ -234,15 +312,12 @@ private fun SourceButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 /** The picked picture cropped to [aspect], printed with its border, fitted into the preview. */
 @Composable
 private fun PhotoCard(
-    uri: Uri,
+    photo: Bitmap,
     aspect: Float,
     edge: String,
     edgeW: Float,
-    colors: SpaceColors,
-    onIntrinsicAspect: (Float) -> Unit
+    colors: SpaceColors
 ) {
-    val context = LocalContext.current
-    val request = remember(uri) { ImageRequest.Builder(context).data(uri).size(1024).build() }
     val border = wallEdgeColor(edge, colors) ?: Color.White
     BoxWithConstraints(Modifier.fillMaxSize().padding(AppSpace.lg), contentAlignment = Alignment.Center) {
         val w = min(maxWidth.value, maxHeight.value * aspect)
@@ -258,14 +333,10 @@ private fun PhotoCard(
                 .padding(edgeW.dp)
                 .clip(RoundedCornerShape((PhotoCorner - edgeW.dp).coerceAtLeast(2.dp)))
         ) {
-            AsyncImage(
-                model = request,
+            Image(
+                bitmap = photo.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                onSuccess = { state ->
-                    val s = state.painter.intrinsicSize
-                    if (s.width > 0f && s.height > 0f) onIntrinsicAspect(s.width / s.height)
-                },
                 modifier = Modifier.fillMaxSize()
             )
         }

@@ -173,6 +173,7 @@ internal fun LumiSpaceHome(
     val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
     val canRedo by viewModel.canRedo.collectAsStateWithLifecycle()
     val colors = rememberSpaceColors(wallPaper, wallTone)
+    var exportOpen by remember { mutableStateOf(false) }
     var backgroundOpen by remember { mutableStateOf(false) }
     val items by viewModel.wallItems.collectAsStateWithLifecycle()
     val nickname by viewModel.nickname.collectAsStateWithLifecycle()
@@ -226,6 +227,8 @@ internal fun LumiSpaceHome(
         }
     }
 
+    val customFonts by viewModel.customFonts.collectAsStateWithLifecycle(emptyList())
+    com.huangder.lumibooks.ui.space.wall.ProvideSpaceFonts(customFonts) {
     BoxWithConstraints(
         modifier
             .fillMaxSize()
@@ -307,10 +310,10 @@ internal fun LumiSpaceHome(
             if (interaction.selectedId == id) interaction.selectedId = null
             undo = SpaceUndo(removedText, System.nanoTime()) { viewModel.undo() }
         }
-        fun addPhoto(uri: android.net.Uri, ratio: String, style: String) {
+        fun addPhoto(photo: android.graphics.Bitmap, ratio: String, cutout: Boolean, style: String) {
             val at = dropPoint()
             scope.launch {
-                val sticker = viewModel.importSticker(uri, ratio)
+                val sticker = viewModel.importSticker(photo, ratio, cutout)
                 if (sticker == null) {
                     android.widget.Toast.makeText(context, importFailedText, android.widget.Toast.LENGTH_SHORT).show()
                 } else {
@@ -693,6 +696,9 @@ internal fun LumiSpaceHome(
                 undo = SpaceUndo(scatteredText, System.nanoTime()) { if (before.isNotEmpty()) viewModel.undo() }
             },
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + 20.dp),
+            onExport = if (com.huangder.lumibooks.edition.editionHasSpaceExport && items.any {
+                it.type != com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity.TYPE_BOOK || it.refId in booksById
+            }) ({ exportOpen = true; undo = null }) else null,
             onBackground = if (colors.eInk) null else ({ backgroundOpen = true }),
             canUndo = canUndo,
             canRedo = canRedo,
@@ -766,9 +772,9 @@ internal fun LumiSpaceHome(
                 composerEdit = null
                 viewModel.updateTextItem(id, text, style)
             },
-            onAddPhoto = { uri, ratio, style ->
+            onAddPhoto = { photo, ratio, cutout, style ->
                 composer = null
-                addPhoto(uri, ratio, style)
+                addPhoto(photo, ratio, cutout, style)
             },
             onImportBlocked = { stickerGate { } },
             books = remember(booksById) { booksById.values.toList() },
@@ -797,6 +803,10 @@ internal fun LumiSpaceHome(
             onPaper = viewModel::setWallPaper,
             onTone = viewModel::setWallTone,
             onDismiss = { backgroundOpen = false }
+        )
+        com.huangder.lumibooks.edition.EditionSpaceExport(
+            visible = exportOpen && handbook, items = items, books = booksById,
+            colors = colors, glass = glass, onDismiss = { exportOpen = false }
         )
         if (ghost != null) StickerGhost(ghost, { ghostPos }, interaction.pixelsPerUnit(), colors)
         SpaceNoteViewer(
@@ -836,6 +846,7 @@ internal fun LumiSpaceHome(
             }
         )
         }
+    }
     }
 }
 

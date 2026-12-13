@@ -854,14 +854,23 @@ private fun WallItem(
                 .fillMaxSize()
                 .then(if (lifted && !colors.eInk) Modifier.sheen(interaction) else Modifier)
         ) {
-            when (item.type) {
-                SpaceWallItemEntity.TYPE_BOOK -> if (book != null) CoverSticker(item, book, colors)
-                SpaceWallItemEntity.TYPE_STICKER -> ImageSticker(item, colors)
-                SpaceWallItemEntity.TYPE_TEXT -> WallTextSticker(item, colors, Modifier.fillMaxSize())
-                SpaceWallItemEntity.TYPE_NOTE -> WallNoteSticker(item, colors, Modifier.fillMaxSize())
-            }
+            WallItemContent(item, book, colors)
         }
         if (selected) SelectionFrame(colors, item)
+    }
+}
+
+@Composable
+internal fun WallItemContent(
+    item: SpaceWallItemEntity, book: Book?, colors: SpaceColors,
+    onImageReady: ((Boolean) -> Unit)? = null,
+    onClipReady: ((Boolean) -> Unit)? = null
+) {
+    when (item.type) {
+        SpaceWallItemEntity.TYPE_BOOK -> if (book != null) CoverSticker(item, book, colors, onImageReady, onClipReady)
+        SpaceWallItemEntity.TYPE_STICKER -> ImageSticker(item, colors, onImageReady)
+        SpaceWallItemEntity.TYPE_TEXT -> WallTextSticker(item, colors, Modifier.fillMaxSize())
+        SpaceWallItemEntity.TYPE_NOTE -> WallNoteSticker(item, colors, Modifier.fillMaxSize())
     }
 }
 
@@ -963,18 +972,28 @@ internal fun stickerModel(item: SpaceWallItemEntity): Any? {
 }
 
 @Composable
-private fun ImageSticker(item: SpaceWallItemEntity, colors: SpaceColors) {
-    val model = stickerModel(item) ?: return
+private fun ImageSticker(item: SpaceWallItemEntity, colors: SpaceColors, onReady: ((Boolean) -> Unit)?) {
+    val model = stickerModel(item)
+    if (model == null) {
+        LaunchedEffect(Unit) { onReady?.invoke(false) }
+        return
+    }
     val imported = item.refId?.startsWith(IMPORTED_PREFIX) == true
     if (imported) {
-        // Photos have no cut-out yet: print them on a rounded card in the chosen edge colour.
-        val (edgeHex, edgeW) = remember(item.styleJson) {
+        val (edgeHex, edgeW, cutout) = remember(item.styleJson) {
             runCatching {
                 val o = org.json.JSONObject(item.styleJson)
-                o.optString("edge").takeIf { it.isNotBlank() } to o.optDouble("edgeW", 5.0).toFloat().coerceIn(0f, 8f)
-            }.getOrDefault(null to 5f)
+                Triple(o.optString("edge").takeIf { it.isNotBlank() },
+                    o.optDouble("edgeW", 5.0).toFloat().coerceIn(0f, 8f), o.optBoolean("cutout"))
+            }.getOrDefault(Triple(null, 5f, false))
         }
         val edge = wallEdgeColor(edgeHex, colors) ?: colors.stickerEdge
+        if (cutout) {
+            DieCutSticker(model, Modifier.fillMaxSize(), edgeColor = edge, edgeWidth = edgeW.dp,
+                dim = if (colors.wallDark) .08f else 0f, decodeSize = 1024, onReady = onReady,
+                shadowColor = if (colors.eInk) Color.Transparent else Color.Black.copy(alpha = .18f))
+            return
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -988,7 +1007,8 @@ private fun ImageSticker(item: SpaceWallItemEntity, colors: SpaceColors) {
                     if (colors.artworkVeil.alpha > 0f) drawRect(colors.artworkVeil)
                 }
         ) {
-            AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop,
+                onSuccess = { onReady?.invoke(true) }, onError = { onReady?.invoke(false) }, modifier = Modifier.fillMaxSize())
         }
     } else {
         DieCutSticker(
@@ -996,6 +1016,7 @@ private fun ImageSticker(item: SpaceWallItemEntity, colors: SpaceColors) {
             modifier = Modifier.fillMaxSize(),
             edgeColor = colors.stickerEdge,
             edgeWidth = 3.dp,
+            onReady = onReady,
             dim = if (colors.wallDark) 0.08f else 0f,
             shadowColor = if (colors.eInk) Color.Transparent else Color.Black.copy(alpha = 0.18f)
         )
@@ -1005,7 +1026,8 @@ private fun ImageSticker(item: SpaceWallItemEntity, colors: SpaceColors) {
 const val IMPORTED_PREFIX = "imported:"
 
 @Composable
-private fun CoverSticker(item: SpaceWallItemEntity, book: Book, colors: SpaceColors) {
+private fun CoverSticker(item: SpaceWallItemEntity, book: Book, colors: SpaceColors,
+    onReady: ((Boolean) -> Unit)?, onClipReady: ((Boolean) -> Unit)?) {
     val outer = RoundedCornerShape(9.dp)
     val inner = RoundedCornerShape(4.dp)
     Box(Modifier.fillMaxSize()) {
@@ -1037,6 +1059,8 @@ private fun CoverSticker(item: SpaceWallItemEntity, book: Book, colors: SpaceCol
                         .size(480)
                         .build(),
                     contentDescription = book.title,
+                    onSuccess = { onReady?.invoke(true) },
+                    onError = { onReady?.invoke(false) },
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
@@ -1050,7 +1074,7 @@ private fun CoverSticker(item: SpaceWallItemEntity, book: Book, colors: SpaceCol
         }
         ProgressStamp(book, colors, Modifier.align(Alignment.BottomEnd))
         item.clip?.let { clip ->
-            ClipDecoration(clip, item.clipOffset, colors, Modifier.align(Alignment.TopCenter))
+            ClipDecoration(clip, item.clipOffset, colors, Modifier.align(Alignment.TopCenter), onClipReady)
         }
     }
 }
@@ -1078,7 +1102,8 @@ private fun OutlinedLabel(text: String, size: androidx.compose.ui.unit.TextUnit,
 
 /** Clip art from the bundled sticker sheet, pinned over the cover's top edge. */
 @Composable
-internal fun ClipDecoration(kind: String, offset: Float, colors: SpaceColors, modifier: Modifier) {
+internal fun ClipDecoration(kind: String, offset: Float, colors: SpaceColors, modifier: Modifier,
+    onReady: ((Boolean) -> Unit)? = null) {
     val asset = WallPlacement.clipAsset(kind) ?: return
     val tape = WallPlacement.isTapeClip(kind)
     val w = if (tape) 70.dp else 34.dp
@@ -1099,7 +1124,7 @@ internal fun ClipDecoration(kind: String, offset: Float, colors: SpaceColors, mo
             dim = if (colors.wallDark) 0.1f else 0f,
             shadowColor = if (colors.eInk) Color.Transparent else Color.Black.copy(alpha = 0.22f),
             shadowOffset = 1.dp,
-            decodeSize = 256
+            decodeSize = 256, onReady = onReady
         )
     }
 }

@@ -98,4 +98,8 @@
     <string name="space_gate_title">테스트 코드</string>
     <string name="space_gate_wrong">코드가 맞지 않아요</string>
     <string name="space_gate_opened">LUMI Space를 켰어요</string>
+    <string name="space_font_wenkai">LXGW WenKai</string>
+    <string name="space_auto_cutout">배경 자동 제거</string>
+    <string name="space_cutout_fallback">피사체를 찾지 못해 원본 사진을 표시합니다.</string>
+    <string name="space_export">내보내기</string>
 </resources>
