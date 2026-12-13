@@ -2,6 +2,8 @@ package com.huangder.lumibooks.ui.space
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,15 +27,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +52,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,16 +69,18 @@ import com.huangder.lumibooks.ui.space.stickers.StickerPayload
 import com.huangder.lumibooks.ui.space.stickers.stickerAssetModel
 import com.huangder.lumibooks.ui.space.wall.WallNoteSticker
 import com.huangder.lumibooks.ui.space.wall.WallPlacement
+import com.huangder.lumibooks.ui.theme.AppSpace
+import com.huangder.lumibooks.ui.theme.AppColors
+import com.huangder.lumibooks.ui.theme.AppType
+import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
 import kotlin.math.roundToInt
 
 /** A message with a way back, shown for a few seconds at the bottom of the handbook. */
 internal data class SpaceUndo(val message: String, val token: Long, val undo: () -> Unit)
 
-private val MenuShape = RoundedCornerShape(20.dp)
-
 /**
  * The + button at the bottom corner of the handbook. Tapped, the plus turns into a cross and a
- * capsule of the four ways to add something slides out to its left.
+ * capsule of the available ways to add something slides out to its left.
  */
 @Composable
 internal fun SpaceAddBar(
@@ -91,6 +104,7 @@ internal fun SpaceAddBar(
     )
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         AnimatedVisibility(
+            modifier = Modifier.weight(1f, fill = false),
             visible = expanded,
             enter = fadeIn(tween(140)) + androidx.compose.animation.expandHorizontally(
                 if (motion) spring(dampingRatio = 0.8f, stiffness = 520f) else tween(0), expandFrom = Alignment.End
@@ -100,9 +114,9 @@ internal fun SpaceAddBar(
             )
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GlassSurface(colors, glass, RoundedCornerShape(50), Modifier.height(56.dp)) {
+                GlassSurface(colors, glass, RoundedCornerShape(50), Modifier.weight(1f, fill = false).heightIn(min = 56.dp)) {
                     Row(
-                        Modifier.padding(horizontal = 6.dp),
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AddChoice(stringResource(R.string.space_sticker), colors, onSticker) {
@@ -123,7 +137,7 @@ internal fun SpaceAddBar(
                         }
                     }
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(AppSpace.sm))
             }
         }
         GlassSurface(colors, glass, CircleShape, Modifier.size(56.dp), onClick = onToggle) {
@@ -140,12 +154,14 @@ private fun AddChoice(label: String, colors: SpaceColors, onClick: () -> Unit, i
     Column(
         Modifier
             .clip(RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .clickable(role = Role.Button, onClick = onClick)
+            .widthIn(min = 44.dp).heightIn(min = 44.dp)
+            .padding(horizontal = AppSpace.sm, vertical = AppSpace.xs),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
-        Text(label, color = colors.ink, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(label, color = colors.ink, fontSize = AppType.Caption2, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -157,6 +173,7 @@ internal fun GlassSurface(
     shape: androidx.compose.ui.graphics.Shape,
     modifier: Modifier,
     onClick: (() -> Unit)? = null,
+    fallback: Color = colors.panel,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
 ) {
     if (glass != null) {
@@ -175,7 +192,7 @@ internal fun GlassSurface(
             modifier
                 .then(if (colors.eInk) Modifier else Modifier.shadow(10.dp, shape, spotColor = Color.Black.copy(alpha = 0.2f)))
                 .clip(shape)
-                .background(colors.panel)
+                .background(fallback)
                 .then(if (colors.eInk) Modifier.border(1.dp, colors.ink, shape) else Modifier)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
             contentAlignment = Alignment.Center,
@@ -184,7 +201,7 @@ internal fun GlassSurface(
     }
 }
 
-/** Actions for the selected item, or a gentle hint and 撒一把 when nothing is selected. */
+/** Actions for the selected item, or the paper and scatter controls when nothing is selected. */
 @Composable
 internal fun SpaceEditToolbar(
     visible: Boolean,
@@ -198,7 +215,7 @@ internal fun SpaceEditToolbar(
     modifier: Modifier = Modifier,
     /** Opens the paper picker; null hides the button (e-ink has one paper only). */
     onBackground: (() -> Unit)? = null,
-    onExport: (() -> Unit)? = null,
+    glass: com.kyant.backdrop.Backdrop? = null,
     canUndo: Boolean = false,
     canRedo: Boolean = false,
     onUndo: () -> Unit = {},
@@ -207,44 +224,38 @@ internal fun SpaceEditToolbar(
     onLock: () -> Unit = {},
     onClip: () -> Unit = {}
 ) {
+    val motion = LocalMotionEnabled.current && !colors.eInk
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = if (motion) fadeIn() + slideInVertically { it / 2 } else EnterTransition.None,
+        exit = if (motion) fadeOut() + slideOutVertically { it / 2 } else ExitTransition.None,
         modifier = modifier
     ) {
-        Row(
-            Modifier
-                .then(if (colors.eInk) Modifier else Modifier.shadow(14.dp, RoundedCornerShape(50), spotColor = Color.Black.copy(alpha = 0.2f)))
-                .clip(RoundedCornerShape(50))
-                .background(colors.panel)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HistoryButton(AppIcons.ArrowCounterClockwise, stringResource(R.string.space_undo_step), canUndo, colors, onUndo)
-            HistoryButton(AppIcons.ArrowClockwise, stringResource(R.string.space_redo_step), canRedo, colors, onRedo)
-            Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp).background(colors.cardInkSoft.copy(alpha = 0.25f)))
-            if (selected == null) {
-                if (onExport == null) Text(
-                    stringResource(R.string.space_edit_hint), color = colors.cardInkSoft, fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 12.dp, end = 6.dp)
-                )
-                onExport?.let { ToolbarButton(stringResource(R.string.space_export), colors, it) }
-                onBackground?.let { ToolbarButton(stringResource(R.string.space_background), colors, it) }
-                ToolbarButton(stringResource(R.string.space_scatter), colors, onScatter, accent = true)
-            } else {
-                if (selected.locked) {
-                    ToolbarButton(stringResource(R.string.space_unlock), colors, onLock, accent = true)
+        GlassSurface(colors, glass, RoundedCornerShape(50), Modifier) {
+            val scroll = androidx.compose.runtime.key(selected?.id, selected?.locked) { rememberScrollState() }
+            Row(
+                Modifier.horizontalScroll(scroll).padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HistoryButton(AppIcons.ArrowCounterClockwise, stringResource(R.string.space_undo_step), canUndo, colors, onUndo)
+                HistoryButton(AppIcons.ArrowClockwise, stringResource(R.string.space_redo_step), canRedo, colors, onRedo)
+                Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp).background(colors.cardInkSoft.copy(alpha = 0.25f)))
+                if (selected == null) {
+                    onBackground?.let { ToolbarButton(stringResource(R.string.space_background), colors, it) }
+                    ToolbarButton(stringResource(R.string.space_scatter), colors, onScatter, accent = true)
                 } else {
-                    val editable = selected.type == SpaceWallItemEntity.TYPE_TEXT || selected.type == SpaceWallItemEntity.TYPE_NOTE
-                    if (editable) ToolbarButton(stringResource(R.string.space_edit), colors, onEdit)
-                    ToolbarButton(stringResource(R.string.space_front), colors, onFront)
-                    ToolbarButton(stringResource(R.string.space_backward), colors, onBackward)
-                    if (selected.clip != null) ToolbarButton(stringResource(R.string.space_change_clip), colors, onClip)
-                    ToolbarButton(stringResource(R.string.space_lock), colors, onLock)
-                    if (selected.type != SpaceWallItemEntity.TYPE_BOOK) ToolbarButton(stringResource(R.string.space_copy), colors, onCopy)
-                    ToolbarButton(stringResource(R.string.space_delete), colors, onDelete, danger = true)
+                    if (selected.locked) {
+                        ToolbarButton(stringResource(R.string.space_unlock), colors, onLock, accent = true)
+                    } else {
+                        val editable = selected.type == SpaceWallItemEntity.TYPE_TEXT || selected.type == SpaceWallItemEntity.TYPE_NOTE
+                        if (editable) ToolbarButton(stringResource(R.string.space_edit), colors, onEdit)
+                        ToolbarButton(stringResource(R.string.space_front), colors, onFront)
+                        ToolbarButton(stringResource(R.string.space_backward), colors, onBackward)
+                        if (selected.clip != null) ToolbarButton(stringResource(R.string.space_change_clip), colors, onClip)
+                        ToolbarButton(stringResource(R.string.space_lock), colors, onLock)
+                        if (selected.type != SpaceWallItemEntity.TYPE_BOOK) ToolbarButton(stringResource(R.string.space_copy), colors, onCopy)
+                        ToolbarButton(stringResource(R.string.space_delete), colors, onDelete, danger = true)
+                    }
                 }
             }
         }
@@ -261,7 +272,7 @@ private fun HistoryButton(
 ) {
     Box(
         Modifier
-            .size(38.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -276,53 +287,72 @@ private fun HistoryButton(
 
 @Composable
 private fun ToolbarButton(label: String, colors: SpaceColors, onClick: () -> Unit, accent: Boolean = false, danger: Boolean = false) {
-    Text(
-        label,
-        color = when {
-            danger -> Color(0xFFE5484D)
+    Box(
+        Modifier.clip(RoundedCornerShape(50))
+            .then(if (accent) Modifier.background(colors.accent) else Modifier)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 44.dp).widthIn(min = 44.dp)
+            .padding(horizontal = 12.dp, vertical = AppSpace.sm),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = when {
+            danger -> AppColors.Destructive
             accent -> Color.White
             else -> colors.cardInk
         },
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .then(if (accent) Modifier.background(colors.accent) else Modifier)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp)
-    )
+            fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
-internal fun SpaceUndoBar(undo: SpaceUndo?, colors: SpaceColors, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SpaceUndoBar(undo: SpaceUndo?, colors: SpaceColors, onUndo: () -> Unit, modifier: Modifier = Modifier,
+    glass: com.kyant.backdrop.Backdrop? = null
+) {
+    val motion = LocalMotionEnabled.current
     AnimatedVisibility(
         visible = undo != null,
-        enter = fadeIn() + slideInVertically { it },
-        exit = fadeOut() + slideOutVertically { it },
+        enter = when {
+            colors.eInk -> EnterTransition.None
+            motion -> fadeIn() + slideInVertically { it }
+            else -> fadeIn(tween(100))
+        },
+        exit = when {
+            colors.eInk -> ExitTransition.None
+            motion -> fadeOut() + slideOutVertically { it }
+            else -> fadeOut(tween(100))
+        },
         modifier = modifier
     ) {
-        val message = undo?.message.orEmpty()
-        Row(
-            Modifier
-                .then(if (colors.eInk) Modifier else Modifier.shadow(12.dp, RoundedCornerShape(50), spotColor = Color.Black.copy(alpha = 0.25f)))
-                .clip(RoundedCornerShape(50))
-                .background(if (colors.dark) Color(0xFFF2ECE3) else Color(0xFF2B2622))
-                .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(message, color = if (colors.dark) Color(0xFF1E1B18) else Color.White, fontSize = 14.sp)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                stringResource(R.string.space_undo), color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onUndo).padding(horizontal = 12.dp, vertical = 8.dp)
-            )
+        // Retain the label through the exit animation, without retaining the action.
+        val lastMessage = remember { mutableStateOf(undo?.message.orEmpty()) }
+        if (undo != null) SideEffect { lastMessage.value = undo.message }
+        val foreground = if (glass == null) colors.card else colors.cardInk
+        GlassSurface(colors, glass, RoundedCornerShape(50), Modifier, fallback = colors.cardInk) {
+            Row(
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    .padding(start = 18.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    undo?.message ?: lastMessage.value, color = foreground, fontSize = AppType.BodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onUndo)
+                        .heightIn(min = 44.dp).widthIn(min = 44.dp).padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(stringResource(R.string.space_undo), color = foreground, fontSize = AppType.BodySmall, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
 
 /** A note lifted off the wall and held up close enough to read. */
 @Composable
-internal fun SpaceNoteViewer(note: SpaceWallItemEntity?, colors: SpaceColors, onEdit: () -> Unit, onClose: () -> Unit) {
+internal fun SpaceNoteViewer(note: SpaceWallItemEntity?, colors: SpaceColors, glass: com.kyant.backdrop.Backdrop?, onEdit: () -> Unit, onClose: () -> Unit) {
     if (note != null) BackHandler(onBack = onClose)
     AnimatedVisibility(visible = note != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
         Box(
@@ -354,8 +384,8 @@ internal fun SpaceNoteViewer(note: SpaceWallItemEntity?, colors: SpaceColors, on
                 }
                 Spacer(Modifier.height(28.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ToolbarPill(stringResource(R.string.space_edit), colors, onEdit)
-                    ToolbarPill(stringResource(R.string.space_close), colors, onClose)
+                    ToolbarPill(stringResource(R.string.space_edit), colors, glass, onEdit)
+                    ToolbarPill(stringResource(R.string.space_close), colors, glass, onClose)
                 }
             }
         }
@@ -363,12 +393,11 @@ internal fun SpaceNoteViewer(note: SpaceWallItemEntity?, colors: SpaceColors, on
 }
 
 @Composable
-private fun ToolbarPill(label: String, colors: SpaceColors, onClick: () -> Unit) {
-    Text(
-        label, color = colors.cardInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(colors.panel).clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp)
-    )
+private fun ToolbarPill(label: String, colors: SpaceColors, glass: com.kyant.backdrop.Backdrop?, onClick: () -> Unit) {
+    GlassSurface(colors, glass, RoundedCornerShape(50), Modifier.heightIn(min = 44.dp), onClick) {
+        Text(label, color = colors.cardInk, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = AppSpace.md, vertical = AppSpace.sm))
+    }
 }
 
 /**

@@ -79,6 +79,7 @@
     <string name="space_memory_no_line">還沒有劃線。讀的時候劃下一句，它會留在這裡。</string>
     <string name="space_memory_counts">%1$d 條劃線 · %2$d 條筆記</string>
     <string name="space_memory_words_hint">給這本書寫一句…</string>
+    <string name="space_memory_word_deleted">已刪除這則留言</string>
     <string name="space_memory_all_notes">全部筆記</string>
     <string name="space_memory_take_down">從牆上取下</string>
     <string name="space_memory_tab_lines">劃線</string>

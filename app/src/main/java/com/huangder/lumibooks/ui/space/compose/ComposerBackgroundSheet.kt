@@ -103,7 +103,7 @@ internal fun ComposerBackgroundSheet(
     }
 }
 
-private fun paperLabel(paper: WallPaper): Int = when (paper) {
+internal fun paperLabel(paper: WallPaper): Int = when (paper) {
     WallPaper.Grid -> R.string.space_paper_grid
     WallPaper.Dots -> R.string.space_paper_dots
     WallPaper.Lines -> R.string.space_paper_lines
@@ -113,19 +113,20 @@ private fun paperLabel(paper: WallPaper): Int = when (paper) {
 }
 
 @Composable
-private fun PaperCard(
+internal fun PaperCard(
     surface: WallSurface,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    aspect: Float = 0.82f
 ) {
     val texture by rememberWallTexture(surface)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.82f)
+                .aspectRatio(aspect)
                 .semantics { this.selected = selected }
                 .then(if (selected) Modifier.border(2.dp, AppColors.Accent, AppRoundedCornerShape(18.dp)) else Modifier)
                 .padding(4.dp)

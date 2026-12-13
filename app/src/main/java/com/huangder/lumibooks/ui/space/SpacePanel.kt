@@ -248,6 +248,7 @@ private fun ContinueCard(
         } else {
             Text(
                 stringResource(R.string.space_import_first_book), color = colors.cardInk,
+                modifier = Modifier.padding(AppSpace.md), textAlign = TextAlign.Center,
                 fontSize = AppType.Subhead, fontWeight = FontWeight.SemiBold
             )
         }
@@ -318,7 +319,7 @@ internal fun WeekRings(colors: SpaceColors, readDays: List<Boolean>, todayIndex:
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         readDays.forEachIndexed { i, read ->
-            Canvas(Modifier.size(22.dp)) {
+            Canvas(Modifier.weight(1f, fill = false).size(22.dp)) {
                 val r = size.minDimension / 2f
                 if (read) {
                     drawCircle(colors.accent, r)

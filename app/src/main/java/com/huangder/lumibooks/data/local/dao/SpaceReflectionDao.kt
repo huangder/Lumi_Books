@@ -26,6 +26,13 @@ interface SpaceReflectionDao {
     @Query("UPDATE space_reflections SET deleted = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun softDelete(id: String, updatedAt: Long)
 
+    /** Only toggle the version the reader actually saw or just deleted. */
+    @Query("""
+        UPDATE space_reflections SET deleted = :deleted, updatedAt = :updatedAt
+        WHERE id = :id AND updatedAt = :expectedAt AND deleted != :deleted
+    """)
+    suspend fun setDeleted(id: String, expectedAt: Long, deleted: Boolean, updatedAt: Long): Int
+
     @Query("DELETE FROM space_reflections")
     suspend fun deleteAll()
 }
