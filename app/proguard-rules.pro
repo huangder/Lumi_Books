@@ -64,7 +64,3 @@
 # Keep shrinking/resource shrinking enabled, but disable the optimizer so the
 # release artifact remains verifiable on Android 16/API 36.
 -dontoptimize
-
-
-# Native bindings look up these types and members by name.
--keep class ai.onnxruntime.** { *; }
