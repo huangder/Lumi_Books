@@ -191,7 +191,7 @@ class AdvancedSettingsSheetTest {
         }
         // E-ink without image adjustments has no appearance content, so that tab is dropped.
         compose.onNode(tabLabel(R.string.reader_settings_tab_appearance)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.reader_settings_text_spacing)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.reader_settings_text_spacing)).performScrollTo().assertIsDisplayed()
         openTab(R.string.reader_settings_tab_controls)
         compose.onNodeWithText("Turn pages by tapping the edges").assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.reader_custom_taps_title))
