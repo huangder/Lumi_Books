@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scheduled_backup">定时本地备份</string>
+    <string name="scheduled_backup_hint">每天备份一次，包含书籍原文件。系统省电时可能延后。</string>
+    <string name="scheduled_backup_folder">备份文件夹</string>
+    <string name="scheduled_backup_pick">选择本机文件夹</string>
+    <string name="scheduled_backup_time">每天备份时间</string>
+    <string name="scheduled_backup_keep">保留最近几份</string>
+    <string name="scheduled_backup_all">全部</string>
+    <string name="scheduled_backup_policy">新备份校验成功后，只清理此文件夹中由本机自动生成的旧备份。</string>
+    <string name="scheduled_backup_saved">%1$s · 备份成功</string>
+    <string name="scheduled_backup_access">%1$s · 无法访问，请重新选择文件夹</string>
+    <string name="scheduled_backup_failed">%1$s · 备份失败，请检查可用空间和文件夹权限</string>
+    <string name="scheduled_backup_pending">%1$s · 已备份，部分旧文件未能清理</string>
+    <string name="scheduled_backup_error">无法设置备份，请重新选择可写入的本机文件夹</string>
+</resources>

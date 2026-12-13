@@ -6,7 +6,12 @@ import android.os.StatFs
 import com.huangder.lumibooks.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.security.DigestOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -28,12 +33,23 @@ class BackupArchiveManager @Inject constructor(
     private val snapshotManager: PortableSnapshotManager,
     private val legacyBackupImporter: LegacyBackupImporter
 ) {
-    suspend fun create(outputUri: Uri): BackupArchiveResult = withContext(Dispatchers.IO) {
+    private val operations = Mutex()
+
+    suspend fun create(outputUri: Uri): BackupArchiveResult = operations.withLock {
+        writeArchive(outputUri, null)
+    }
+
+    internal suspend fun createScheduled(outputUri: Uri): Pair<BackupArchiveResult, String> = operations.withLock {
+        val digest = MessageDigest.getInstance("SHA-256")
+        writeArchive(outputUri, digest) to digest.hexDigest()
+    }
+
+    private suspend fun writeArchive(outputUri: Uri, checksum: MessageDigest?) = withContext(Dispatchers.IO) {
         val bundle = snapshotManager.capture()
         val entries = mutableListOf<ArchiveEntryMetadata>()
         val rawOutput = context.contentResolver.openOutputStream(outputUri, "wt")
             ?: error("Unable to open backup destination")
-        val counting = CountingOutputStream(rawOutput)
+        val counting = CountingOutputStream(if (checksum != null) DigestOutputStream(rawOutput, checksum) else rawOutput)
         ZipOutputStream(counting.buffered()).use { zip ->
             val stateBytes = bundle.snapshot.toJson().toByteArray(Charsets.UTF_8)
             entries += zip.writeBytes(STATE_PATH, stateBytes)
@@ -45,6 +61,7 @@ class BackupArchiveManager @Inject constructor(
                 source.openStream().use { input ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
                         zip.write(buffer, 0, count)
@@ -72,7 +89,9 @@ class BackupArchiveManager @Inject constructor(
         BackupArchiveResult(counting.count, entries.size)
     }
 
-    suspend fun restore(inputUri: Uri): BackupArchiveResult = withContext(Dispatchers.IO) {
+    suspend fun restore(inputUri: Uri): BackupArchiveResult = operations.withLock { restoreArchive(inputUri) }
+
+    private suspend fun restoreArchive(inputUri: Uri): BackupArchiveResult = withContext(Dispatchers.IO) {
         val workDir = File(context.cacheDir, "backup_restore_${UUID.randomUUID()}")
         val archive = File(workDir, "backup.zip")
         val extracted = File(workDir, "extracted")

@@ -9,4 +9,5 @@
     <exclude domain="sharedpref" path="hidden_library_lock.xml" />
     <exclude domain="sharedpref" path="premium_license.xml" />
     <exclude domain="sharedpref" path="settings_search.xml" />
+    <exclude domain="sharedpref" path="scheduled_backup.xml" />
 </full-backup-content>

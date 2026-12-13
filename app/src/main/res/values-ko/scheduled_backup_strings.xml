@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scheduled_backup">로컬 자동 백업</string>
+    <string name="scheduled_backup_hint">도서 원본을 매일 백업합니다. 절전 모드에서는 지연될 수 있습니다.</string>
+    <string name="scheduled_backup_folder">백업 폴더</string>
+    <string name="scheduled_backup_pick">기기의 폴더 선택</string>
+    <string name="scheduled_backup_time">매일 백업할 시간</string>
+    <string name="scheduled_backup_keep">최근 백업 보관 개수</string>
+    <string name="scheduled_backup_all">전체</string>
+    <string name="scheduled_backup_policy">새 백업을 검증한 후 이 기기에서 해당 폴더에 자동으로 만든 이전 백업만 삭제합니다.</string>
+    <string name="scheduled_backup_saved">%1$s · 백업 완료</string>
+    <string name="scheduled_backup_access">%1$s · 폴더를 다시 선택하세요.</string>
+    <string name="scheduled_backup_failed">%1$s · 백업 실패. 저장 공간과 폴더 권한을 확인하세요.</string>
+    <string name="scheduled_backup_pending">%1$s · 백업 완료. 일부 이전 파일을 삭제하지 못했습니다.</string>
+    <string name="scheduled_backup_error">기기에 쓰기 가능한 폴더를 다시 선택하세요.</string>
+</resources>
