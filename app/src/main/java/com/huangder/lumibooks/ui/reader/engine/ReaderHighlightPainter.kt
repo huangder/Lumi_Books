@@ -33,7 +33,14 @@ internal fun readerLineOffsets(
 ): ReaderLineOffsets? {
     val count = contentEnd - lineStart
     if (count <= 0 || layout.getParagraphDirection(line) != Layout.DIR_LEFT_TO_RIGHT) return null
-    if (text.getSpans(lineStart, contentEnd, ReaderPunctuationCompressionSpan::class.java).isEmpty()) return null
+    // Android 13 includes negative tracking in the final slot of a wrapped heading.
+    // Distribute it across gaps, keeping the last styled glyph at its full width.
+    val trackedHeading = android.os.Build.VERSION.SDK_INT == 33 && layout.paint.letterSpacing < 0f &&
+        justificationMode == Layout.JUSTIFICATION_MODE_INTER_CHARACTER &&
+        text.getSpans(lineStart, contentEnd, android.text.style.AbsoluteSizeSpan::class.java).isNotEmpty() &&
+        readerLineCanStretch(layout, text, line, forceLastLineJustification)
+    if (!trackedHeading &&
+        text.getSpans(lineStart, contentEnd, ReaderPunctuationCompressionSpan::class.java).isEmpty()) return null
     // Complex shaping and replacement runs keep the platform's cluster/bidi geometry.
     // updateDrawState and updateMeasureState agree, so these native carets are compressed too.
     if (text.getSpans(lineStart, contentEnd, android.text.style.ReplacementSpan::class.java).isNotEmpty()) return null

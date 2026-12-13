@@ -1558,6 +1558,19 @@ class TtsController(
                 textExtractor.segmentIndexForOffset(segments, seekCharacterOffset).coerceAtLeast(0)
             else -> 0
         }
+        // Keep an explicit listening bookmark at the first spoken character. Natural sentence
+        // transitions still own the intervening whitespace, and mid-sentence seeks still snap back.
+        if (seekCharacterOffset != null && page.location == location) {
+            val selected = segments[sentenceIndex]
+            val from = selected.startCharacterOffset - page.startCharacterOffset
+            val to = seekCharacterOffset - page.startCharacterOffset
+            if (seekCharacterOffset < selected.endCharacterOffset && to > from &&
+                page.text.substring(from, to).isBlank()) {
+                segments = segments.toMutableList().apply {
+                    this[sentenceIndex] = selected.copy(startCharacterOffset = seekCharacterOffset)
+                }
+            }
+        }
         if (_chapterSnapshot.value?.index != page.location.chapterIndex) {
             _chapterSnapshot.value = try {
                 source.getChapter(page.location.chapterIndex)

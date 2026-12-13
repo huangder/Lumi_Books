@@ -169,7 +169,8 @@ class ReaderThemeBackgroundPersistenceTest {
             val photo = plain.copy(backgroundSelection = preset.selectionKey)
             manager.saveCustomReaderBackgrounds(listOf(preset))
             manager.saveReaderThemeSuiteState(listOf(
-                ReaderThemeSuite("photo", "Photo", plain, lightSettings = photo, darkSettings = photo),
+                ReaderThemeSuite("photo", "Photo", plain, lightSettings = photo, darkSettings = photo,
+                    bookLayoutDarkSettings = plain),
                 ReaderThemeSuite("other", "Other", plain, lightSettings = photo, darkSettings = plain)
             ), "photo", applyActiveSuite = false)
             val model = ReaderSettingsPreviewViewModel(manager, context)
