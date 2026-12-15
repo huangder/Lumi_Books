@@ -287,10 +287,6 @@ fun ThemeSettingsSheet(
     onOptimizeLayoutChange: (Boolean) -> Unit = {},
     onUseEpubCssChange: (Boolean) -> Unit = {},
     onRenderModeChange: (EpubRenderMode) -> Unit = {},
-    supportsNativeEpubCss: Boolean = false,
-    nativeEpubCssEnabled: Boolean = false,
-    epubNativeRendererActive: Boolean? = null,
-    onNativeEpubCssChange: (Boolean) -> Unit = {},
     onWritingModeChange: (ReaderWritingMode) -> Unit = {},
     onChineseModeChange: (String) -> Unit = {},
     onPageTransitionChange: (String) -> Unit = {},
@@ -718,16 +714,6 @@ fun ThemeSettingsSheet(
                     fontSize = AppType.Caption,
                     color = LightTextSecondary
                 )
-                if (supportsNativeEpubCss && currentRenderMode == EpubRenderMode.BOOK_LAYOUT) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.native_epub_css_title), modifier = Modifier.weight(1f),
-                            fontSize = AppType.Footnote, color = AppColors.TextPrimary)
-                        LiquidGlassSwitch(checked = nativeEpubCssEnabled, onCheckedChange = onNativeEpubCssChange)
-                    }
-                    Text(stringResource(R.string.native_epub_css_hint), modifier = Modifier.padding(horizontal = 24.dp),
-                        fontSize = AppType.Caption, color = LightTextSecondary)
-                }
                 Spacer(Modifier.height(16.dp))
             }
 
@@ -1064,25 +1050,6 @@ fun ThemeSettingsSheet(
                     LiquidGlassSwitch(
                         checked = currentOptimizeLayout,
                         onCheckedChange = onOptimizeLayoutChange
-                    )
-                }
-            }
-            if (epubNativeRendererActive != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("epub-renderer-status"),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.epub_current_renderer),
-                        modifier = Modifier.weight(1f),
-                        fontSize = AppType.Caption,
-                        color = LightTextSecondary
-                    )
-                    Text(
-                        text = stringResource(if (epubNativeRendererActive) R.string.epub_renderer_native else R.string.epub_renderer_webview),
-                        fontSize = AppType.Caption,
-                        color = AppColors.TextPrimary
                     )
                 }
             }
@@ -2965,7 +2932,8 @@ fun AdvancedSettingsSheet(
                                             )
                                             Spacer(Modifier.height(2.dp))
                                             Text(
-                                                stringResource(R.string.preserve_epub_background_hint),
+                                                stringResource(if (preservePublisherLayout) R.string.preserve_epub_background_hint
+                                                    else R.string.reader_preserve_epub_background_hint),
                                                 fontSize = AppType.Caption,
                                                 color = LightTextSecondary
                                             )

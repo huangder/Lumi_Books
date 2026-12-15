@@ -3779,13 +3779,6 @@ internal class EpubPageTurnHost(
         )
     }
 
-    internal fun copyVisiblePageForHandoff(chapter: Int): Bitmap? {
-        if (released || overlayActive || chapterFade != null || waitingForTarget != null || currentTarget.chapterIndex != chapter) return null
-        val frame = snapshotNow(activeWebView, null) ?: return null
-        return try { frame.copy(Bitmap.Config.ARGB_8888, false) }
-        finally { bitmapLeases.retire(frame) }
-    }
-
     private fun snapshotNow(view: View, reusable: Bitmap?): Bitmap? {
         if (view.width <= 0 || view.height <= 0 || width <= 0 || height <= 0) return null
         // Sweep snapshots need the same WebView compositor geometry as curl.

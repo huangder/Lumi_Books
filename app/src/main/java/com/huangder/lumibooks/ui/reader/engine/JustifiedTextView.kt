@@ -504,6 +504,7 @@ class JustifiedTextView @JvmOverloads constructor(
         val ty = y - paddingTop
         if (tx < 0f || ty < 0f || ty >= sl.height) return null
 
+        text.floatHit(sl, tx, ty, paddingLeft.toFloat(), paddingTop.toFloat())?.let { return it }
         val line = sl.getLineForVertical(ty.toInt())
         val lineStart = sl.getLineStart(line)
         val lineEnd = readerLineContentEnd(text, lineStart, sl.getLineEnd(line))
@@ -513,7 +514,7 @@ class JustifiedTextView @JvmOverloads constructor(
         var index = lineStart
         while (index < lineEnd) {
             val image = text.getSpans(index, index + 1, ImageSpan::class.java).firstOrNull()
-            if (image == null) {
+            if (image == null || text.isFloatingAnchor(image)) {
                 index++
                 continue
             }

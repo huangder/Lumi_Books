@@ -11,5 +11,5 @@ interface ReaderImagePixelSource {
      * The pixels only if they are already decoded, without decoding or waiting on shared locks,
      * so a draw on the main thread never stalls on file reads.
      */
-    fun peekReaderBitmap(): Bitmap? = acquireReaderBitmap()
+    fun peekReaderBitmap(): Bitmap? = null
 }

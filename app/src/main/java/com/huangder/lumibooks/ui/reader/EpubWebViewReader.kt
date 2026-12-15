@@ -588,7 +588,6 @@ internal fun EpubWebViewReaderContent(
     isChapterIndexed: (Int) -> Boolean = { false },
     imageAdjustments: com.huangder.lumibooks.domain.model.ReaderImageAdjustments = com.huangder.lumibooks.domain.model.ReaderImageAdjustments(),
     chapterIndex: Int,
-    nativeCssEnabled: Boolean = false,
     fontSizeSp: Float,
     letterSpacingDp: Float = 0f,
     textSpacing: EpubTextSpacing = EpubTextSpacing(),
@@ -681,7 +680,6 @@ internal fun EpubWebViewReaderContent(
     onNavigationStage: (operationId: Long, stage: EpubNavigationStage) -> Unit = { _, _ -> },
     onNavigationResult: (EpubNavigationResult) -> Unit = {},
     onRenderUnavailable: (EpubRenderFailure) -> Unit,
-    onRendererEngineResolved: (nativeCss: Boolean) -> Unit = {},
     autoScrollRunning: Boolean = false,
     autoScrollSpeed: Float = 1f,
     onAutoScrollEnd: () -> Unit = {},
@@ -767,126 +765,9 @@ internal fun EpubWebViewReaderContent(
             onGlassSnapshotProviderReady = onGlassSnapshotProviderReady,
             modifier = modifier
         )
-        LaunchedEffect(session, chapterIndex) { onRendererEngineResolved(false) }
         return
     }
-    val nativeSession = session as? com.huangder.lumibooks.util.epub.EpubRenderSession
-    val nativeNotesForChapter = { index: Int -> epubNotesWithRules(notes, ruleHighlights, index) }
-    val nativeAllowed = { index: Int ->
-        index in 0 until session.chapterCount &&
-            nativeEpubDecorationsSupported(nativeNotesForChapter(index), index)
-    }
-    val nativeRules = rememberUpdatedState(ruleHighlights)
-    var promotedNative by remember(session) { mutableStateOf<Pair<Int, com.huangder.lumibooks.util.epub.NativeEpubDocument>?>(null) }
-    var nativeHandoff by remember(session) { mutableStateOf<Pair<Int, Bitmap>?>(null) }
-    val handedOffChapter = remember(session) { mutableStateOf(-1) }
     val pageTurnHostState = remember(session) { mutableStateOf<EpubPageTurnHost?>(null) }
-    LaunchedEffect(session, chapterIndex) {
-        if (handedOffChapter.value != chapterIndex) handedOffChapter.value = -1
-        if (nativeHandoff?.first != chapterIndex) nativeHandoff = null
-        if (promotedNative?.first != chapterIndex) promotedNative = null
-    }
-    val nativeSettingsSupported = nativeCssEnabled && nativeSession != null && bookFormat == "EPUB" &&
-        nativeAllowed(chapterIndex) && (ruleHighlights == null || ruleHighlights.notes(chapterIndex) != null) &&
-        handedOffChapter.value != chapterIndex &&
-        !continuousScroll && pageTransition in setOf("slide", "curl", "wave", "none") &&
-        readerBackgroundImagePath == null && !bionicReadingEnabled && chineseMode == "original" &&
-        punctuationWidth == ReaderPunctuationWidth.DEFAULT &&
-        textAlignment == ReaderTextAlignment.NATURAL && letterSpacingDp == 0f &&
-        !imagePageCrop && imageAdjustments == com.huangder.lumibooks.domain.model.ReaderImageAdjustments()
-    LaunchedEffect(session, chapterIndex, nativeCssEnabled, nativeSettingsSupported, continuousScroll, pageTransition,
-        readerBackgroundImagePath, bionicReadingEnabled, chineseMode, punctuationWidth, textAlignment, letterSpacingDp, imagePageCrop, imageAdjustments) {
-        if (!nativeSettingsSupported) {
-            val reasons = buildList {
-                if (!nativeCssEnabled) add("experiment disabled")
-                if (!nativeEpubDecorationsSupported(epubNotesWithRules(notes, ruleHighlights, chapterIndex), chapterIndex)) add("annotation styles")
-                if (nativeSession == null || bookFormat != "EPUB") add("format $bookFormat")
-                if (continuousScroll) add("continuous scroll")
-                if (pageTransition !in setOf("slide", "curl", "wave", "none")) add("transition $pageTransition")
-                if (readerBackgroundImagePath != null) add("background image")
-                if (bionicReadingEnabled) add("bionic reading")
-                if (chineseMode != "original") add("Chinese conversion $chineseMode")
-                if (punctuationWidth != ReaderPunctuationWidth.DEFAULT) add("punctuation width")
-                if (textAlignment != ReaderTextAlignment.NATURAL) add("alignment $textAlignment")
-                if (letterSpacingDp != 0f) add("letter spacing")
-                if (imagePageCrop) add("image crop")
-                if (!imageAdjustments.isNeutral) add("image adjustments")
-            }
-            android.util.Log.i("NativeEpub", "chapter=$chapterIndex engine=WEBVIEW reason=${reasons.joinToString()}")
-        }
-    }
-    val nativeCompilationState by produceState<Pair<Pair<BookRenderSession, Int>, com.huangder.lumibooks.util.epub.NativeEpubCompilation>?>(
-        null, session, chapterIndex, nativeSettingsSupported) {
-        if (nativeSettingsSupported) value = (session to chapterIndex) to withContext(Dispatchers.IO) {
-            val compilation = nativeSession!!.compileNativeChapter(chapterIndex)
-                ?: com.huangder.lumibooks.util.epub.NativeEpubCompilation(
-                    com.huangder.lumibooks.util.epub.ChapterRenderDecision(com.huangder.lumibooks.util.epub.ChapterRenderEngine.WEBVIEW, "missing source"))
-            android.util.Log.i("NativeEpub", "chapter=$chapterIndex engine=${compilation.decision.engine} reason=${compilation.decision.reason ?: "supported"}")
-            compilation
-        }
-    }
-    val nativeCompilation = nativeCompilationState?.takeIf { it.first == session to chapterIndex }?.second
-    var nativeLayoutFailed by remember(session, chapterIndex) { mutableStateOf(false) }
-    val latestRendererEngineResolved = rememberUpdatedState(onRendererEngineResolved)
-    val promotedDocument = promotedNative?.takeIf { it.first == chapterIndex }?.second
-    val nativeDocument = promotedDocument ?: nativeCompilation?.document
-    val nativeRequested = nativeSettingsSupported && nativeDocument != null && !nativeLayoutFailed
-    var nativeAttachReady by remember(session, chapterIndex) { mutableStateOf(false) }
-    LaunchedEffect(session, chapterIndex, nativeRequested) {
-        if (nativeRequested && promotedDocument == null) {
-            runCatching { pageTurnHostState.value?.copyVisiblePageForHandoff(chapterIndex) }.getOrNull()?.let { bitmap ->
-                nativeHandoff = chapterIndex to bitmap
-            }
-        }
-        nativeAttachReady = nativeRequested
-    }
-    val nativeRendererActive = nativeRequested && (promotedDocument != null || nativeAttachReady)
-    LaunchedEffect(session, chapterIndex, nativeRendererActive) {
-        latestRendererEngineResolved.value(nativeRendererActive)
-    }
-    if (nativeRendererActive && nativeDocument != null) {
-        var nativeImagePreview by remember(session, chapterIndex) { mutableStateOf<EpubImagePreviewRequest?>(null) }
-        val nativePaper = if (publisherPaintOnly && theme == "publisher_night") {
-            Color.rgb(0x11, 0x11, 0x11)
-        } else if (publisherPaintOnly) Color.WHITE else readerBackgroundColorOverride ?: when (theme) {
-            "night", "dark" -> Color.rgb(0x1C, 0x1C, 0x1E)
-            "sepia" -> Color.rgb(0xF5, 0xE6, 0xD3)
-            "green" -> Color.rgb(0xE8, 0xF5, 0xE9)
-            else -> Color.WHITE
-        }
-        Box(modifier) {
-            NativeEpubReader(nativeSession!!, nativeDocument, chapterIndex,
-                NativeEpubReaderStyle(fontSizeSp, fontType, fontFilePath, bodyFontWeight,
-                    textColorOverride ?: autoTextColor ?: if (publisherPaintOnly) null else if (theme in setOf("night", "dark")) Color.LTGRAY else null,
-                    nativePaper, publisherPaintOnly || preservePublisherBackground, marginTopDp, marginRightDp, marginBottomDp, marginLeftDp,
-                    publisherNightShade = publisherPaintOnly && theme == "publisher_night",
-                    textSpacing = textSpacing, longPressSelectionRange = longPressSelectionRange),
-                pageTransition, pageTransitionDurationMs, edgeTapMode, restoreLocatorJson, restoreProgression, restoreProgressionInclusive, initialFragment,
-                navigationRequest, searchRequest, locatorRequest, pageRequest,
-                epubNotesWithRules(notes, ruleHighlights, chapterIndex), ttsCurrentSentence, ttsFollowEnabled,
-                ttsHighlight, selectionClearToken, bookmarkPullEnabled, paginationContentIdentity,
-                NativeEpubCallbacks({ chapter, page, count, locator ->
-                    if (nativeHandoff?.first == chapter) nativeHandoff = null
-                    onPageChanged(chapter, page, count, locator)
-                }, onPageCountConfirmed, onPaginationConfigured, onChapterTurn,
-                    { index, source -> promotedNative = index to source },
-                    { index, bitmap ->
-                        nativeHandoff = index to bitmap
-                        handedOffChapter.value = index
-                    }, onCenterTap,
-                    onManualScrollStarted, onSelection, onSelectionCleared, onInternalLink, onExternalLink, onSearchResolved,
-                    onNavigationResult, { nativeLayoutFailed = true }, onBookmarkPullStart, onBookmarkPullProgress, onBookmarkPullFinished,
-                    { request -> onImagePreviewOpen(); nativeImagePreview = request }),
-                nativeNotesForChapter, nativeAllowed, { nativeRules.awaitChapter(it) }, onPageTurnHandlerReady,
-                onPageTextProviderReady, onReleaseHandlerReady, Modifier.fillMaxSize())
-            nativeHandoff?.takeIf { it.first == chapterIndex }?.second?.let { bitmap ->
-                Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            }
-        }
-        nativeImagePreview?.let { request -> EpubImagePreviewOverlay(session, request = request, progress = 1f,
-            onDismissRequest = { nativeImagePreview = null }) }
-        return
-    }
     val mediaOnlyPage by produceState<Boolean?>(null, session, chapterIndex) {
         value = withContext(Dispatchers.IO) { session.isMediaOnlyPage(chapterIndex) }
     }
@@ -913,10 +794,7 @@ internal fun EpubWebViewReaderContent(
         if (aheadPreparationEnabled) restorePreloads.value?.invoke()
     }
     val latestImageAdjustments = rememberUpdatedState(imageAdjustments)
-    val latestPageChanged = rememberUpdatedState<(Int, Int, Int, String?) -> Unit> { chapter, page, count, locator ->
-        if (nativeHandoff?.first == chapter && (handedOffChapter.value == chapter || nativeLayoutFailed)) nativeHandoff = null
-        onPageChanged(chapter, page, count, locator)
-    }
+    val latestPageChanged = rememberUpdatedState(onPageChanged)
     val latestPageCountConfirmed = rememberUpdatedState(onPageCountConfirmed)
     val latestManualScrollStarted = rememberUpdatedState(onManualScrollStarted)
     val latestManualScrollSettled = rememberUpdatedState(onManualScrollSettled)
@@ -3954,9 +3832,6 @@ internal fun EpubWebViewReaderContent(
                 chapterIndex, continuousScroll, spread = false, isIndexed = isChapterIndexed,
                 idle = { pageTurnHostState.value?.canPrepareAdjacentPage() == true },
                 onCount = onPageCountConfirmed)
-        }
-        nativeHandoff?.second?.let { bitmap ->
-            Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         }
         imagePreview?.let { request ->
             EpubImagePreviewOverlay(

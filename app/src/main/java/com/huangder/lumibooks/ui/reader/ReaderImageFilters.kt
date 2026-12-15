@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import com.huangder.lumibooks.domain.model.ReaderImageAdjustments
 import com.huangder.lumibooks.util.parser.InlineFootnoteMarkerDrawable
 import com.huangder.lumibooks.util.parser.ReaderImagePixelSource
+import com.huangder.lumibooks.util.parser.ReaderPaper
 import kotlinx.coroutines.*
 import kotlin.math.roundToInt
 
@@ -119,20 +120,47 @@ internal class AdjustedReaderDrawable(val source: Drawable) : Drawable(), Inline
     private var requestedSharpness = -1f
     private var onPixelsChanged: () -> Unit = {}
     private var imageScope: CoroutineScope? = null
-    private var retryJob: Job? = null
-    private var retryCount = 0
     private var decodeJob: Job? = null
-    /** The background decode found no pixels; drawing falls back to the source's own path. */
+    /** A failed ZIP read must never make the next frame retry on the UI thread. */
     private var decodeFailed = false
     init { bounds = Rect(source.bounds) }
 
-    fun update(value: ReaderImageAdjustments, scope: CoroutineScope, onChanged: () -> Unit) {
+    private var deferUntilDraw = false
+
+    /** A cached chapter keeps dimensions and spans, never an old view or its pixel buffers. */
+    fun releasePixels() {
+        job?.cancel()
+        job = null
+        decodeJob?.cancel()
+        decodeJob = null
+        originalPixels = null
+        rendered = null
+        requestedSharpness = -1f
+        decodeFailed = false
+        imageScope = null
+        onPixelsChanged = {}
+    }
+
+    fun update(value: ReaderImageAdjustments, scope: CoroutineScope, eager: Boolean = true, onChanged: () -> Unit) {
         onPixelsChanged = onChanged
         imageScope = scope
+        // Long galleries share the parser's bounded bitmap cache. Prepare visible pictures
+        // on their first draw instead of dispatching dozens of decodes/sharpen jobs at once.
+        if (!eager && source is ReaderImagePixelSource && requestedSharpness < 0f) {
+            settings = value
+            deferUntilDraw = true
+            return
+        }
+        deferUntilDraw = false
         val next = value.normalized()
         val changed = settings != next
         settings = next
-        paint.colorFilter = settings.colorFilter()
+        if (changed || requestedSharpness < 0f) paint.colorFilter = settings.colorFilter()
+        if (source is ReaderImagePixelSource) {
+            // Decode once for display and sharpening. Both paths used to queue work on the ZIP.
+            prefetchPixels(scope)
+            if (originalPixels == null) return
+        }
         val strength = settings.sharpen
         if (requestedSharpness != strength || (strength > 0f && rendered == null && job?.isActive != true)) {
             requestedSharpness = strength
@@ -143,15 +171,7 @@ internal class AdjustedReaderDrawable(val source: Drawable) : Drawable(), Inline
                     try {
                         val original = originalPixels ?: when (source) {
                             is BitmapDrawable -> source.bitmap
-                            is ReaderImagePixelSource -> {
-                                var pixels: Bitmap? = null
-                                for (attempt in 0..3) {
-                                    pixels = withContext(Dispatchers.IO) { source.acquireReaderBitmap() }
-                                    if (pixels != null) break
-                                    delay(250L * (attempt + 1))
-                                }
-                                pixels ?: return@launch
-                            }
+                            is ReaderImagePixelSource -> return@launch
                             else -> {
                                 val w = source.bounds.width().coerceAtLeast(1)
                                 val h = source.bounds.height().coerceAtLeast(1)
@@ -176,6 +196,8 @@ internal class AdjustedReaderDrawable(val source: Drawable) : Drawable(), Inline
                         onPixelsChanged()
                     } catch (cancelled: CancellationException) {
                         throw cancelled
+                    } catch (_: OutOfMemoryError) {
+                        rendered = null // Keep the sampled original visible on constrained devices.
                     } catch (error: Exception) {
                         android.util.Log.w("ReaderImageFilters", "Image adjustment failed", error)
                     }
@@ -186,9 +208,6 @@ internal class AdjustedReaderDrawable(val source: Drawable) : Drawable(), Inline
             invalidateSelf()
             onChanged()
         }
-        // Slots are filled before they are shown (the neighbours of the visible page too), so
-        // decoding here usually finishes before the page is on screen.
-        prefetchPixels(scope)
     }
 
     /**
@@ -200,8 +219,15 @@ internal class AdjustedReaderDrawable(val source: Drawable) : Drawable(), Inline
         if (originalPixels?.isRecycled == false || decodeJob?.isActive == true || decodeFailed) return
         pixelSource.peekReaderBitmap()?.let { originalPixels = it; return }
         decodeJob = scope.launch {
-            val pixels = withContext(Dispatchers.IO) { pixelSource.acquireReaderBitmap() }
-            if (pixels != null) originalPixels = pixels else decodeFailed = true
+            var pixels: Bitmap? = null
+            for (attempt in 0..3) {
+                if (attempt > 0) delay(250L * attempt)
+                pixels = withContext(Dispatchers.IO) { pixelSource.acquireReaderBitmap() }
+                if (pixels != null) break
+            }
+            originalPixels = pixels
+            decodeFailed = pixels == null
+            if (pixels != null) update(settings, scope, onChanged = onPixelsChanged)
             invalidateSelf()
             onPixelsChanged()
         }
@@ -210,18 +236,20 @@ internal class AdjustedReaderDrawable(val source: Drawable) : Drawable(), Inline
     override fun draw(canvas: Canvas) {
         val pixelSource = source as? ReaderImagePixelSource
         val scope = imageScope
+        if (deferUntilDraw && scope != null) update(settings, scope, onChanged = onPixelsChanged)
         val original = originalPixels?.takeUnless { it.isRecycled }
             ?: (source as? BitmapDrawable)?.bitmap?.takeUnless { it.isRecycled }
             ?: pixelSource?.let { if (scope != null) it.peekReaderBitmap() else it.acquireReaderBitmap() }
         if (original != null) originalPixels = original
         val bitmap = rendered?.takeUnless { it.isRecycled } ?: original
         if (bitmap != null) {
-            retryCount = 0
             canvas.drawBitmap(bitmap, null, bounds, paint)
-        } else if (pixelSource != null && scope != null && !decodeFailed) {
-            // Still decoding in the background: leave the space empty (not the failure box) and
-            // redraw once the pixels arrive.
-            prefetchPixels(scope)
+        } else if (pixelSource != null && scope != null) {
+            if (decodeFailed) {
+                paint.color = 0x1f888888
+                canvas.drawRect(bounds, paint)
+                paint.color = android.graphics.Color.BLACK
+            } else prefetchPixels(scope)
         } else {
             val save = if (paint.colorFilter == null && paint.alpha == 255) canvas.save()
                 else canvas.saveLayer(android.graphics.RectF(canvas.clipBounds), paint)
@@ -236,14 +264,6 @@ internal class AdjustedReaderDrawable(val source: Drawable) : Drawable(), Inline
                 source.bounds = previous
                 canvas.restoreToCount(save)
             }
-            if (source is ReaderImagePixelSource && retryJob?.isActive != true && retryCount < 4) {
-                retryCount++
-                retryJob = imageScope?.launch {
-                    delay(250L * retryCount)
-                    invalidateSelf()
-                    onPixelsChanged()
-                }
-            }
         }
     }
     override fun getIntrinsicWidth() = source.intrinsicWidth
@@ -257,8 +277,15 @@ internal class AdjustedReaderDrawable(val source: Drawable) : Drawable(), Inline
 internal fun wrapReaderImages(text: CharSequence?): CharSequence? {
     val spanned = text as? Spanned ?: return text
     val images = spanned.getSpans(0, spanned.length, ImageSpan::class.java)
-    if (images.isEmpty()) return text
+    val papers = spanned.getSpans(0, spanned.length, ReaderPaper::class.java)
+    if (images.isEmpty() && papers.isEmpty()) return text
     val copy = android.text.SpannableStringBuilder(spanned)
+    papers.forEach { paper ->
+        if (paper.drawable is AdjustedReaderDrawable) return@forEach
+        val replacement = ReaderPaper(AdjustedReaderDrawable(paper.drawable).apply { alpha = 42 })
+        copy.setSpan(replacement, copy.getSpanStart(paper), copy.getSpanEnd(paper), copy.getSpanFlags(paper))
+        copy.removeSpan(paper)
+    }
     images.forEach { image ->
         if (image.drawable is AdjustedReaderDrawable) return@forEach
         val replacement = ImageSpan(AdjustedReaderDrawable(image.drawable), image.source.orEmpty(), image.verticalAlignment)
@@ -271,12 +298,26 @@ internal fun wrapReaderImages(text: CharSequence?): CharSequence? {
     return copy
 }
 
+internal fun releaseReaderImages(text: CharSequence) {
+    if (text !is Spanned) return
+    text.getSpans(0, text.length, ImageSpan::class.java).forEach {
+        (it.drawable as? AdjustedReaderDrawable)?.releasePixels()
+    }
+    text.getSpans(0, text.length, ReaderPaper::class.java).forEach {
+        (it.drawable as? AdjustedReaderDrawable)?.releasePixels()
+    }
+}
+
 internal fun updateReaderImages(
     text: CharSequence?, settings: ReaderImageAdjustments, scope: CoroutineScope, onChanged: () -> Unit
 ) {
     val spanned = text as? Spanned ?: return
-    spanned.getSpans(0, spanned.length, ImageSpan::class.java).forEach { image ->
-        (image.drawable as? AdjustedReaderDrawable)?.update(settings, scope, onChanged)
+    val images = spanned.getSpans(0, spanned.length, ImageSpan::class.java)
+    images.forEachIndexed { index, image ->
+        (image.drawable as? AdjustedReaderDrawable)?.update(settings, scope, index < 4, onChanged)
+    }
+    spanned.getSpans(0, spanned.length, ReaderPaper::class.java).forEach { paper ->
+        (paper.drawable as? AdjustedReaderDrawable)?.update(ReaderImageAdjustments(), scope, onChanged = onChanged)
     }
 }
 

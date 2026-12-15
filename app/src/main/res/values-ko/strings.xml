@@ -867,6 +867,7 @@
     <string name="reader_external_link_open">열기</string>
     <string name="preserve_epub_background">원본 책 배경 유지</string>
     <string name="preserve_epub_background_hint">책에 이미지 배경이 있는 페이지는 책 배경을 유지하고, 나머지 페이지는 Lumi 읽기 배경을 사용합니다. 끄면 모든 페이지에서 Lumi 배경을 사용합니다</string>
+    <string name="reader_preserve_epub_background_hint">본문 뒤에 원본 배경을 흐리게 표시합니다. 꺼도 삽화와 이미지 전용 페이지는 표시됩니다.</string>
     <string name="reader_image_page_crop">전체 페이지 이미지 잘라 채우기</string>
     <string name="reader_image_page_crop_hint">책 원본 레이아웃에서 전체 페이지 이미지를 화면 비율로 잘라 채웁니다. 끄면 여백을 두고 전체를 표시합니다</string>
     <string name="reader_theme_publisher">원본 레이아웃</string>

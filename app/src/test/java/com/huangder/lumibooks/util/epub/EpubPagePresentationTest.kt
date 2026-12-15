@@ -30,9 +30,6 @@ class EpubPagePresentationTest {
             assertNull(session.pagePresentation(2).duokanPage)
             assertEquals(EpubPageSide.RIGHT, session.pagePresentation(3).preferredSide)
             assertEquals(EpubRenditionLayout.PRE_PAGINATED, session.pagePresentation(3).renditionLayout)
-            val native = session.nativeChapterSource(0)!!
-            assertEquals(EpubDuokanPage.SPREAD_LEFT, native.duokanPage)
-            assertEquals(ChapterRenderEngine.WEBVIEW, NativeEpubCompiler.compile(native).decision.engine)
         }
         assertNull(EpubDuokanPage.fromProperties(setOf("duokan-page-fullscreen-future")))
     }

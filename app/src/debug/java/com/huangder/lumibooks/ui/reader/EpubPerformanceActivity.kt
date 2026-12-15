@@ -11,7 +11,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.huangder.lumibooks.tts.TtsPageChangeOrigin
 import com.huangder.lumibooks.ui.reader.engine.ReadView
 import com.huangder.lumibooks.ui.reader.engine.ReadViewCallbacks
-import androidx.datastore.preferences.core.booleanPreferencesKey
+import com.huangder.lumibooks.ui.reader.engine.ReaderImageHit
+import com.huangder.lumibooks.ui.reader.engine.ResolvedReaderTypeface
+import com.huangder.lumibooks.ui.reader.engine.SelectionInfo
+import com.huangder.lumibooks.domain.model.ReaderTextAlignment
+import com.huangder.lumibooks.util.parser.EpubParser
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.huangder.lumibooks.data.local.dao.BookDao
@@ -41,6 +47,7 @@ import kotlinx.coroutines.withContext
 /** Debug-only fixture runner: reads library rows and preferences, never writes them; no test APK. */
 class EpubPerformanceActivity : ComponentActivity() {
     private var session: BookRenderSession? = null
+    private var readerParser: EpubParser? = null
     private var releaseReader: (((() -> Unit)) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +62,9 @@ class EpubPerformanceActivity : ComponentActivity() {
         val publisher = intent.getBooleanExtra("publisher", false)
         val turns = intent.getIntExtra("turns", 0).coerceIn(0, 300)
         val fixture = intent.getStringExtra("fixture") ?: "text"
+        // Optional local file placed in this debug app's private cache by the developer.
+        // No library imports, saved reading positions or settings are changed.
+        val sample = engine == "native" && fixture == "reader_epub"
         val suiteCycles = intent.getIntExtra("suite_cycles", 0).coerceIn(0, 30)
         val typographyCycles = intent.getIntExtra("typography_cycles", 0).coerceIn(0, 30)
         // Fast cross-chapter runs: interval between inputs, and api | tap | swipe input.
@@ -65,7 +75,7 @@ class EpubPerformanceActivity : ComponentActivity() {
         val longPressKey = intent.getStringExtra("long_press")
         // A library book by percent-encoded title, opened in this process only.
         val bookTitle = intent.getStringExtra("book_title")?.let { android.net.Uri.decode(it) }
-        if (android.os.Build.VERSION.SDK_INT >= 27 && bookTitle == null && intent.getBooleanExtra("locked_fixture", false)) {
+        if (android.os.Build.VERSION.SDK_INT >= 27 && bookTitle == null && !sample && intent.getBooleanExtra("locked_fixture", false)) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
@@ -81,6 +91,19 @@ class EpubPerformanceActivity : ComponentActivity() {
         }
         setContent {
             var renderSession by remember { mutableStateOf<BookRenderSession?>(null) }
+            var reader by remember { mutableStateOf<EpubParser?>(null) }
+            var preview by remember { mutableStateOf<EpubImagePreviewRequest?>(null) }
+            val scope = rememberCoroutineScope()
+            val showImage: (Int, ReaderImageHit) -> Unit = { index, hit ->
+                scope.launch {
+                    val url = withContext(Dispatchers.IO) { renderSession?.imageUrl(index, hit.source) }
+                    if (url != null) {
+                        preview = EpubImagePreviewRequest(url, "", hit.leftPx, hit.topPx,
+                            hit.rightPx, hit.bottomPx, hit.naturalWidth, hit.naturalHeight)
+                        Log.d("EpubPerfFixture", "IMAGE_PREVIEW chapter=$index")
+                    }
+                }
+            }
             var chapter by remember { mutableIntStateOf(intent.getIntExtra("chapter", 0).coerceAtLeast(0)) }
             var page by remember { mutableIntStateOf(0) }
             var count by remember { mutableIntStateOf(1) }
@@ -98,7 +121,6 @@ class EpubPerformanceActivity : ComponentActivity() {
             var activeDurationMs by remember { mutableIntStateOf(260) }
             var activeLongPress by remember { mutableStateOf(LongPressSelectionRange.fromKey(longPressKey)) }
             var bookFormat by remember { mutableStateOf("EPUB") }
-            var bookNativeCss by remember { mutableStateOf(engine == "native_css") }
             fun position(c: Int, p: Int, n: Int) {
                 if (c != chapter || p != page) committedTurns++
                 chapter = c; page = p; count = n; ready = true
@@ -116,6 +138,23 @@ class EpubPerformanceActivity : ComponentActivity() {
                     }
                     if (longPressKey == "user") activeLongPress = LongPressSelectionRange.fromKey(
                         preferences[stringPreferencesKey("long_press_selection_range")])
+                }
+                if (sample) {
+                    val file = File(cacheDir, "reader-performance.epub")
+                    if (!file.isFile) {
+                        Log.e("EpubPerfFixture", "Missing local reader fixture")
+                        return@LaunchedEffect
+                    }
+                    val parser = EpubParser(applicationContext)
+                    readerParser = parser
+                    renderSession = withContext(Dispatchers.IO) {
+                        parser.firstLineIndentChars = 2f
+                        parser.paragraphSpacingDp = 2f
+                        parser.preserveEpubBackground = intent.getBooleanExtra("background", true)
+                        parser.parse(file.absolutePath)
+                        parser.openRenderSession().also { session = it }
+                    }
+                    reader = parser
                 }
                 if (engine != "native") renderSession = withContext(Dispatchers.IO) {
                     if (bookTitle != null) {
@@ -136,11 +175,10 @@ class EpubPerformanceActivity : ComponentActivity() {
                         }
                         parser.parse(entity.filePath)
                         bookFormat = entity.format
-                        bookNativeCss = dataStore.data.first()[booleanPreferencesKey("native_epub_css_${entity.id}")] ?: false
                         parser.openRenderSession().also {
                             session = it
                             Log.d("EpubPerfFixture", "BOOK title=${entity.title} format=${entity.format} " +
-                                "chapters=${it.chapterCount} nativeCss=$bookNativeCss")
+                                "chapters=${it.chapterCount}")
                         }
                     } else {
                         val book = if (fixture == "tutorial") {
@@ -257,20 +295,42 @@ class EpubPerformanceActivity : ComponentActivity() {
                 Log.d("EpubPerfFixture", "DONE engine=$engine transition=$activeTransition chapter=$chapter page=$page " +
                     "observedTurns=${committedTurns - burstCommitted} drainMs=$drainMs")
             }
-            if (engine == "native") {
+            val parser = reader
+            if (sample && parser == null) return@setContent
+            if (parser != null && activeTransition == "continuous") {
+                ReaderScrollFixture(parser, chapter, activeTheme == "night", showImage) { index ->
+                    position(index, 0, 1)
+                    turn = { true }
+                }
+            } else if (engine == "native") {
                 AndroidView(factory = { context ->
                     ReadView(context).apply {
-                        setContentProvider { chapters.getOrNull(it) }
+                        val size = if (parser == null) 18f * resources.displayMetrics.scaledDensity
+                            else intent.getFloatExtra("font_dp", 16f).coerceIn(10f, 48f) * resources.displayMetrics.density
+                        val alignment = if (parser == null) ReaderTextAlignment.NATURAL else ReaderTextAlignment.JUSTIFY
+                        setContentProvider { index ->
+                            if (parser == null) chapters.getOrNull(index) else withContext(Dispatchers.IO) {
+                                applyReaderTextAlignment(parser.getChapterContent(index, layoutEngine.visibleWidth,
+                                    layoutEngine.visibleHeight, size), alignment)
+                            }
+                        }
                         setCallbacks(object : ReadViewCallbacks {
                             override fun onPageChanged(globalPage: Int, chapterIndex: Int, pageInChapter: Int,
                                 chapterTotalPages: Int, origin: TtsPageChangeOrigin) = position(chapterIndex, pageInChapter, chapterTotalPages)
                             override fun onMenuToggle() = Unit
+                            override fun onImageLongPress(chapterIndex: Int, image: ReaderImageHit) =
+                                showImage(chapterIndex, image)
+                            override fun onReaderSelectionChanged(info: SelectionInfo) {
+                                Log.d("EpubPerfFixture", "SELECTION chapter=${info.chapterIndex} length=${info.selectedText.length}")
+                            }
                             override fun onLoadingChanged(isLoading: Boolean) = Unit
                         })
                         turn = { direction -> if (direction > 0) turnToNextPage() else turnToPreviousPage(); true }
                         post {
-                            configure(18f * resources.displayMetrics.scaledDensity, theme, chapters.size, 0, 0,
+                            if (parser == null) configure(size, theme, chapters.size, 0, 0,
                                 marginLeftDp = 20f, marginRightDp = 20f, marginTopDp = 24f, marginBottomDp = 24f)
+                            else configure(size, theme, parser.getChapterCount(), chapter, 0,
+                                textAlignment = alignment, twoPageSpread = intent.getBooleanExtra("spread", false))
                             setPageTransitionTiming(transition, 260)
                             setPageTransition(transition)
                         }
@@ -283,7 +343,7 @@ class EpubPerformanceActivity : ComponentActivity() {
                     () -> Unit
                 ) -> Unit = { snapshotProvider, centerTap ->
                 EpubWebViewReader(
-                    session = book, chapterIndex = chapter, nativeCssEnabled = bookNativeCss, fontSizeSp = fontSize, fontType = "system",
+                    session = book, chapterIndex = chapter, fontSizeSp = fontSize, fontType = "system",
                     bodyFontWeight = fontWeight.toFloat(), layoutPreviewActive = typographyPreview,
                     twoPageSpread = intent.getBooleanExtra("spread", false) && !continuous && bookFormat == "EPUB",
                     fontFilePath = null, textColorOverride = null, theme = activeTheme, coverBackgroundColor = null,
@@ -329,7 +389,47 @@ class EpubPerformanceActivity : ComponentActivity() {
                     }
                 } else reader({}, {})
             }
+            preview?.let { request ->
+                renderSession?.let { book ->
+                    EpubImagePreviewOverlay(book, request = request, progress = 1f, onDismissRequest = { preview = null })
+                }
+            }
         }
+    }
+
+    @Composable
+    private fun ReaderScrollFixture(
+        parser: EpubParser, chapter: Int, night: Boolean, showImage: (Int, ReaderImageHit) -> Unit,
+        visible: (Int) -> Unit
+    ) {
+        val size = intent.getFloatExtra("font_dp", 16f).coerceIn(10f, 48f)
+        val px = size * resources.displayMetrics.density
+        val initial = remember { chapter }
+        ContinuousScrollReaderContent(
+            chapterCount = parser.getChapterCount(), currentChapter = initial,
+            initialChapterFraction = 0f, initialCharacterOffset = intent.getIntExtra("offset", 0),
+            fontSize = size, lineHeight = 1.5f, letterSpacingDp = 0f,
+            textAlignment = ReaderTextAlignment.JUSTIFY,
+            readerTypeface = ResolvedReaderTypeface(android.graphics.Typeface.DEFAULT, false),
+            textColor = if (night) 0xffcccccc.toInt() else 0xff333333.toInt(),
+            backgroundColor = if (night) 0xff1a1a1a.toInt() else 0xfffbfbfc.toInt(),
+            backgroundImagePath = null, backgroundImageOpacity = 1f, backgroundImageBlurDp = 0f,
+            marginLeft = 38f, marginRight = 38f, marginTop = 64f, marginBottom = 64f,
+            paragraphSpacing = 2f, firstLineIndent = 2f, bionicReadingEnabled = false, contentRevision = 0L,
+            loadChapterText = { index, width ->
+                applyReaderTextAlignment(parser.getChapterContent(index, width ?: 0, 0, px),
+                    ReaderTextAlignment.JUSTIFY)
+            },
+            onContentSizeChanged = { _, _ -> }, notes = emptyList(), searchHighlight = null,
+            scrollRequests = remember { MutableStateFlow<ContinuousScrollRequest?>(null) },
+            onSearchHighlightFinished = {}, onMenuToggle = {}, onLinkClick = { _, _, _, _ -> },
+            onImageLongPress = showImage, selectionController = remember { ContinuousSelectionController() },
+            onSelectionChanging = {}, onSelection = { index, selected ->
+                Log.d("EpubPerfFixture", "SELECTION chapter=$index length=" + selected.selectedText.length)
+            },
+            onChapterVisible = { index, _, _ -> visible(index) }, onRestoreComplete = { visible(initial) },
+            onSentenceDoubleTap = { _, _ -> }, ttsSentenceJumpEnabled = false
+        )
     }
 
     /** A real touch stream through the decor view, so the host's swipe paths run as in reading. */
@@ -420,6 +520,7 @@ class EpubPerformanceActivity : ComponentActivity() {
     override fun onDestroy() {
         val book = session
         releaseReader?.invoke { book?.close() } ?: book?.close()
+        readerParser?.close()
         super.onDestroy()
     }
 }

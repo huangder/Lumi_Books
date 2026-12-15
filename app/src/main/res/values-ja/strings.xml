@@ -867,6 +867,7 @@
     <string name="reader_external_link_open">開く</string>
     <string name="preserve_epub_background">原書の背景を保持</string>
     <string name="preserve_epub_background_hint">本の画像背景があるページは本の背景を保持し、それ以外のページは Lumi の読書背景を使います。オフにすると全ページで Lumi の背景を使います</string>
+    <string name="reader_preserve_epub_background_hint">本文の背景に本の画像を薄く表示します。オフにしても挿絵や画像のみのページは表示されます。</string>
     <string name="reader_image_page_crop">全ページ画像を切り抜いて表示</string>
     <string name="reader_image_page_crop_hint">本の元レイアウトで全ページ画像を画面比率に合わせて切り抜いて表示します。オフにすると余白を残して全体を表示します</string>
     <string name="reader_theme_publisher">原本レイアウト</string>

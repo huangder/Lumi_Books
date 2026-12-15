@@ -12,5 +12,7 @@ data class ChapterLayout(
     val staticLayout: StaticLayout,
     val totalPages: Int,
     /** 本章之前所有章节的累计页数 */
-    val cumulativePagesBefore: Int = 0
+    val cumulativePagesBefore: Int = 0,
+    /** 字号调整仅测量附近几页，窗口内排版位置需要映射回原文。 */
+    internal val windowStart: Int = 0
 )

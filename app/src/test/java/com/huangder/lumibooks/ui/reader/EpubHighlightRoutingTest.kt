@@ -8,16 +8,6 @@ import org.junit.Test
 
 class EpubHighlightRoutingTest {
     @Test
-    fun styledNotesUseWebViewWhilePlainNotesKeepNativeRendering() {
-        val styled = note().copy(styleSnapshotJson = """{"fontType":"kaiti"}""")
-        assertFalse(nativeEpubDecorationsSupported(listOf(styled), 0))
-        assertTrue(nativeEpubDecorationsSupported(listOf(note()), 0))
-        assertTrue(nativeEpubDecorationsSupported(listOf(styled.copy(isStale = true)), 0))
-        assertTrue(nativeEpubDecorationsSupported(listOf(styled), 1))
-        assertTrue(nativeEpubDecorationsSupported(emptyList(), 0))
-    }
-
-    @Test
     fun bundledAndCustomRuleFontsCarryTheirRegisteredFontUrls() {
         val fonts = mapOf("serif" to "LumiRuleSerif", "kaiti" to "LumiRuleKaiTi",
             "fangsong" to "LumiRuleFangSong", "custom:font-id" to "LumiRule_font-id")

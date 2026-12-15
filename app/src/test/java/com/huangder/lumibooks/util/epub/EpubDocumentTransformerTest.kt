@@ -4,11 +4,21 @@ import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EpubDocumentTransformerTest {
+    @Test fun legacyDomOffsetCountsSourceWhitespaceAndSurrogatePairs() {
+        val source = EpubResource("chap.xhtml", "application/xhtml+xml",
+            "<html><head/><body><p>章 🌱 </p><p><b>第二段</b></p></body></html>".toByteArray())
+        val path = listOf(1, 1, 0, 0)
+        assertEquals("章 🌱 第".length, EpubDocumentTransformer.domTextPosition(source, path, 1))
+        assertEquals("章 🌱 第二段".length, EpubDocumentTransformer.domTextPosition(source, path, 99))
+        assertNull(EpubDocumentTransformer.domTextPosition(source, listOf(1, 22), 1))
+    }
+
     @Test fun unclassedDuokanAnswerImagesKeepTheirAuthoredWidth() {
         val source = """<html><body><p>Text</p>
             <a class="duokan-footnote" epub:type="noteref" href="#footnote_1">

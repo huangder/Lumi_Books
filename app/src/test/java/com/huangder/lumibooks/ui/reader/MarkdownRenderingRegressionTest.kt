@@ -157,7 +157,7 @@ class MarkdownRenderingRegressionTest {
         }
     }
 
-    @Test fun markdownAndNativeEpubDrawTheSameHighlightAndFourUnderlineStyles() {
+    @Test fun markdownAndCanvasReaderDrawTheSameHighlightAndFourUnderlineStyles() {
         val context = Robolectric.buildActivity(Activity::class.java).setup().get()
         fun render(view: TextView, type: String, mode: Int): Bitmap {
             view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 24f)

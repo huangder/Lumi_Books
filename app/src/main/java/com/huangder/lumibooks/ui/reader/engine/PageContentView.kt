@@ -180,6 +180,7 @@ class PageContentView(context: Context) : FrameLayout(context) {
     private var currentBgColor: Int = 0
     private var showingCoverPage = false
     private var coverImageSpan: ImageSpan? = null
+    private var coverColorJob: Job? = null
 
     fun setReaderBackground(
         color: Int,
@@ -187,7 +188,9 @@ class PageContentView(context: Context) : FrameLayout(context) {
         imageOpacity: Float = 1f,
         imageBlurDp: Float = 0f
     ) {
+        val changed = currentBgColor != color
         currentBgColor = color
+        if (changed) coverImageSpan?.let(::updateCoverColor)
         setBackgroundColor(color)
         backgroundImageView.setBackgroundColor(color)
         val opacity = imageOpacity.coerceIn(0f, 1f)
@@ -361,6 +364,7 @@ class PageContentView(context: Context) : FrameLayout(context) {
         super.onAttachedToWindow()
         if (!imageScope.isActive) {
             imageScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            coverImageSpan?.let(::updateCoverColor)
             originalSpannable?.let {
                 adjustedReaderImages(it, imageSettings, imageScope) { invalidateRenderers(); coverImageView.invalidate() }
             }
@@ -779,7 +783,7 @@ class PageContentView(context: Context) : FrameLayout(context) {
 
         showingCoverPage = true
         coverImageSpan = image
-        coverImageView.setBackgroundColor(readerCoverEdgeColor(image.drawable, currentBgColor))
+        updateCoverColor(image)
         // ImageView sizes its drawable to intrinsic dimensions. Keep those
         // display bounds separate from the ImageSpan's fixed layout bounds.
         coverImageView.setImageDrawable(AdjustedReaderDrawable(image.drawable))
@@ -787,7 +791,27 @@ class PageContentView(context: Context) : FrameLayout(context) {
         updateContentRendererVisibility()
     }
 
+    private fun updateCoverColor(image: ImageSpan) {
+        coverColorJob?.cancel()
+        val fallback = currentBgColor
+        val drawable = image.drawable
+        val original = (drawable as? AdjustedReaderDrawable)?.source ?: drawable
+        if (original !is com.huangder.lumibooks.util.parser.ReaderImagePixelSource) {
+            coverImageView.setBackgroundColor(readerCoverEdgeColor(drawable, fallback))
+            return
+        }
+        // An image-only page can be a high-resolution poster. Never block a slot
+        // rotation on its ZIP stream or apply a stale result to a recycled view.
+        coverImageView.setBackgroundColor(fallback)
+        coverColorJob = imageScope.launch {
+            val color = withContext(Dispatchers.IO) { readerCoverEdgeColor(drawable, fallback) }
+            if (coverImageSpan === image && currentBgColor == fallback) coverImageView.setBackgroundColor(color)
+        }
+    }
+
     private fun clearCoverPage() {
+        coverColorJob?.cancel()
+        coverColorJob = null
         showingCoverPage = false
         coverImageSpan = null
         coverImageView.setBackgroundColor(Color.TRANSPARENT)
@@ -1014,6 +1038,9 @@ class PageContentView(context: Context) : FrameLayout(context) {
         val localX = x - textView.totalPaddingLeft + textView.scrollX
         val localY = y - textView.totalPaddingTop + textView.scrollY
         if (localX < 0f || localY < 0f || localY >= textLayout.height) return null
+        spannable.floatHit(textLayout, localX, localY,
+            (textView.totalPaddingLeft - textView.scrollX).toFloat(),
+            (textView.totalPaddingTop - textView.scrollY).toFloat())?.let { return it }
 
         val line = textLayout.getLineForVertical(localY.toInt())
         val lineStart = textLayout.getLineStart(line)
@@ -1025,6 +1052,7 @@ class PageContentView(context: Context) : FrameLayout(context) {
         }
 
         for (image in images) {
+            if (spannable.isFloatingAnchor(image)) continue
             val spanStart = spannable.getSpanStart(image).coerceAtLeast(0)
             val spanEnd = spannable.getSpanEnd(image).coerceAtLeast(spanStart + 1)
             val drawable = image.drawable

@@ -4,6 +4,7 @@ import com.huangder.lumibooks.util.readerLetterSpacingEm
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.Layout
+import com.huangder.lumibooks.ui.reader.readerJustificationMode
 import android.text.StaticLayout
 import android.text.Spanned
 import android.text.TextPaint
@@ -157,7 +158,7 @@ class PageLayoutEngine {
     /** Stable metric snapshot: neither paint color nor Typeface object identity belongs here. */
     internal fun paginationSignature(): String = synchronized(cacheLock) {
         val paint = activeTextPaint
-        listOf("native", paginationIdentity, paginationLayoutIdentity, configuredFontIdentity, chapterCount, visibleWidth, visibleHeight,
+        listOf("native-v2", paginationIdentity, paginationLayoutIdentity, configuredFontIdentity, chapterCount, visibleWidth, visibleHeight,
             paint.textSize, paint.textScaleX, paint.textSkewX, paint.isFakeBoldText,
             paint.density, paint.fontFeatureSettings, paint.fontVariationSettings, paint.textLocales,
             lineSpacingExtra, lineSpacingMultiplier, letterSpacing, textAlignment, writingMode,
@@ -324,12 +325,12 @@ class PageLayoutEngine {
                 })
             )
         }
-        return layout.copy(pages = pages)
+        return layout.copy(pages = pages, windowStart = start)
     }
 
     private suspend fun paginate(
         chapterIndex: Int,
-        text: CharSequence,
+        source: CharSequence,
         indexGeneration: Long?,
         preview: Boolean = false
     ): ChapterLayout? = withContext(layoutDispatcher) {
@@ -359,6 +360,10 @@ class PageLayoutEngine {
             )
         }
 
+        val text = if (input.writingMode.isVertical) source else layoutReaderIllustrations(
+            source, input.visibleWidth, input.visibleHeight, input.textPaint,
+            input.lineSpacingExtra, input.lineSpacingMultiplier
+        )
         val verticalPages = if (input.writingMode.isVertical) {
             tracePerformance("Reader.pagination.vertical") {
                 VerticalTextLayouter.layout(
@@ -502,6 +507,9 @@ class PageLayoutEngine {
                 }
             }
 
+            if (text !== source && text is Spanned) {
+                pageEndLine = keepReaderIllustrations(sl, text, pageStartLine, pageEndLine)
+            }
             if (pages != null) {
                 pages.add(
                     PageLayout(
@@ -667,7 +675,8 @@ class PageLayoutEngine {
         val line = sl.getLineForVertical(textY.toInt())
         if (line < pageLayout.startLine || line >= pageLayout.endLine) return null
 
-        val offset = sl.getOffsetForHorizontal(line, textX)
+        val offset = ReaderLineGeometry(sl, sl.text, textAlignment.readerJustificationMode())
+            .offsetForHorizontal(line, textX) ?: sl.getOffsetForHorizontal(line, textX)
         return offset.coerceIn(pageLayout.startCharOffset, pageLayout.endCharOffset - 1)
     }
 
@@ -680,7 +689,8 @@ class PageLayoutEngine {
         val sl = chapterLayout.staticLayout
         if (charOffset < 0 || charOffset > sl.text.length) return null
         val line = sl.getLineForOffset(charOffset)
-        val left = sl.getPrimaryHorizontal(charOffset)
+        val left = ReaderLineGeometry(sl, sl.text, textAlignment.readerJustificationMode())
+            .horizontalPosition(charOffset) ?: sl.getPrimaryHorizontal(charOffset)
         val top = sl.getLineTop(line).toFloat()
         val bottom = sl.getLineBottom(line).toFloat()
         return android.graphics.Rect(left.toInt(), top.toInt(), (left + 1).toInt(), bottom.toInt())

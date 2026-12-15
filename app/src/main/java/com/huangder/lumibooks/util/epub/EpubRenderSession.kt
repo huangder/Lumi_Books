@@ -59,7 +59,6 @@ class EpubRenderSession private constructor(
     private val cssIndexByChapterPath = java.util.concurrent.ConcurrentHashMap<String, EpubCssIndex>()
     private val mediaOnlyByChapter = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
     private val replacementCache = android.util.LruCache<Int, ReplacementResult>(6)
-    private val nativeCompilationCache = android.util.LruCache<Int, NativeEpubCompilation>(2)
     // Read without the session lock: WebView configuration asks for it on the main thread
     // while chapter preparation may hold the lock for ZIP and CSS work.
     private val presentationByChapter = java.util.concurrent.ConcurrentHashMap<Int, EpubPagePresentation>()
@@ -351,8 +350,13 @@ class EpubRenderSession private constructor(
         if (!uri.scheme.isNullOrBlank() || source.startsWith("//")) return null
         val chapterPath = logicalChapters.getOrNull(sourceChapterIndex)?.path ?: return null
         val imagePath = EpubPathResolver.resolve(chapterPath, source) ?: return null
-        val resource = read(imagePath) ?: return null
-        if (!resource.mediaType.startsWith("image/", ignoreCase = true)) return null
+        // Long presses run on the UI thread. Inspect the in-memory ZIP directory only.
+        // readImageUrl opens and decompresses the original once on the preview's IO worker.
+        if (closed || logicalChapterIndex(imagePath) != null) return null
+        val actual = resourcePath(imagePath) ?: return null
+        val entry = entriesByLowercase[actual.lowercase()] ?: return null
+        if (entry.isDirectory || entry.size == 0L || entry.size > MAX_RESOURCE_BYTES ||
+            !resourceType(actual).startsWith("image/", ignoreCase = true)) return null
         val encodedPath = imagePath.split('/').joinToString("/") { Uri.encode(it) }
         return "https://$ASSET_DOMAIN/epub/$sessionToken/$encodedPath"
     }
@@ -440,22 +444,26 @@ class EpubRenderSession private constructor(
         android.util.Log.w(TAG, "epub resource missing in package: $requestedPath")
     }
 
+    private fun resourcePath(normalized: String): String? {
+        val key = normalized.lowercase()
+        if (key in entriesByLowercase) return normalized
+        if (key.substringAfterLast('.') !in RASTER_IMAGE_EXTENSIONS) return null
+        return imagePathsByStem[key.substringBeforeLast('.')]?.singleOrNull()
+    }
+
+    private fun resourceType(path: String): String =
+        epubPackage.manifestByPath[path]?.mediaType?.ifBlank { null } ?: EpubMimeTypes.fromPath(path)
+
     @Synchronized
     private fun readPhysical(normalized: String): EpubResource? {
         if (closed) return null
-        val exact = zipFile.getEntry(normalized) ?: entriesByLowercase[normalized.lowercase()]
-        val repairedPath = if (exact == null &&
-            normalized.substringAfterLast('.').lowercase() in RASTER_IMAGE_EXTENSIONS) {
-            imagePathsByStem[normalized.substringBeforeLast('.').lowercase()]?.singleOrNull()
-        } else null
-        val entry = exact ?: repairedPath?.let { entriesByLowercase[it.lowercase()] } ?: return null
+        val resourcePath = resourcePath(normalized) ?: return null
+        val entry = zipFile.getEntry(resourcePath) ?: entriesByLowercase[resourcePath.lowercase()] ?: return null
         if (entry.isDirectory) return null
         val bytes = runCatching {
             zipFile.getInputStream(entry).use { input -> input.readBytes(MAX_RESOURCE_BYTES) }
         }.getOrNull() ?: return null
-        val resourcePath = repairedPath ?: normalized
-        val item = epubPackage.manifestByPath[resourcePath]
-        val mediaType = item?.mediaType?.ifBlank { null } ?: EpubMimeTypes.fromPath(resourcePath)
+        val mediaType = resourceType(resourcePath)
         val resource = EpubResource(resourcePath, mediaType, bytes)
         val spineItem = epubPackage.spine.firstOrNull {
             it.manifestItem.fullPath.equals(normalized, ignoreCase = true)
@@ -512,62 +520,11 @@ class EpubRenderSession private constructor(
             ?.takeIf { it in logicalChapters.indices }
     }
 
-    /** Raw logical DOM and ordered local styles for the optional native CSS reader. */
-    internal fun nativeChapterSource(chapterIndex: Int): NativeEpubSource? = synchronized(documentPreparationLock(chapterIndex)) {
-        if (closed) return@synchronized null
-        val chapter = logicalChapters.getOrNull(chapterIndex) ?: return@synchronized null
-        val resource = readLogicalSource(chapterIndex)?.let { replaceBody(chapterIndex, it) } ?: return@synchronized null
-        val dom = org.jsoup.Jsoup.parse(resource.bytes.toString(Charsets.UTF_8))
-        val sheets = mutableListOf<Pair<String, String>>()
-        var failure: String? = null
-        var totalCssBytes = 0
-        fun load(path: String, chain: Set<String>) {
-            if (path in chain || chain.size >= 8 || sheets.size >= 64) { failure = "CSS import limit"; return }
-            val css = synchronized(this) { if (closed) null else readStyleSheet(path) }
-            if (css == null) return
-            totalCssBytes += css.length
-            if (totalCssBytes > 1024 * 1024) { failure = "CSS size limit"; return }
-            EpubCssIndex.imports(css).forEach { reference ->
-                EpubPathResolver.resolve(path, reference)?.let { load(it, chain + path) }
-                    ?: run { failure = "external stylesheet" }
-            }
-            // Import media queries are not flattened into unconditional styles.
-            if (Regex("@import[^;]+\\)\\s+[^;\\s][^;]*;", RegexOption.IGNORE_CASE).containsMatchIn(css)) failure = "conditional import"
-            sheets += path to css.replace(Regex("@import\\s+[^;]+;", RegexOption.IGNORE_CASE), "")
-        }
-        dom.select("head link, head style").forEach { element ->
-            if (element.attr("media").isNotBlank() && element.attr("media") !in setOf("all", "screen")) failure = "conditional stylesheet"
-            if (element.normalName() == "style") sheets += resource.path to element.data()
-            else if (element.attr("rel").split(' ').any { it.equals("stylesheet", true) }) {
-                val path = EpubPathResolver.resolve(resource.path, element.attr("href"))
-                if (path == null) failure = "external stylesheet" else load(path, emptySet())
-            }
-        }
-        NativeEpubSource(chapterHref(chapterIndex), resource, sheets,
-            epubPackage.spine[chapter.spineIndex].renditionLayout, failure,
-            EpubDuokanPage.fromProperties(epubPackage.spine[chapter.spineIndex].let {
-                it.properties + it.manifestItem.properties
-            }))
+    /** Old WebView positions predate textPosition. Resolve against the same text as search. */
+    internal fun legacyDomTextPosition(chapterIndex: Int, path: List<Int>, offset: Int): Int? {
+        val source = readLogicalSource(chapterIndex) ?: return null
+        return EpubDocumentTransformer.domTextPosition(replaceBody(chapterIndex, source), path, offset)
     }
-
-    internal fun compileNativeChapter(chapterIndex: Int): NativeEpubCompilation? {
-        if (closed) return null
-        nativeCompilationCache.get(chapterIndex)?.let { return it }
-        val source = nativeChapterSource(chapterIndex) ?: return null
-        val result = NativeEpubCompiler.compile(source, ::nativeResource)
-        synchronized(this) { if (!closed) nativeCompilationCache.put(chapterIndex, result) }
-        return result
-    }
-
-    internal fun nativeResource(path: String): EpubResource? {
-        val normalized = EpubPathResolver.normalize(path) ?: return null
-        val key = "native:$normalized"
-        resourceCache[key]?.let { return it }
-        val resource = readRawChapter(normalized) ?: return null
-        if (!closed) resourceCache.put(key, resource)
-        return resource
-    }
-    internal fun nativeImageUrl(path: String): String = physicalChapterUrl(path)
 
     private fun readLogicalSource(chapterIndex: Int): EpubResource? {
         val chapter = logicalChapters.getOrNull(chapterIndex) ?: return null
@@ -793,7 +750,6 @@ class EpubRenderSession private constructor(
         documentCache.clear()
         preparedOpeningDocuments.clear()
         replacementCache.evictAll()
-        nativeCompilationCache.evictAll()
         resourceCache.clear()
         mediaOnlyByChapter.clear()
         presentationByChapter.clear()

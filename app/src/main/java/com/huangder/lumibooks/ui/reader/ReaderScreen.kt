@@ -1,6 +1,7 @@
 package com.huangder.lumibooks.ui.reader
 
 import com.huangder.lumibooks.util.readerLetterSpacingEm
+import com.huangder.lumibooks.util.parser.ReaderArt
 import androidx.compose.runtime.key
 
 import com.huangder.lumibooks.ui.icons.ControlIcon
@@ -321,6 +322,8 @@ import com.huangder.lumibooks.ui.reader.engine.BookmarkPullGestureTracker
 import com.huangder.lumibooks.ui.reader.engine.resolveReaderTypeface
 import com.huangder.lumibooks.ui.reader.engine.ResolvedReaderTypeface
 import com.huangder.lumibooks.ui.reader.engine.ReaderImageHit
+import com.huangder.lumibooks.ui.reader.engine.floatHit
+import com.huangder.lumibooks.ui.reader.engine.layoutReaderIllustrations
 import com.huangder.lumibooks.ui.reader.engine.ReaderHighlightSpan
 import com.huangder.lumibooks.ui.reader.engine.ReaderSearchHighlightSpan
 import com.huangder.lumibooks.ui.reader.engine.TtsHighlightRange
@@ -1049,9 +1052,12 @@ internal class ContinuousSelectableTextView(context: Context) : RoundedHighlight
         val lineStart = textLayout.getLineStart(line)
         val lineEnd = textLayout.getLineEnd(line)
         val images = spannable.getSpans(lineStart, lineEnd, ImageSpan::class.java)
-        if (images.isEmpty()) return null
         val location = IntArray(2)
         getLocationOnScreen(location)
+        spannable.floatHit(textLayout, x - totalPaddingLeft + scrollX, localY,
+            (location[0] + totalPaddingLeft - scrollX).toFloat(),
+            (location[1] + totalPaddingTop - scrollY).toFloat())?.let { return it }
+        if (images.isEmpty()) return null
         for (image in images) {
             val spanStart = spannable.getSpanStart(image).coerceAtLeast(0)
             val spanEnd = spannable.getSpanEnd(image).coerceAtLeast(spanStart + 1)
@@ -1534,13 +1540,7 @@ private fun ReaderScreenContent(
         eInk = eInkMode, transition = basePageTransition
     )
     var originalSpreadState by remember(bookId) { mutableStateOf<EpubSpreadState?>(null) }
-    var currentChapterRenderer by remember(bookId, isBookLayout) { mutableStateOf(-1 to false) }
-    val nativeEpubRendererActive = uiState.nativeEpubCssEnabled &&
-        currentChapterRenderer == (uiState.currentChapterIndex to true)
-    // EPUB navigation is staged only while the active chapter actually uses WebView.  The native
-    // CSS surface changes chapters directly and consumes its page request on the first layout.
-    // Markdown remains transactional because its single native surface consumes that request.
-    val usesTransactionalEpubNavigation = (isBookLayout && !nativeEpubRendererActive) || isMarkdownNative
+    val usesTransactionalEpubNavigation = isBookLayout || isMarkdownNative
     val effectivePageTransition = if (isBookLayout &&
         basePageTransition == "continuous" &&
         !isBookLayoutContinuousScroll
@@ -1564,7 +1564,6 @@ private fun ReaderScreenContent(
     val foreignModeGate = com.huangder.lumibooks.edition.rememberForeignLanguageModeGate()
     val foreignModeSupported = com.huangder.lumibooks.edition.editionHasForeignLanguageMode &&
         uiState.useNewEngine && !isMarkdownNative && !isVerticalWriting && !uiState.epubComicReader &&
-        !(isBookLayout && uiState.nativeEpubCssEnabled) &&
         uiState.readerWritingMode == ReaderWritingMode.HORIZONTAL
     val effectiveForeignMode = uiState.foreignLanguageMode && foreignModeSupported && vocabularyUnlocked
     val targetGlossSpacing = if (effectiveForeignMode) 1f else 0f
@@ -3682,7 +3681,6 @@ private fun ReaderScreenContent(
                     imageAdjustments = uiState.imageAdjustments.forDisplay(eInkMode),
                     chapterIndex = uiState.currentChapterIndex,
                     fontSizeSp = uiState.fontSize,
-                    nativeCssEnabled = uiState.nativeEpubCssEnabled,
                     letterSpacingDp = uiState.letterSpacing,
                     textSpacing = EpubTextSpacing(
                         uiState.lineHeight, activeThemeSettings.publisherParagraphSpacingOverride, uiState.firstLineIndent,
@@ -4056,9 +4054,6 @@ private fun ReaderScreenContent(
                         epubNavigationRequest = null
                         linkReturnLocation = null
                         epubRenderFailure = failure
-                    },
-                    onRendererEngineResolved = { nativeCss ->
-                        currentChapterRenderer = uiState.currentChapterIndex to nativeCss
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -4838,10 +4833,6 @@ private fun ReaderScreenContent(
         onOptimizeLayoutChange = { viewModel.saveOptimizeLayout(it) },
         onUseEpubCssChange = { viewModel.saveUseEpubCss(it) },
         onRenderModeChange = viewModel::saveRenderMode,
-        supportsNativeEpubCss = uiState.book?.format == BookFormat.EPUB,
-        nativeEpubCssEnabled = uiState.nativeEpubCssEnabled,
-        epubNativeRendererActive = nativeEpubRendererActive.takeIf { isBookLayout && uiState.book?.format == BookFormat.EPUB },
-        onNativeEpubCssChange = viewModel::saveNativeEpubCssEnabled,
         onWritingModeChange = viewModel::saveReaderWritingMode,
         onChineseModeChange = { viewModel.saveChineseMode(it) },
         onPageTransitionChange = { mode ->
@@ -5069,7 +5060,7 @@ private fun ReaderScreenContent(
         showPageImageCrop = supportsBookLayout &&
             uiState.renderMode == EpubRenderMode.BOOK_LAYOUT,
         imageAdjustmentsEnabled = uiState.book?.format?.name in setOf("PDF", "CBZ") ||
-            (supportsEpubFeatures && (uiState.comicModeEnabled ||
+            (supportsEpubFeatures && (!isBookLayout || uiState.comicModeEnabled ||
                 epubSession?.isMediaOnlyPage(uiState.currentChapterIndex) == true)),
         currentImageBrightness = uiState.imageBrightness,
         currentImageContrast = uiState.imageContrast,
@@ -9007,7 +8998,8 @@ internal fun ContinuousScrollReaderContent(
     val chapterLayoutKey = ContinuousLayoutKey(contentRevision, contentWidthPx, textContentWidthPx,
         comicModeEnabled, fontSize, bodyFontWeight, lineHeight, letterSpacingDp, paragraphSpacing, firstLineIndent,
         textAlignment, readerTypeface, chineseMode, bionicReadingEnabled, marginTop, marginBottom,
-        readerDensity, (LocalAppBaseDensity.current ?: LocalDensity.current).fontScale)
+        readerDensity, (LocalAppBaseDensity.current ?: LocalDensity.current).fontScale,
+        if (comicModeEnabled) 0 else viewportHeightPx)
     val currentChapterLayoutKey by rememberUpdatedState(chapterLayoutKey)
     // A decoded chapter waiting for scrolling to stop belongs to the layout that requested it.
     val pendingFullChapterUpgrades = remember(chapterCount, chapterLayoutKey) {
@@ -9140,12 +9132,8 @@ internal fun ContinuousScrollReaderContent(
                             tracePerformance("Lumi.scroll.chapter_prepare") {
                                 val converted = com.huangder.lumibooks.util.ChineseConverter
                                     .convertPreservingSpans(source, chineseMode)
-                                wrapReaderImages(continuousSpannableText(converted,
-                                    bionicReadingEnabled, lineHeight, comicModeEnabled,
-                                    2.5f * readerDensity))!!.also {
-                                    if (comicModeEnabled) sizeContinuousComicImages(it, contentWidthPx,
-                                        (marginLeft * readerDensity).roundToInt(), (marginRight * readerDensity).roundToInt())
-                                }
+                                prepareContinuousIllustrations(converted, layoutKey,
+                                    marginLeft, marginRight)
                             }
                         }
                     }
@@ -9204,12 +9192,8 @@ internal fun ContinuousScrollReaderContent(
                     withContext(Dispatchers.Default) {
                         val converted = com.huangder.lumibooks.util.ChineseConverter
                             .convertPreservingSpans(source, chineseMode)
-                        wrapReaderImages(continuousSpannableText(converted,
-                            bionicReadingEnabled, lineHeight, comicModeEnabled,
-                            2.5f * readerDensity))!!.also {
-                            if (comicModeEnabled) sizeContinuousComicImages(it, contentWidthPx,
-                                (marginLeft * readerDensity).roundToInt(), (marginRight * readerDensity).roundToInt())
-                        }
+                        prepareContinuousIllustrations(converted, layoutKey,
+                                    marginLeft, marginRight)
                     }
                 }
                 if (currentChapterLayoutKey == layoutKey && !loaded.isNullOrEmpty() && prepared != null) {
@@ -9670,6 +9654,25 @@ internal fun ContinuousScrollReaderContent(
                 direction = if (index < previousIndex) -1 else 1
                 previousIndex = index
             }
+            // Leave the measured heights in place for jumps and back-scrolling. Never drop a
+            // visible item, the adjacent prefetch window or a pending restore/selection.
+            if (initialRestoreCompleted && !isRestoringPosition && rawChapterTextCache.size > 12) {
+                val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: index
+                val nearby = (index - 4)..(last + 4)
+                val stale = rawChapterTextCache.keys.filter { chapter ->
+                    chapter !in nearby && chapter !in pendingFullChapterUpgrades &&
+                        chapterTextViews[chapter]?.get()?.isAttachedToWindow != true &&
+                        (chapter to chapterLayoutKey) !in inFlightChapterUpgrades &&
+                        (chapter to chapterLayoutKey) !in inFlightChapterLoads
+                }
+                for (chapter in stale) {
+                    preparedChapterTextCache.remove(chapter)
+                    rawChapterTextCache.remove(chapter)
+                    chapterTextLayoutKeys.remove(chapter)
+                    chapterTextComplete.remove(chapter)
+                    chapterTextViews.remove(chapter)
+                }
+            }
             listOf(index, index + direction, index - direction, index + 2 * direction)
                 .filter { it in 0 until chapterCount }
                 .forEach { neighbor -> loadChapterOnce(neighbor) }
@@ -9877,6 +9880,9 @@ internal fun ContinuousScrollReaderContent(
             }
             // The shared cache is the only display source, including late prefetch results.
             val selectableText = preparedChapterTextCache[chapterIndex] ?: ""
+            DisposableEffect(selectableText) {
+                onDispose { releaseReaderImages(selectableText) }
+            }
             val displayText = remember(selectableText, glossStyle.bandPx) {
                 continuousTextWithGlossSpacing(selectableText, glossStyle.bandPx)
             }
@@ -9938,11 +9944,14 @@ internal fun ContinuousScrollReaderContent(
                 } else if (continuousImages.isNotEmpty()) {
                     // Reuse EPUB-resolved drawables, including SVG and failure placeholders.
                     // Never discard novel text merely because comic mode was enabled globally.
-                    if (chapterIndex == 0 && coverChapter && !comicModeEnabled && continuousImages.size == 1 && viewportHeightPx > 0) {
+                    if (coverChapter && !comicModeEnabled && continuousImages.size == 1 && viewportHeightPx > 0) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = with(LocalDensity.current) { viewportHeightPx.toDp() }),
+                                .heightIn(
+                                    min = if (chapterIndex == 0) with(LocalDensity.current) { viewportHeightPx.toDp() } else 0.dp,
+                                    max = with(LocalDensity.current) { viewportHeightPx.toDp() }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             ContinuousSingleImage(
@@ -10238,18 +10247,41 @@ private fun ContinuousSingleImage(
     )
 }
 
-private fun continuousSpannableText(
-    text: CharSequence?,
-    bionicReadingEnabled: Boolean,
-    lineHeight: Float,
-    comicModeEnabled: Boolean = false,
-    lineSpacingExtraPx: Float = 0f
-): SpannableStringBuilder {
+internal fun prepareContinuousIllustrations(
+    text: CharSequence?, key: ContinuousLayoutKey, marginLeft: Float, marginRight: Float
+): CharSequence {
     val content = SpannableStringBuilder(
-        BionicReadingFormatter.format(prepareReaderEnglishHyphenation(text ?: ""), bionicReadingEnabled)
+        BionicReadingFormatter.format(prepareReaderEnglishHyphenation(text ?: ""), key.bionic)
     )
-    protectContinuousImageHeights(content, lineHeight, comicModeEnabled, lineSpacingExtraPx)
-    return content
+    protectContinuousImageHeights(content, key.lineHeight, key.comic, 2.5f * key.density)
+    val wrapped = wrapReaderImages(content) ?: content
+    if (key.comic) {
+        sizeContinuousComicImages(wrapped, key.imageWidth, (marginLeft * key.density).roundToInt(),
+            (marginRight * key.density).roundToInt())
+        return wrapped
+    }
+    if (wrapped !is Spanned || key.viewportHeight <= 0 || key.textWidth <= 0 ||
+        wrapped.nextSpanTransition(-1, wrapped.length, ReaderArt::class.java) == wrapped.length ||
+        continuousChapterIsCover(wrapped)) return wrapped
+    val available = (key.viewportHeight - (key.topMargin + key.bottomMargin) * key.density)
+        .roundToInt().coerceAtLeast(1)
+    val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        density = key.density
+        textSize = key.fontSize * density
+        typeface = key.typeface.typeface
+        isFakeBoldText = key.typeface.fakeBold
+        letterSpacing = readerLetterSpacingEm(key.letterSpacing * density, textSize).coerceAtMost(1f)
+    }
+    // The scroll parser has no fixed page height. Resize only view-owned wrappers.
+    wrapped.getSpans(0, wrapped.length, ReaderArt::class.java).forEach { art ->
+        if (art.spec.inline) return@forEach
+        val drawable = wrapped.getSpans(wrapped.getSpanStart(art), wrapped.getSpanEnd(art),
+            ImageSpan::class.java).firstOrNull()?.drawable as? AdjustedReaderDrawable ?: return@forEach
+        val box = art.spec.bounds(drawable.intrinsicWidth, drawable.intrinsicHeight, key.textWidth,
+            available, key.density, paint.textSize, single = false) ?: return@forEach
+        drawable.setBounds(0, 0, box.width, box.height)
+    }
+    return layoutReaderIllustrations(wrapped, key.textWidth, available, paint, 0f, 1f, continuous = true)
 }
 
 internal fun updateContinuousAnnotations(

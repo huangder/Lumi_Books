@@ -75,7 +75,7 @@ internal fun readerCoverEdgeColor(drawable: Drawable, fallback: Int): Int {
     synchronized(coverEdgeColors) { coverEdgeColors[drawable] }
         ?.takeIf { it.matches(fallback, pixels) }
         ?.let { return it.color }
-    val color = computeReaderCoverEdgeColor(drawable, fallback)
+    val color = computeReaderCoverEdgeColor(drawable, fallback, pixels)
     // A lazy image without pixels yet was measured from its failure placeholder; ask again later.
     if (original !is com.huangder.lumibooks.util.parser.ReaderImagePixelSource || pixels != null) {
         val entry = CoverEdgeColor(fallback, pixels?.let { java.lang.ref.WeakReference(it) },
@@ -86,12 +86,15 @@ internal fun readerCoverEdgeColor(drawable: Drawable, fallback: Int): Int {
 }
 
 /** Extracts the same edge color from an already decoded cover drawable. */
-private fun computeReaderCoverEdgeColor(drawable: Drawable, fallback: Int): Int {
+private fun computeReaderCoverEdgeColor(drawable: Drawable, fallback: Int, pixels: Bitmap?): Int {
     // Use original pixels/metadata; adjustment wrappers and raster targets are
     // always ARGB, even for opaque JPEGs, so their format alone says nothing.
     val original = generateSequence(drawable) { (it as? AdjustedReaderDrawable)?.source }.last()
     if ((original as? ReaderImageTransparencyInfo)?.hasAlphaChannel == true) return fallback
-    val source = (original as? BitmapDrawable)?.bitmap
+    // Use decoded pixels directly. Mutating a shared lazy drawable's bounds for
+    // sampling can race with ImageSpan measurement in another page slot.
+    if (original is com.huangder.lumibooks.util.parser.ReaderImagePixelSource && pixels == null) return fallback
+    val source = pixels
     if (source?.hasAlpha() == true) return fallback
     val bitmap = source?.takeUnless(Bitmap::isRecycled) ?: runCatching {
         val width = original.intrinsicWidth.coerceIn(1, 512)

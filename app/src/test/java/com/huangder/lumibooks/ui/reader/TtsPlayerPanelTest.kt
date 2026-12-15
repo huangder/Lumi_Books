@@ -444,7 +444,8 @@ class TtsPlayerPanelTest {
         compose.onNodeWithTag("reader-tts-original-overlay").assertDoesNotExist()
         val exiting = compose.onNodeWithTag("reader-tts-capsule").fetchSemanticsNode().boundsInRoot
         assertEquals(catalogBounds.value.left, exiting.left, .01f)
-        advance(128)
+        // Observe the first few frames after the actual menu exit, including customized durations.
+        advance(com.huangder.lumibooks.ui.animation.LumiMotion.MenuExitMillis.toLong() - 64L + 48L)
         compose.onNodeWithTag("reader-tts-menu-overlay").assertDoesNotExist()
         val returning = compose.onNodeWithTag("reader-tts-capsule").fetchSemanticsNode().boundsInRoot
         assertEquals(original.left, returning.left, .01f)

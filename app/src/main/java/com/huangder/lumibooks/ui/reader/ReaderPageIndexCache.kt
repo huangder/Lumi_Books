@@ -73,7 +73,7 @@ internal class ReaderPageIndexCache private constructor(
 
     companion object {
         // Increment whenever pagination, character coordinates, or the persisted schema changes.
-        internal const val ENGINE_VERSION = 8
+        internal const val ENGINE_VERSION = 9
 
         suspend fun open(context: Context, book: Book, signature: String, chapterCount: Int): ReaderPageIndexCache =
             withContext(Dispatchers.IO) {
@@ -186,5 +186,6 @@ internal fun readerPaginationFontKey(context: Context, fontType: String, path: S
 internal fun ReaderUiState.paginationContentKey(): String = listOf(
     book?.format, chapterCount, chapterTitles, txtActiveCharsetName, txtTocRuleId,
     chineseMode, optimizeLayout, useEpubCss, renderMode, fontSize, firstLineIndent,
+    preserveEpubBackground && !eInkModeEnabled,
     paragraphSpacing, bionicReadingEnabled, readerWritingMode, textAlignment, punctuationWidth.key
 ).joinToString("|")

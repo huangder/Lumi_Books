@@ -12,6 +12,8 @@ import android.text.style.LineHeightSpan
 import android.text.style.DynamicDrawableSpan
 import android.text.style.MetricAffectingSpan
 import com.huangder.lumibooks.ui.reader.engine.ReaderLineGeometry
+import com.huangder.lumibooks.ui.reader.engine.ReaderFloat
+import com.huangder.lumibooks.ui.reader.engine.floatBounds
 import kotlin.math.roundToInt
 import com.huangder.lumibooks.util.parser.EpubParser
 
@@ -23,6 +25,8 @@ internal fun continuousImageBounds(layout: Layout, image: ImageSpan, justificati
     val text = layout.text as? Spanned ?: return null
     val start = text.getSpanStart(image)
     if (start < 0) return null
+    text.getSpans(start, start + 1, ReaderFloat::class.java)
+        .firstOrNull { text.getSpanStart(it) == start }?.let { return text.floatBounds(layout, it)?.second }
     val line = layout.getLineForOffset(start)
     val bounds = image.drawable.bounds
     val left = if (image is ContinuousComicImageSpan) -image.leftInset.toFloat() else
@@ -184,7 +188,8 @@ private class ContinuousLineHeight(
             }
         }
         if (onlyImages) {
-            val height = images.maxOf { it.drawable.bounds.height().coerceAtLeast(1) }
+            val height = if (spanned.getSpans(start, limit, ReaderFloat::class.java).isNotEmpty()) 0
+                else images.maxOf { it.drawable.bounds.height().coerceAtLeast(1) }
             fm.ascent = -height
             fm.top = -height
             fm.descent = 0
