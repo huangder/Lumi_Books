@@ -413,7 +413,6 @@ data class ReaderUiState(
     val pageBottomAligned: Boolean = false,
     val comicModeEnabled: Boolean = false,
     val epubComicReader: Boolean = false,
-    val nativeEpubCssEnabled: Boolean = false,
     val epubComicIndex: EpubComicIndex? = null,
     val epubComicPosition: EpubComicPosition? = null,
     val epubComicPreparing: Boolean = false,
@@ -1465,7 +1464,6 @@ class ReaderViewModel @Inject constructor(
         }
         val effectiveSuite = suiteState.suites.firstOrNull { it.id == effectiveSuiteId }
         var nextState = _uiState.value.copy(
-            nativeEpubCssEnabled = preferences.nativeEpubCssEnabled,
             fontSize = preferences.fontSize,
             lineHeight = preferences.lineHeight,
             letterSpacing = preferences.letterSpacing,
@@ -1699,14 +1697,17 @@ class ReaderViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            dataStoreManager.preserveEpubBackground.collectLatest { preserve ->
+            combine(dataStoreManager.preserveEpubBackground, dataStoreManager.eInkModeEnabled) { keep, ink ->
+                keep to (keep && !ink)
+            }.collectLatest { (preserve, effective) ->
                 _uiState.value = _uiState.value.copy(preserveEpubBackground = preserve)
                 // 阅读器排版用它决定是否还原原书背景装饰，变更后要重排已缓存的章节。
                 val activeParser = parser
-                if (activeParser != null && activeParser.preserveEpubBackground != preserve) {
-                    activeParser.preserveEpubBackground = preserve
+                if (activeParser != null && activeParser.preserveEpubBackground != effective) {
+                    activeParser.preserveEpubBackground = effective
                     activeParser.clearHtmlCache()
                     preloadCache.clear()
+                    _uiState.value = _uiState.value.copy(contentRevision = _uiState.value.contentRevision + 1)
                 }
             }
         }
@@ -3428,19 +3429,6 @@ class ReaderViewModel @Inject constructor(
         scheduleProgressSave()
     }
 
-    fun saveNativeEpubCssEnabled(enabled: Boolean) {
-        val state = _uiState.value
-        if (state.book?.format != BookFormat.EPUB || state.renderMode != EpubRenderMode.BOOK_LAYOUT ||
-            state.nativeEpubCssEnabled == enabled
-        ) return
-        saveProgress()
-        _uiState.value = state.copy(nativeEpubCssEnabled = enabled,
-            pendingPageFraction = if (state.totalPages > 0) state.currentPageIndex.toFloat() / state.totalPages else state.pendingPageFraction,
-            pendingPageFractionSemantics = ReaderPageFractionSemantics.START,
-            pageReady = false)
-        viewModelScope.launch { dataStoreManager.saveNativeEpubCssEnabled(bookId, enabled) }
-    }
-
     fun saveRenderMode(mode: EpubRenderMode) {
         if (_uiState.value.book?.format == BookFormat.MARKDOWN) return
         val state = _uiState.value
@@ -3465,7 +3453,6 @@ class ReaderViewModel @Inject constructor(
             .firstOrNull { it.id == nextSuiteId }
         val switched = state.copy(
             renderMode = mode,
-            nativeEpubCssEnabled = state.nativeEpubCssEnabled && mode != EpubRenderMode.BOOK_LAYOUT,
             activeReaderThemeSuiteId = nextSuiteId,
             currentPageIndex = 0,
             totalPages = 0,
@@ -4610,7 +4597,7 @@ class ReaderViewModel @Inject constructor(
                     activeParser.paragraphSpacingDp = paragraphSpacing
                     activeParser.firstLineIndentChars = firstLineIndent
                     activeParser.useEpubCss = useEpubCss
-                    activeParser.preserveEpubBackground = preferences.preserveEpubBackground
+                    activeParser.preserveEpubBackground = preferences.preserveEpubBackground && !preferences.eInkModeEnabled
                     (activeParser as? TxtParser)?.selectedEncoding = txtEncoding
                     (activeParser as? TxtParser)?.selectedTocRule = txtTocRule
                     (activeParser as? TxtParser)?.thirdPartyTocRules = txtTocThirdPartyRules
@@ -4817,7 +4804,6 @@ class ReaderViewModel @Inject constructor(
                         useEpubCss = useEpubCss,
                         preferredReaderWritingMode = readerWritingMode,
                         renderMode = renderMode,
-                        nativeEpubCssEnabled = preferences.nativeEpubCssEnabled,
                         markdownPaginationReady = false,
                         showEpubLayoutHint = showEpubLayoutHint,
                         showMobiLayoutHint = showMobiLayoutHint,

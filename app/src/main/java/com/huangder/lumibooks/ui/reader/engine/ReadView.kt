@@ -1365,7 +1365,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
                         } ?: return@launch
                     } else null
                     configureCurrentPageView(height)
-                    slotManager.displayTypographyPreview(text, page, right)
+                    slotManager.displayTypographyPreview(local.illustratedText(text), page, right)
                     typographyWindowLayout = local.copy(pages = pages, totalPages = pages.size)
                     typographyPageIndex = index
                     typographyText = text

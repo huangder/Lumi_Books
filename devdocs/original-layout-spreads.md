@@ -3,8 +3,8 @@
 Original book layout uses two independent WebView leaves when the existing
 two-page setting is enabled and the live window is at least 600dp wide and
 landscape or near-square. Ink, continuous scrolling, vertical scrolling, and
-other formats retain their existing paths. The experimental native CSS renderer
-is bypassed only while an EPUB spread is active.
+other formats retain their existing paths. The reader-layout option uses the
+Canvas reader for both one- and two-page layouts.
 
 `EpubSpreadTurnHost` owns three spread slots (six live WebViews, no warm slot).
 Each leaf is laid out at `(width - 16dp) / 2`; independent documents retain

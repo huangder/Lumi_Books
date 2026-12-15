@@ -1,5 +1,5 @@
 // Uses the installed debug fixture activity. Never installs APKs or modifies book progress.
-// node tools/measure-epub-turns.cjs [epub|native_css|native] [text|images|tutorial] [slide curl scroll fade none]
+// node tools/measure-epub-turns.cjs [epub|native] [text|images|tutorial] [slide curl scroll fade none]
 const { spawnSync } = require('node:child_process');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -54,7 +54,7 @@ async function main() {
     for (let attempt = 0; attempt < 30; attempt++) {
       await wait(5000);
       logs = command(['logcat', '-d', '-v', 'threadtime', '-T', since, '-s', 'EpubPerfFixture:D',
-        'ReaderTurnTiming:D', 'EpubPageTurnHost:D', 'EpubCurlCommit:D', 'NativeEpub:D']);
+        'ReaderTurnTiming:D', 'EpubPageTurnHost:D', 'EpubCurlCommit:D']);
       const marker = `START engine=${engine} transition=${transition} fixture=${fixture} turns=120`;
       const start = logs.lastIndexOf(marker);
       if (start >= 0) {

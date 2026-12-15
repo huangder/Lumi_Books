@@ -338,9 +338,30 @@ object EpubDocumentTransformer {
         }
     }
 
-    internal fun extractSearchText(document: Document): String {
+    /** Child indices start at documentElement. Do not normalize source whitespace or UTF-16. */
+    internal fun domTextPosition(resource: EpubResource, path: List<Int>, offset: Int): Int? {
+        val document = parseAndSanitize(resource)
+        var node: org.jsoup.nodes.Node = document.selectFirst("html") ?: return null
+        for (index in path) {
+            if (index !in 0 until node.childNodeSize()) return null
+            node = node.childNode(index)
+        }
+        val target = node as? TextNode ?: return null
+        var result: Int? = null
+        var before = 0
+        visitSearchText(document) { text ->
+            if (text === target) result = before + offset.coerceIn(0, text.wholeText.length)
+            before += text.wholeText.length
+        }
+        return result
+    }
+
+    internal fun extractSearchText(document: Document): String = buildString {
+        visitSearchText(document) { append(it.wholeText) }
+    }
+
+    private fun visitSearchText(document: Document, visit: (TextNode) -> Unit) {
         val body = document.body()
-        val text = StringBuilder()
         NodeTraversor.traverse(
             object : NodeVisitor {
                 override fun head(node: org.jsoup.nodes.Node, depth: Int) {
@@ -353,14 +374,13 @@ object EpubDocumentTransformer {
                         ) return
                         ancestor = ancestor.parent()
                     }
-                    text.append(node.wholeText)
+                    visit(node)
                 }
 
                 override fun tail(node: org.jsoup.nodes.Node, depth: Int) = Unit
             },
             body
         )
-        return text.toString()
     }
 
     internal fun parseAndSanitize(bytes: ByteArray, path: String, useXmlParser: Boolean = true): Document {

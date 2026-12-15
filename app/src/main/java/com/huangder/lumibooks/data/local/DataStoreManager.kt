@@ -246,7 +246,6 @@ data class ReaderPreferencesSnapshot(
     val rasterZoomLocked: Boolean = false,
     val rasterZoomScale: Float = 1f,
     val epubComicReader: Boolean = false,
-    val nativeEpubCssEnabled: Boolean = false
 )
 
 @Singleton
@@ -767,7 +766,6 @@ class DataStoreManager @Inject constructor(
                 pdfPageMode = PdfPageMode.normalizeKey(preferences[PDF_PAGE_MODE]),
                 cbzReadingDirection = preferences[stringPreferencesKey("cbz_reading_direction_$bookId")],
                 epubComicReader = preferences[booleanPreferencesKey("epub_comic_reader_$bookId")] ?: false,
-                nativeEpubCssEnabled = preferences[booleanPreferencesKey("native_epub_css_$bookId")] ?: false,
                 showReaderChapterProgress = preferences[SHOW_READER_CHAPTER_PROGRESS] ?: true,
                 showReaderPageNumber = preferences[SHOW_READER_PAGE_NUMBER] ?: true,
                 showReaderBattery = preferences[SHOW_READER_BATTERY] ?: true,
@@ -2775,18 +2773,11 @@ class DataStoreManager @Inject constructor(
     suspend fun saveRenderMode(bookId: String, mode: EpubRenderMode) {
         val key = stringPreferencesKey("epub_render_mode_$bookId")
         context.dataStore.edit { preferences ->
-            if (mode == EpubRenderMode.BOOK_LAYOUT && resolveRenderMode(preferences, bookId) != mode) {
-                preferences.remove(booleanPreferencesKey("native_epub_css_$bookId"))
-            }
             preferences[key] = mode.storageValue
         }
     }
 
-    suspend fun saveNativeEpubCssEnabled(bookId: String, enabled: Boolean) {
-        context.dataStore.edit { it[booleanPreferencesKey("native_epub_css_$bookId")] = enabled }
-    }
-
-    /** Formats with tables and embedded media can default to WebView while retaining explicit choices. */
+    /** Keep the opening layout for this book. Markdown has a single built-in presentation. */
     suspend fun initializeBookLayoutMode(bookId: String, useDefaultRenderMode: Boolean = true) {
         val key = stringPreferencesKey("epub_render_mode_$bookId")
         context.dataStore.edit { preferences ->

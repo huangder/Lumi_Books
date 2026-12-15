@@ -1,6 +1,9 @@
 package com.huangder.lumibooks.ui.reader
 
 import android.os.Build
+import com.huangder.lumibooks.util.parser.ReaderBlock
+import com.huangder.lumibooks.util.parser.ReaderBlockRole
+import com.huangder.lumibooks.util.parser.ReaderArt
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -101,11 +104,17 @@ internal fun applyReaderTextAlignment(
     }
     if (text.isEmpty()) return text
     val result = SpannableStringBuilder(text)
+    val special = result.getSpans(0, result.length, ReaderBlock::class.java)
+        .filter { it.role != ReaderBlockRole.NUMBER && it.role != ReaderBlockRole.TEXT }
     result.getSpans(0, result.length, ReaderChapterTitleSpan::class.java).forEach(result::removeSpan)
     result.getSpans(0, result.length, ReaderNaturalAlignmentSpan::class.java).forEach(result::removeSpan)
     val bodyStart = titleParagraphEnd.coerceIn(0, result.length)
     if (bodyStart > 0) {
         result.setSpan(ReaderChapterTitleSpan(), 0, bodyStart, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    for (block in special) {
+        result.setSpan(ReaderChapterTitleSpan(), result.getSpanStart(block), result.getSpanEnd(block),
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
     if (bodyStart == result.length) return result
     if (alignment == ReaderTextAlignment.NATURAL) {
@@ -113,19 +122,27 @@ internal fun applyReaderTextAlignment(
         return result
     }
 
+    val exclusions = (special + result.getSpans(bodyStart, result.length, ReaderArt::class.java).filterNot { it.spec.inline })
+        .map { result.getSpanStart(it) until result.getSpanEnd(it) }
+        .sortedBy { it.first }
     result.getSpans(bodyStart, result.length, AlignmentSpan::class.java).forEach { span ->
         val start = result.getSpanStart(span)
+        if (exclusions.any { start in it }) return@forEach
         val flags = result.getSpanFlags(span)
         result.removeSpan(span)
         if (start < bodyStart) result.setSpan(span, start, bodyStart, flags)
     }
     if (layoutAlignment != null) {
-        result.setSpan(
-            AlignmentSpan.Standard(layoutAlignment),
-            bodyStart,
-            result.length,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
+        var from = bodyStart
+        fun applyUntil(end: Int) {
+            if (end > from) result.setSpan(AlignmentSpan.Standard(layoutAlignment),
+                from, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        for (range in exclusions) {
+            applyUntil(range.first)
+            from = maxOf(from, range.last + 1)
+        }
+        applyUntil(result.length)
     }
     return result
 }

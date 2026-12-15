@@ -174,7 +174,7 @@ internal class ReaderOrientationEvents {
     fun publishActivation() {
         if (active && !wasActive) retained.entries.filter { (name, _) -> !preparationPending || name !in setOf("onPage", "onPageChanged", "onSpreadChanged", "onPageCountConfirmed", "onViewportAnchor", "onChapterVisible", "onVisibleCharacters", "onFocusedPageChanged", "onFirstContentDrawn") }.sortedBy { (name, _) ->
             when (name) {
-                "onPaginationConfigured", "onRendererEngineResolved" -> 0
+                "onPaginationConfigured" -> 0
                 "onPageCountConfirmed", "onPageIndex", "onPaginationReady" -> 1
                 "onPage", "onPageChanged", "onSpreadChanged", "onFocusedPageChanged" -> 3
                 else -> 2

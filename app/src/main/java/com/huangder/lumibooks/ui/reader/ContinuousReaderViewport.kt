@@ -31,7 +31,8 @@ internal data class ContinuousLayoutKey(
     val topMargin: Float,
     val bottomMargin: Float,
     val density: Float,
-    val fontScale: Float
+    val fontScale: Float,
+    val viewportHeight: Int = 0
 )
 
 internal data class ContinuousViewportAnchor(
@@ -64,16 +65,18 @@ private fun imagePositions(
     gap: Int,
     viewportHeight: Int,
     images: List<ImageSpan> = continuousChapterImages(text),
+    centerCover: Boolean = true,
 ): List<ContinuousImagePosition> {
     if (width <= 0) return emptyList()
     val spanned = text as? Spanned ?: return emptyList()
     var top = 0
     return images.mapIndexed { index, image ->
         val bounds = image.drawable.bounds
-        val height = (width.toFloat() * bounds.height().coerceAtLeast(1) / bounds.width().coerceAtLeast(1))
+        var height = (width.toFloat() * bounds.height().coerceAtLeast(1) / bounds.width().coerceAtLeast(1))
             .roundToInt().coerceAtLeast(1)
-        if (index == 0 && images.size == 1 && continuousChapterIsCover(text)) {
-            top = ((viewportHeight - height) / 2).coerceAtLeast(0)
+        if (index == 0 && images.size == 1 && viewportHeight > 0 && continuousChapterIsCover(text)) {
+            height = minOf(viewportHeight, height)
+            if (centerCover) top = ((viewportHeight - height) / 2).coerceAtLeast(0)
         }
         ContinuousImagePosition(spanned.getSpanStart(image), top, height).also { top += height + gap }
     }
@@ -95,7 +98,7 @@ internal class ContinuousViewportImageCache(
         val spans = continuousChapterImages(text)
         val positions = if (spans.isEmpty()) emptyList() else {
             val width = if (comic || continuousChapterIsCover(text)) viewportWidth else contentWidth
-            imagePositions(text, width, gap, if (chapter == 0) coverHeight else 0, spans)
+            imagePositions(text, width, gap, coverHeight, spans, centerCover = chapter == 0)
         }
         entries.put(chapter, Entry(text, positions))
         return positions
@@ -109,7 +112,7 @@ internal fun continuousVisibleCharacters(
     viewportStart: Int, viewportEnd: Int
 ): List<ReaderVisibleCharacters> = continuousVisibleCharacters(
     chapter, itemOffset, text, layout,
-    imagePositions(text, imageWidth, imageGap, if (chapter == 0) coverHeight else 0),
+    imagePositions(text, imageWidth, imageGap, coverHeight, centerCover = chapter == 0),
     viewportStart, viewportEnd,
 )
 
@@ -138,7 +141,7 @@ internal fun captureContinuousViewportAnchor(
     chapter: Int, itemOffset: Int, text: CharSequence, layout: Layout?,
     imageWidth: Int, imageGap: Int, viewportHeight: Int
 ): ContinuousViewportAnchor? = captureContinuousViewportAnchor(
-    chapter, itemOffset, layout, imagePositions(text, imageWidth, imageGap, if (chapter == 0) viewportHeight else 0),
+    chapter, itemOffset, layout, imagePositions(text, imageWidth, imageGap, viewportHeight, centerCover = chapter == 0),
 )
 
 internal fun captureContinuousViewportAnchor(
@@ -170,7 +173,7 @@ internal fun continuousViewportAnchorOffset(
     anchor: ContinuousViewportAnchor, text: CharSequence, layout: Layout?,
     imageWidth: Int, imageGap: Int, viewportHeight: Int
 ): Int? {
-    val images = imagePositions(text, imageWidth, imageGap, if (anchor.chapter == 0) viewportHeight else 0)
+    val images = imagePositions(text, imageWidth, imageGap, viewportHeight, centerCover = anchor.chapter == 0)
     anchor.imageIndex?.let { index ->
         images.getOrNull(index)?.let { image ->
             return if (anchor.imageFraction != null) image.top + (image.height * anchor.imageFraction).roundToInt()

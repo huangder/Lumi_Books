@@ -42,6 +42,9 @@ private fun EpubCssDeclaration.isBackground(): Boolean =
  */
 internal class EpubCssIndex(internal val rules: List<EpubCssRule>) {
     val isEmpty: Boolean get() = rules.isEmpty()
+    internal val readerSelectors by lazy {
+        com.huangder.lumibooks.util.parser.ReaderBookStyles.Selectors(rules)
+    }
 
     /** 书籍样式表里是否有背景图声明（没有就不必为装饰还原解析章节）。 */
     val hasBackgroundImageRules: Boolean =
@@ -213,7 +216,7 @@ internal class EpubCssIndex(internal val rules: List<EpubCssRule>) {
             }
         }
 
-        private fun parseDeclarations(body: String): List<EpubCssDeclaration> {
+        internal fun parseDeclarations(body: String): List<EpubCssDeclaration> {
             val declarations = mutableListOf<EpubCssDeclaration>()
             splitTopLevel(body, ';').forEach { declaration ->
                 val separator = topLevelIndexOf(declaration, ':')

@@ -26,10 +26,9 @@ internal fun readerImageTop(layout: Layout, line: Int, span: ImageSpan): Float {
     val isMarker = (span.drawable as? InlineFootnoteMarkerDrawable)?.isInlineFootnoteMarker == true
     val text = layout.text as? Spanned
     if (!isMarker && span.verticalAlignment == DynamicDrawableSpan.ALIGN_BOTTOM && text != null) {
-        val start = text.getSpanStart(span)
-        val end = text.getSpanEnd(span)
+        // Page wrappers may replace the ImageSpan while keeping identical line breaks.
         if ((layout.getLineStart(line) until layout.getLineEnd(line)).all {
-                it in start until end || text[it].isWhitespace()
+                text[it] == '\uFFFC' || text[it].isWhitespace()
             }) {
             return layout.getLineTop(line).toFloat()
         }
@@ -99,10 +98,14 @@ internal class ReaderTextPainter {
              lines: Iterable<Int> = readerVisibleLines(canvas, layout), drawSpanBackgrounds: Boolean = false) {
         val saved = canvas.save()
         canvas.clipRect(-imageBleedLeft.toFloat(), 0f, (layout.width + imageBleedRight).toFloat(), layout.height.toFloat())
+        drawReaderIllustrations(canvas, layout, text)
         for (line in lines) {
             val native = geometry.nativeLine(line)
             if (native != null) {
+                val shift = geometry.imageShift(line)
+                if (shift != 0f) canvas.translate(-shift, 0f)
                 native.draw(canvas)
+                if (shift != 0f) canvas.translate(shift, 0f)
                 continue
             }
             val start = layout.getLineStart(line)
@@ -131,12 +134,20 @@ internal class ReaderTextPainter {
                 if (replacement != null) {
                     val spanStart = text.getSpanStart(replacement)
                     val spanEnd = text.getSpanEnd(replacement).coerceAtMost(end)
+                    if (replacement is ImageSpan && text.getSpans(index, index + 1, ReaderFloat::class.java)
+                            .any { text.getSpanStart(it) == index }) {
+                        index = maxOf(index + 1, spanEnd)
+                        continue
+                    }
                     if (spanStart == index && spanEnd > index) {
                         val paint = readerGlyphPaint(layout.paint, text, index, spanEnd, glyphPaint)
                         val range = geometry.horizontalRange(line, index, spanEnd)
                         if (range != null) {
                             if (replacement is ImageSpan && !frameworkImagePlacement) {
                                 drawImage(canvas, layout, line, replacement, range.left, layout.paint.textSize)
+                            } else if (replacement is ReaderOpeningInset) {
+                                // The shared range already starts at the ink, after the indent.
+                                canvas.drawText(text, index, spanEnd, range.left, baseline, paint)
                             } else {
                                 replacement.draw(canvas, text, index, spanEnd, range.left,
                                     layout.getLineTop(line), baseline.toInt(), layout.getLineBottom(line), paint)
@@ -209,7 +220,7 @@ internal class ReaderTextPainter {
                         layout.getSelectionPath(index, next, runPath)
                         runPath.computeBounds(runBounds, true)
                         canvas.drawTextRun(text, index, next, index, next,
-                            runBounds.left,
+                            runBounds.left - geometry.imageShift(line),
                             baseline + paint.baselineShift, rtl, paint)
                     } else if (context != null) {
                         canvas.drawTextRun(lineChars, index - start, next - index,

@@ -32,10 +32,9 @@ class DefaultReaderLayoutPersistenceTest {
     }
 
     @Test fun defaultPersistsAndReachesBothReaderPaths() = runBlocking {
-        assertEquals(EpubRenderMode.BOOK_LAYOUT, manager.defaultRenderMode.first())
-        assertEquals(EpubRenderMode.BOOK_LAYOUT, manager.renderMode("new-book").first())
-        assertEquals(EpubRenderMode.BOOK_LAYOUT, manager.migrateRenderMode("new-book"))
-        assertFalse(manager.readerPreferences("new-book").first().nativeEpubCssEnabled)
+        assertEquals(EpubRenderMode.READER_LAYOUT, manager.defaultRenderMode.first())
+        assertEquals(EpubRenderMode.READER_LAYOUT, manager.renderMode("new-book").first())
+        assertEquals(EpubRenderMode.READER_LAYOUT, manager.migrateRenderMode("new-book"))
         for (mode in listOf(EpubRenderMode.BOOK_LAYOUT, EpubRenderMode.READER_LAYOUT)) {
             manager.saveDefaultRenderMode(mode)
             val reloaded = DataStoreManager(context)
@@ -44,25 +43,17 @@ class DefaultReaderLayoutPersistenceTest {
             assertEquals(mode, reloaded.readerPreferences("unopened-book").first().renderMode)
         }
         context.dataStore.edit { it[stringPreferencesKey("default_render_mode")] = "unknown" }
-        assertEquals(EpubRenderMode.BOOK_LAYOUT, manager.readerPreferences("unopened-book").first().renderMode)
+        assertEquals(EpubRenderMode.READER_LAYOUT, manager.readerPreferences("unopened-book").first().renderMode)
     }
 
-    @Test fun nativeEpubRequiresPerBookOptInWhenSwitchingBackToBookLayout() = runBlocking {
-        val book = "native-opt-in"
-        manager.migrateRenderMode(book)
-        manager.saveNativeEpubCssEnabled(book, true)
-        manager.migrateRenderMode(book)
-        assertTrue(DataStoreManager(context).readerPreferences(book).first().nativeEpubCssEnabled)
-        assertFalse(manager.readerPreferences("other-book").first().nativeEpubCssEnabled)
-
-        manager.saveRenderMode(book, EpubRenderMode.READER_LAYOUT)
+    @Test fun oldRendererFlagDoesNotChangeTheChosenLayout() = runBlocking {
+        val book = "previous-experiment"
+        context.dataStore.edit { it[booleanPreferencesKey("native_epub_css_$book")] = true }
+        assertEquals(EpubRenderMode.READER_LAYOUT, manager.renderMode(book).first())
         manager.saveRenderMode(book, EpubRenderMode.BOOK_LAYOUT)
-        val reopened = DataStoreManager(context).readerPreferences(book).first()
-        assertEquals(EpubRenderMode.BOOK_LAYOUT, reopened.renderMode)
-        assertFalse(reopened.nativeEpubCssEnabled)
-
-        manager.saveNativeEpubCssEnabled(book, true)
-        assertTrue(manager.readerPreferences(book).first().nativeEpubCssEnabled)
+        assertEquals(EpubRenderMode.BOOK_LAYOUT, DataStoreManager(context).readerPreferences(book).first().renderMode)
+        manager.saveRenderMode(book, EpubRenderMode.READER_LAYOUT)
+        assertEquals(EpubRenderMode.READER_LAYOUT, DataStoreManager(context).readerPreferences(book).first().renderMode)
     }
 
     @Test fun catalogProgressScopeDefaultsToBookAndPersistsBothChoices() = runBlocking {
@@ -97,7 +88,7 @@ class DefaultReaderLayoutPersistenceTest {
 
     @Test fun migrationAndFormatInitializationRespectDefaultAndKeepBookChoices() = runBlocking {
         manager.initializeBookLayoutMode("format-fallback")
-        assertEquals(EpubRenderMode.BOOK_LAYOUT, manager.renderMode("format-fallback").first())
+        assertEquals(EpubRenderMode.READER_LAYOUT, manager.renderMode("format-fallback").first())
         manager.saveDefaultRenderMode(EpubRenderMode.READER_LAYOUT)
         manager.initializeBookLayoutMode("markdown", useDefaultRenderMode = false)
         assertEquals(EpubRenderMode.BOOK_LAYOUT, manager.renderMode("markdown").first())

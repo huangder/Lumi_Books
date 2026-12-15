@@ -1114,6 +1114,7 @@
     <string name="reader_external_link_open">Open</string>
     <string name="preserve_epub_background">Keep original book background</string>
     <string name="preserve_epub_background_hint">Pages that ship their own image background keep the book background; other pages use the Lumi reading background. Turn off to use the Lumi background everywhere</string>
+    <string name="reader_preserve_epub_background_hint">Show a faint book background behind text. Illustrations and image-only pages remain visible when this is off.</string>
     <string name="reader_image_page_crop">Crop full-page images</string>
     <string name="reader_image_page_crop_hint">In the book\'s original layout, full-page images are cropped to fill the screen. Turn off to fit the whole image with letterboxing</string>
     <string name="reader_theme_publisher">Original layout</string>

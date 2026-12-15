@@ -948,6 +948,7 @@
     <string name="reader_external_link_open">打开</string>
     <string name="preserve_epub_background">保留原书背景</string>
     <string name="preserve_epub_background_hint">原书自带图片背景的页保留原书背景，其余页使用 Lumi 阅读背景；关闭后所有页都用 Lumi 阅读背景</string>
+    <string name="reader_preserve_epub_background_hint">正文页可显示淡化的原书背景。关闭后仍会保留插图和纯图片页。</string>
     <string name="reader_image_page_crop">整页图裁切填满</string>
     <string name="reader_image_page_crop_hint">书籍原排版下整页图片按屏幕比例裁切铺满；关闭时等比缩放到整页可见（可能留白）</string>
     <string name="reader_theme_publisher">原排版</string>

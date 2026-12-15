@@ -23,11 +23,20 @@ class ReaderChapterPreparerTest {
             resourceExists = { it in existingResources }
         )
 
-        assertTrue(prepared.html.contains("data-lumi-decoration=\"true\""))
-        assertTrue(prepared.html.contains("src=\"/OEBPS/Images/p0.jpg\""))
-        assertTrue(prepared.html.contains("width=\"100%\""))
-        // cover 按满宽处理：100% 于正文列宽 1000 px 就是 1000 px。
-        assertEquals(1000, prepared.sizeHints["/OEBPS/Images/p0.jpg"]!!.resolveWidthPx(1000, 1f))
+        assertEquals("OEBPS/Images/p0.jpg", prepared.background)
+        assertFalse(prepared.html.contains("<img"))
+    }
+
+    @Test
+    fun backgroundOnlyPageIsContentEvenWithDecorationsOff() {
+        val index = EpubCssIndex.parse(listOf("OEBPS/Styles/main.css" to
+            "body.front { background-image: url(../Images/p0.jpg) }"))
+        val page = ReaderChapterPreparer.prepare(
+            "<html><body class='front'><h2 style='display:none'>Hidden</h2><p></p></body></html>",
+            "OEBPS/Text/chapter.xhtml", index, false, existingResources::contains)
+        assertEquals("/OEBPS/Images/p0.jpg", page.images.single().source)
+        assertFalse(page.html.contains("Hidden"))
+        assertFalse(page.images.single().decoration)
     }
 
     @Test

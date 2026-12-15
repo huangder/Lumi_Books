@@ -519,7 +519,7 @@ class PageSlotManager(
         fun render(view: PageContentView, location: PageLocation, material: ChapterMaterial): Boolean {
             val page = material.layout.pages.getOrNull(location.pageIndex) ?: return false
             view.setPageContent(
-                material.text,
+                material.layout.illustratedText(material.text),
                 page.startCharOffset,
                 page.endCharOffset,
                 highlightProvider?.invoke(location.chapterIndex) ?: emptyList(),
@@ -640,7 +640,7 @@ class PageSlotManager(
         val highlights = highlightProvider?.invoke(chapterIndex) ?: emptyList()
         val pageLayout = chapterLayout.pages[actualPage]
         slot.contentView.setPageContent(
-            text,
+            chapterLayout.illustratedText(text),
             pageLayout.startCharOffset,
             pageLayout.endCharOffset,
             highlights,
@@ -801,7 +801,7 @@ class PageSlotManager(
         if (!spreadEnabled()) {
             val page = cl.pages.getOrNull(cur.pageIndex) ?: return
             cur.contentView.setPageContent(
-                text,
+                cl.illustratedText(text),
                 page.startCharOffset,
                 page.endCharOffset,
                 highlightProvider?.invoke(cur.chapterIndex) ?: emptyList(),
@@ -841,7 +841,7 @@ class PageSlotManager(
         val layout = layoutOverride ?: readingLayout(location.chapterIndex) ?: return false
         val page = layout.pages.getOrNull(location.pageIndex) ?: return false
         view.setPageContent(
-            text,
+            layout.illustratedText(text),
             page.startCharOffset,
             page.endCharOffset,
             highlightProvider?.invoke(location.chapterIndex) ?: emptyList(),
