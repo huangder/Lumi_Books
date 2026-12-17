@@ -528,9 +528,8 @@ fun MainNavGraph(
             libraryPreparation.await()
             readerPreparation.await()
         }
-        if (motionEnabled) {
-            mainTabSelection.prepareFirstSelection(mainPagerState, initialPage = selectedTab)
-        }
+        // The pager has already drawn each tab under the splash. Selecting them here
+        // would resume hidden pages and block interaction on three invisible fades.
         latestStartupContentDrawn?.invoke()
     }
     val selectTab: (Int) -> Unit = { index ->
@@ -1775,6 +1774,14 @@ fun MainNavGraph(
                                         }
                                         1 -> {
                                             BookshelfScreen(
+                                                spineEntranceReady = {
+                                                    startupFinished && entranceAnimationsEnabled && mainLayerInteractive &&
+                                                        page == selectedTab && !mainTabSelection.running &&
+                                                        !mainPagerState.isScrollInProgress && !readerFade.visible &&
+                                                        bookReaderTransition.phase == BookReaderTransitionPhase.Library &&
+                                                        !showTransition && !showImportActions && !showImportConfirmation &&
+                                                        !showImportDestination && !bookshelfOverlayActive
+                                                },
                                                 onFolderOpenChange = { bookshelfFolderOpen = it },
                                                 onCurrentFolderChange = { bookshelfCurrentFolderId = it },
                                                 onHeaderBottomChange = { bookshelfHeaderBottom = it },

@@ -222,7 +222,8 @@ fun BookshelfScreen(
     onNavigateToReaderTurnstile: ((Book, Rect?) -> Unit)? = null,
     onOpenHiddenLibrary: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
-    onStartupContentDrawn: (() -> Unit)? = null
+    onStartupContentDrawn: (() -> Unit)? = null,
+    spineEntranceReady: () -> Boolean = { false }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tilesAvailable = com.huangder.lumibooks.edition.editionHasTileBookshelf &&
@@ -1169,6 +1170,12 @@ fun BookshelfScreen(
                                 }
                             },
                             spineSceneKey = renderedFolderId.orEmpty(),
+                            spineEntranceReady = {
+                                spineEntranceReady() && bookshelfLocationRestored && listingReady &&
+                                    currentFolderId == renderedFolderId && !gateVisible &&
+                                    folderTransitionAlpha.value == 1f && folderTransitionOffset.value == 0f &&
+                                    shelfBounceState.offset == 0f && menuHost?.displayedMenu == null
+                            },
                             spineSharpCovers = uiState.spineSharpCovers,
                             onReorder = if (isSearchActive) null else viewModel::reorderBooks,
                             spineSavedOrder = uiState.bookshelfCustomOrder?.let {
@@ -1861,6 +1868,7 @@ internal fun BookshelfCollection(
     onToggleReadStatus: (Book) -> Unit = {},
     /** Folder shown by the spine shelf; each one drops its books once per process. */
     spineSceneKey: String = "",
+    spineEntranceReady: () -> Boolean = { false },
     spineSharpCovers: Boolean = false,
     /**
      * Commits a drag on the shelf with the new order of [books]' ids. Null turns dragging off;
@@ -2094,6 +2102,7 @@ internal fun BookshelfCollection(
                         topPadding = topPadding, bottomPadding = bottomPadding,
                         enabled = coverFlowEnabled && !transitionInProgress,
                         sceneKey = spineSceneKey,
+                        entranceReady = { !isLoading && spineEntranceReady() },
                         sharpCovers = spineSharpCovers,
                         onFolderRename = onFolderRename, onFolderSetCover = onFolderSetCover,
                         onFolderRemoveCover = onFolderRemoveCover, onFolderMove = onFolderMove,
