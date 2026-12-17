@@ -25,7 +25,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +63,7 @@ import com.huangder.lumibooks.ui.components.ConfigurableNavigationBack
 import com.huangder.lumibooks.ui.animation.mainTabEntrance
 import com.huangder.lumibooks.ui.animation.LocalMainTabItemMotion
 import com.huangder.lumibooks.ui.animation.MainTabItemMotion
+import com.huangder.lumibooks.ui.theme.LocalPageVisible
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -193,30 +193,42 @@ class MainTabsPagerTest {
     }
 
     @Test
-    fun startupPreparesBothTabTransitionsAndRestoresTheSelectedPage() {
-        var prepared by mutableStateOf(false)
-        lateinit var selection: MainTabSelection
+    fun startupKeepsOnlyTheRequestedTabVisibleUntilTheFirstRealSelection() {
+        var startupPages by mutableStateOf(mainTabRoutes.indices.toSet())
+        val visiblePages = mutableSetOf<Int>()
         compose.setContent {
             state = rememberPagerState(initialPage = 1) { mainTabRoutes.size }
             selection = remember { MainTabSelection() }
-            LaunchedEffect(state, selection) {
-                selection.prepareFirstSelection(state, initialPage = 1)
-                prepared = true
-            }
             MainTabsPager(
                 state = state,
-                userScrollEnabled = false,
+                userScrollEnabled = startupPages.isEmpty(),
+                modifier = Modifier.testTag("pager"),
                 selection = selection,
-                startupPagesToDraw = if (prepared) emptySet() else mainTabRoutes.indices.toSet()
+                startupPagesToDraw = startupPages
             ) { page ->
+                if (LocalPageVisible.current) SideEffect { visiblePages += page }
                 Text("page-$page")
             }
         }
 
-        compose.waitUntil(5_000) { prepared }
+        compose.runOnIdle { startupPages = emptySet() }
         compose.runOnIdle {
+            assertEquals(setOf(1), visiblePages)
             assertEquals(1, state.settledPage)
             assertTrue(!selection.running)
+        }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("pager").performScrollToIndex(2)
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle {
+            assertTrue(selection.running)
+            assertEquals(1, selection.fromPage)
+            assertEquals(2, selection.toPage)
+        }
+        compose.mainClock.advanceTimeBy(750)
+        compose.runOnIdle {
+            assertTrue(!selection.running)
+            assertEquals(2, state.settledPage)
         }
     }
 
