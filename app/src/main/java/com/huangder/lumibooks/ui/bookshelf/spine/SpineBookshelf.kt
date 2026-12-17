@@ -1,6 +1,8 @@
 package com.huangder.lumibooks.ui.bookshelf.spine
 
+import android.animation.ValueAnimator
 import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,6 +20,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -51,6 +54,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -58,6 +62,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -88,8 +93,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -102,14 +108,21 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.domain.model.Book
 import com.huangder.lumibooks.domain.model.LibraryFolder
+import com.huangder.lumibooks.ui.animation.LocalMainTabItemMotion
+import com.huangder.lumibooks.ui.animation.VisualMotion
 import com.huangder.lumibooks.ui.bookshelf.CoverFlowBookActions
+import com.huangder.lumibooks.ui.components.LocalLiquidGlassDialogHost
 import com.huangder.lumibooks.ui.icons.AppIcons
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
+import com.huangder.lumibooks.ui.theme.LocalPageVisible
 import com.huangder.lumibooks.util.FileUtils
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -129,6 +142,8 @@ internal data class SpineShelfParams(
     val enabled: Boolean,
     /** The folder on show, used to restore its scroll position. */
     val sceneKey: String,
+    /** False for retained/prewarmed pages, transitions and non-main collections. */
+    val entranceReady: () -> Boolean = { false },
     /** Show each spine's cover strip as is instead of blurred. */
     val sharpCovers: Boolean = false,
     val onFolderRename: (LibraryFolder) -> Unit = {},
@@ -278,6 +293,7 @@ private fun SpineScene(params: SpineShelfParams, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val scene = params.sceneKey
     val drag = remember { SpineDrag() }
+    val drop = remember { SpineDropMotion(scene) }
     val bookById = remember(params.books) { params.books.associateBy { it.id } }
     val folderById = remember(params.folders) { params.folders.associateBy { SPINE_FOLDER_PREFIX + it.id } }
     val order = remember(params.books, params.folders, params.savedOrder) {
@@ -355,6 +371,11 @@ private fun SpineScene(params: SpineShelfParams, modifier: Modifier) {
                 .collect { (index, offset) -> SpineShelfSession.saveScroll(scene, index, offset) }
         }
 
+        SpineDropEffect(
+            drop, params, pages, listState, inner, clearance,
+            enabled = motion && !menu.busy && drag.itemId == null && drag.liftedId == null
+        )
+
         fun rowTopPx(row: Int): Float = with(density) { (top + rowHeight * row).toPx() }
 
         fun spineRect(id: String): Rect? {
@@ -411,6 +432,7 @@ private fun SpineScene(params: SpineShelfParams, modifier: Modifier) {
                 val left = if (placed?.pose == SpinePose.Leaning) rect.left else rect.center.x - w / 2f
                 Rect(left, rect.bottom - h, left + w, rect.bottom)
             } ?: return false
+            drop.interrupt()
             if (haptic) params.onHaptic()
             assign()
             menu.spine = spine
@@ -612,6 +634,8 @@ private fun SpineScene(params: SpineShelfParams, modifier: Modifier) {
                     renderEffect = if (blurAllowed && dim > 0f) blurSteps.at(dim, this.density) else null
                 }
                 .longPressDragOrMenuAt(enabled = dragEnabled && !menu.busy, key = Unit) { point ->
+                    // The gesture resolver runs on first down, before a click or a long press.
+                    drop.interrupt()
                     itemAt(point)?.let { dragCallbacks(it) }
                 }
         ) {
@@ -645,6 +669,7 @@ private fun SpineScene(params: SpineShelfParams, modifier: Modifier) {
                                     y = rowTop + rowHeight - board - item.lift.dp - item.height.dp,
                                     params = params,
                                     accent = accent,
+                                    drop = drop,
                                     hidden = { menu.liftedId == item.id || drag.hiddenId == item.id },
                                     lifted = { drag.liftedId == item.id || drag.menuHeldId == item.id },
                                     animatePlacement = motion && drag.itemId != null,
@@ -796,6 +821,88 @@ private fun SpineScene(params: SpineShelfParams, modifier: Modifier) {
     }
 }
 
+/** Only the existing graphics layers read the row offsets. No per-book coroutine or layer. */
+@Stable
+private class SpineDropMotion(scene: String) {
+    var finished by mutableStateOf(SpineShelfSession.dropPlayed(scene))
+        private set
+    var offsets by mutableStateOf<Map<String, FloatState>>(emptyMap())
+
+    fun liftPx(id: String): Float = offsets[id]?.floatValue ?: 0f
+
+    fun interrupt() {
+        if (offsets.isNotEmpty()) finish()
+    }
+
+    fun finish() {
+        offsets = emptyMap()
+        finished = true
+    }
+}
+
+@Composable
+private fun SpineDropEffect(
+    drop: SpineDropMotion,
+    params: SpineShelfParams,
+    pages: List<SpinePage>,
+    list: LazyListState,
+    inner: Dp,
+    clearance: Dp,
+    enabled: Boolean
+) {
+    if (drop.finished) return
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val state by lifecycle.currentStateAsState()
+    val tabMotion = LocalMainTabItemMotion.current?.motion
+    val window = LocalWindowInfo.current
+    val dialog = LocalLiquidGlassDialogHost.current
+    val ready = enabled && params.enabled && !params.isEditing && params.deletingBookIds.isEmpty() &&
+        params.entranceReady() && LocalPageVisible.current && state == Lifecycle.State.RESUMED &&
+        window.isWindowFocused && dialog?.spec == null && tabMotion?.running != true &&
+        !list.isScrollInProgress
+    LaunchedEffect(ready, pages, list, density) {
+        if (!ready || !ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        val viewport = snapshotFlow { list.layoutInfo }.first {
+            it.totalItemsCount == pages.size && it.visibleItemsInfo.isNotEmpty()
+        }
+        val visible = mutableMapOf<String, Int>()
+        for (bay in viewport.visibleItemsInfo) {
+            val start = (viewport.viewportStartOffset - bay.offset) / density.density - inner.value
+            val end = (viewport.viewportEndOffset - bay.offset) / density.density - inner.value
+            SpineDrop.collectVisible(pages[bay.index], start, end, visible)
+        }
+        if (visible.isEmpty()) return@LaunchedEffect
+        if (!SpineShelfSession.claimDrop(params.sceneKey)) {
+            drop.finish()
+            return@LaunchedEffect
+        }
+        val rows = visible.values.distinct().sorted()
+        val lifts = Array(rows.size) { mutableFloatStateOf(0f) }
+        val distance = with(density) { clearance.toPx() }
+        val duration = SpineDrop.duration(rows.size)
+        var ticked = false
+        try {
+            drop.offsets = visible.mapValues { lifts[rows.indexOf(it.value)] }
+            animate(0f, duration.toFloat(), animationSpec = VisualMotion.tween(duration, easing = LinearEasing)) { ms, _ ->
+                for (row in lifts.indices) lifts[row].floatValue = distance * SpineDrop.lift(ms, row)
+                if (!ticked && SpineDrop.landing(ms) && !drop.finished && params.entranceReady() &&
+                    lifecycle.currentState == Lifecycle.State.RESUMED && view.hasWindowFocus() &&
+                    view.isShown && !list.isScrollInProgress && dialog?.spec == null
+                ) {
+                    ticked = true
+                    // No override flags: respect Android's system and view haptics settings.
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+            }
+        } finally {
+            // Changing tab, dragging, backgrounding, or a new layout always leaves every item at rest.
+            drop.finish()
+        }
+    }
+}
+
 @Composable
 private fun ShelfItem(
     item: PlacedSpine,
@@ -805,6 +912,7 @@ private fun ShelfItem(
     y: Dp,
     params: SpineShelfParams,
     accent: Color,
+    drop: SpineDropMotion,
     hidden: () -> Boolean,
     lifted: () -> Boolean,
     /** While a book is dragged its neighbours glide to their new places instead of jumping. */
@@ -849,7 +957,7 @@ private fun ShelfItem(
             .graphicsLayer {
                 transformOrigin = TransformOrigin(if (item.pose == SpinePose.Leaning) 0f else 0.5f, 1f)
                 rotationZ = animatedAngle
-                translationY = -6.dp.toPx() * raised
+                translationY = -6.dp.toPx() * raised - drop.liftPx(item.id)
                 scaleX = liftScale
                 scaleY = liftScale
                 alpha = if (hidden()) 0f else gone
@@ -860,6 +968,7 @@ private fun ShelfItem(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {
+                    drop.interrupt()
                     when {
                         book != null -> onClick(book)
                         folder != null && !params.isEditing && params.enabled -> params.onFolderClick(folder)
