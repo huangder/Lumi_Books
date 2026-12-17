@@ -27,6 +27,7 @@ import com.huangder.lumibooks.domain.model.Note
 import com.huangder.lumibooks.domain.model.ReaderTextAlignment
 import com.huangder.lumibooks.ui.reader.engine.ReaderLineGeometry
 import com.huangder.lumibooks.ui.reader.engine.ReaderSelectionMagnifier
+import com.huangder.lumibooks.ui.reader.engine.lensTextCenter
 import com.huangder.lumibooks.ui.reader.engine.ReaderMagnifierSink
 import com.huangder.lumibooks.ui.reader.engine.ReaderNoteMarker
 import com.huangder.lumibooks.ui.reader.engine.ReaderNoteMarkerSpan
@@ -336,7 +337,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
     private class SelectedRangeSpan(color: Int) : BackgroundColorSpan(color)
     private class ReadingRangeSpan(color: Int) : BackgroundColorSpan(color)
 
-    private data class SelectionAnchor(val point: android.graphics.PointF, val lineHeight: Float)
+    private data class SelectionAnchor(val point: android.graphics.PointF, val lineHeight: Float, val centerY: Float)
     private fun selectionAnchor(offset: Int, trailing: Boolean = false): SelectionAnchor? {
         val location = IntArray(2); getLocationOnScreen(location)
         for ((view, start) in textOwners) {
@@ -355,7 +356,8 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
             } else layout.getPrimaryHorizontal(local)
             val point = android.graphics.PointF(screen[0] - location[0] + view.totalPaddingLeft - view.scrollX + x,
                 screen[1] - location[1] + view.totalPaddingTop - view.scrollY + layout.getLineBottom(line).toFloat())
-            if (point.y in paddingTop.toFloat()..(height - paddingBottom).toFloat()) return SelectionAnchor(point, lineHeight)
+            if (point.y in paddingTop.toFloat()..(height - paddingBottom).toFloat()) return SelectionAnchor(
+                point, lineHeight, point.y - layout.getLineBottom(line) + lensTextCenter(layout, line))
         }
         return null
     }
@@ -363,7 +365,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
     internal fun setMagnifierSinkForTest(sink: ReaderMagnifierSink) { selectionMagnifier.sinkOverride = sink }
     private fun showHandleMagnifier() {
         val anchor = selectionAnchor(if (draggingHandle == 1) selectionStartGlobal else selectionEndGlobal, draggingHandle == 2) ?: return
-        selectionMagnifier.showAt(anchor.point.x, anchor.point.y - anchor.lineHeight / 2f, anchor.lineHeight)
+        selectionMagnifier.showAt(anchor.point.x, anchor.centerY, anchor.lineHeight)
     }
     private fun finishHandleDrag() {
         if (draggingHandle == 0) return
@@ -373,7 +375,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
         selectionDragging(false)
     }
     private fun applySelection() {
-        val spoken = tts?.takeIf { it.chapterIndex == 0 && ttsHighlight.style == TtsHighlightStyle.TEXT }
+        val spoken = tts?.takeIf { it.chapterIndex == 0 && !ttsHighlight.style.lineBand }
         for ((view, start) in textOwners) {
             // Compose's AndroidViewsHandler can have an empty global visible rect
             // while it draws this AndroidView normally. Refresh attached buffers,
@@ -489,7 +491,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
         noteMarkers = collectNoteMarkers()
         val markerColor = provider?.style?.render?.color ?: android.graphics.Color.BLACK
         noteMarkers.forEach { ReaderNoteMarkers.draw(canvas, it.rect, markerColor) }
-        if (selectionStartGlobal < 0) return
+        if (selectionStartGlobal < 0 || selectionMagnifier.isShowing) return
         handlePaint.color = selectionAccent
         val radius = 7f * resources.displayMetrics.density
         listOf(selectionPoint(selectionStartGlobal), selectionPoint(selectionEndGlobal, true)).forEach { point ->
@@ -499,7 +501,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
 
     private fun drawListeningGuideFrame(canvas: android.graphics.Canvas) {
         val spoken = tts?.takeIf { it.chapterIndex == 0 } ?: return
-        if (ttsHighlight.style != TtsHighlightStyle.LINE_BAND || transitionView != null) return
+        if ((!ttsHighlight.style.focus && !ttsHighlight.style.lineBand) || transitionView != null) return
         val density = resources.displayMetrics.density
         val clip = canvas.clipBounds
         val top = maxOf(clip.top, paddingTop)
@@ -524,7 +526,8 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
         if (bounds.isEmpty) return
         val save = canvas.save()
         canvas.clipRect(0, top, width, bottom)
-        drawReaderGuideBand(canvas, bounds, density, ttsHighlight.color)
+        if (ttsHighlight.style.focus) com.huangder.lumibooks.ui.reader.engine.drawListeningFocus(canvas, bounds, ttsHighlight.shade)
+        if (ttsHighlight.style.lineBand) drawReaderGuideBand(canvas, bounds, density, ttsHighlight.color)
         canvas.restoreToCount(save)
     }
 
@@ -959,7 +962,7 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
                 }
             }
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                if ((tts != null && ttsHighlight.style == TtsHighlightStyle.LINE_BAND) ||
+                if ((tts != null && (ttsHighlight.style.focus || ttsHighlight.style.lineBand)) ||
                     noteMarkers.isNotEmpty() || notes.any { it.hasReaderNoteMarker() }) invalidate()
                 if (manualScrollPending) visibleCharactersChanged(visibleTtsCharacters())
                 val index = manager.findFirstVisibleItemPosition()
@@ -1607,10 +1610,10 @@ internal class MarkdownNativeSurface(context: Context, private val source: Markd
         appearance: TtsHighlightAppearance = TtsHighlightAppearance.onPaper(paperColor)) {
         val positionChanged = tts != value
         if (positionChanged || ttsHighlight != appearance) {
-            val hadTextHighlight = tts != null && ttsHighlight.style == TtsHighlightStyle.TEXT
+            val hadTextHighlight = tts != null && !ttsHighlight.style.lineBand
             tts = value
             ttsHighlight = appearance
-            if (hadTextHighlight || (value != null && appearance.style == TtsHighlightStyle.TEXT)) {
+            if (hadTextHighlight || (value != null && !appearance.style.lineBand)) {
                 applySelection()
             } else {
                 invalidate()

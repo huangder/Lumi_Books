@@ -26,7 +26,9 @@ import kotlin.math.roundToInt
  * break at the same offsets. For right floats the shared ink/selection geometry moves the gutter
  * from the leading edge to the trailing edge. The source image and all text offsets stay intact.
  */
-internal class ReaderFloat(val right: Boolean)
+// The source drawable is shared between cache entries, page views and orientation previews.
+// Keep the displayed size local to the measured layout, including hit testing.
+internal class ReaderFloat(val right: Boolean, val width: Int, val height: Int)
 internal class ReaderKeepTogether
 
 private class PartialGutter(private val size: Int, private val lines: Int) :
@@ -87,6 +89,9 @@ internal fun layoutReaderIllustrations(
     val result = SpannableStringBuilder(text)
     val em = paint.textSize
     val gap = (em * .5f).roundToInt()
+    // A custom font or positive tracking can make eight ideographs wider than eight em.
+    val minText = if (images.any { it.spec.side != null })
+        ceil(maxOf(8 * em, paint.measureText("田田田田田田田田"))).toInt() else 0
     val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
 
     fun paragraphEnd(start: Int) = result.indexOf('\n', start).takeIf { it >= 0 } ?: result.length
@@ -108,7 +113,7 @@ internal fun layoutReaderIllustrations(
                     it.role !in setOf(ReaderBlockRole.TEXT, ReaderBlockRole.SUBHEADING)
                 }) return null
             val indent = result.getSpans(pos, end, LeadingMarginSpan::class.java).sumOf { it.getLeadingMargin(true) }
-            if (width - reserve - indent < 8 * em) return null
+            if (width - reserve - indent < minText) return null
             val following = nextContent(end)
             // Include separator metrics and the line break. Otherwise Android omits
             // the last line's spacing on every probe and reserves too many rows.
@@ -158,13 +163,23 @@ internal fun layoutReaderIllustrations(
         val image = result.getSpans(start, end, ImageSpan::class.java).firstOrNull() ?: continue
         val box = image.drawable.bounds
         val after = nextContent(end)
-        val reserved = box.width() + gap
         val right = spec.side == "right"
-        val wrapping = spec.side != null && !spec.caption && reserved <= width * .55f &&
-            box.height() + 2 * em < height && after < result.length
-        val tail = if (wrapping) floatEnd(after, box.height(), reserved, right) else null
-        if (tail != null) {
-            result.setSpan(ReaderFloat(right), start, tail, flags)
+        val eligible = spec.side != null && !spec.caption && box.width() > 0 && box.height() > 0 &&
+            box.width() + gap <= width * .55f && after < result.length
+        // Preserve the publisher width whenever possible. A small increase in font size
+        // should make a side illustration a little narrower before it becomes a block.
+        val floating = if (eligible) {
+            val indent = result.getSpans(after, after + 1, LeadingMarginSpan::class.java)
+                .sumOf { it.getLeadingMargin(true) }
+            val w = minOf(box.width(), width - gap - indent - minText)
+            if (w > 0 && (w == box.width() || w >= 3.5f * em && w >= box.width() * .6f)) {
+                val h = (box.height().toDouble() * w / box.width()).roundToInt().coerceAtLeast(1)
+                if (h + 2 * em < height) ReaderFloat(right, w, h) else null
+            } else null
+        } else null
+        val tail = floating?.let { floatEnd(after, it.height, it.width + gap, right) }
+        if (floating != null && tail != null) {
+            result.setSpan(floating, start, tail, flags)
             result.setSpan(ReaderKeepTogether(), start, tail, flags)
             result.setSpan(ArtRowHeight(0), start, end, flags)
         } else {
@@ -206,12 +221,11 @@ internal fun Spanned.floatBounds(layout: Layout, span: ReaderFloat): Pair<ImageS
     val start = getSpanStart(span)
     if (start !in indices) return null
     val image = getSpans(start, start + 1, ImageSpan::class.java).firstOrNull() ?: return null
-    val box = image.drawable.bounds
-    val left = if (span.right) layout.width.toFloat() - box.width() else 0f
+    val left = if (span.right) layout.width.toFloat() - span.width else 0f
     var first = start + 1
     while (first < length && this[first].isWhitespace()) first++
     val top = layout.getLineTop(layout.getLineForOffset(first)).toFloat()
-    return image to RectF(left, top, left + box.width(), top + box.height())
+    return image to RectF(left, top, left + span.width, top + span.height)
 }
 
 internal fun Spanned.floatHit(layout: Layout, x: Float, y: Float, dx: Float, dy: Float): ReaderImageHit? {
@@ -247,8 +261,12 @@ internal fun drawReaderIllustrations(canvas: Canvas, layout: Layout, text: Spann
     }
     for (span in text.getSpans(start, end, ReaderFloat::class.java)) {
         val (image, rect) = text.floatBounds(layout, span) ?: continue
+        val box = image.drawable.bounds
+        if (box.isEmpty) continue
         val saved = canvas.save()
         canvas.translate(rect.left, rect.top)
+        canvas.scale(rect.width() / box.width(), rect.height() / box.height())
+        canvas.translate(-box.left.toFloat(), -box.top.toFloat())
         image.drawable.draw(canvas)
         canvas.restoreToCount(saved)
     }

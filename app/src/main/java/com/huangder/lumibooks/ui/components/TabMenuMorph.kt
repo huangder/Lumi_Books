@@ -1,7 +1,7 @@
 package com.huangder.lumibooks.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import com.huangder.lumibooks.ui.animation.VisualMotion.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Column
@@ -86,21 +86,21 @@ private fun kickVelocity(peak: Float, responseSeconds: Float): Float =
 
 internal object TabMenuMotion {
     /** Opening: quick, with a small overshoot so the panel lands softly. */
-    val Open = spring<Float>(dampingRatio = 0.72f, stiffness = stiffnessFor(0.35f))
+    val Open get() = spring<Float>(dampingRatio = 0.72f, stiffness = stiffnessFor(0.35f))
 
     /** Closing: a little faster and nearly critically damped. */
-    val Close = spring<Float>(dampingRatio = 0.94f, stiffness = stiffnessFor(0.28f))
+    val Close get() = spring<Float>(dampingRatio = 0.94f, stiffness = stiffnessFor(0.28f))
 
     /** The highlight gliding between rows; under-damped so it feels attached to the finger. */
-    val Row = spring<Float>(dampingRatio = 0.58f, stiffness = stiffnessFor(0.38f))
+    val Row get() = spring<Float>(dampingRatio = 0.58f, stiffness = stiffnessFor(0.38f))
 
     /** Highlight appearing or fading. */
-    val Fade = spring<Float>(dampingRatio = 1f, stiffness = stiffnessFor(0.22f))
+    val Fade get() = spring<Float>(dampingRatio = 1f, stiffness = stiffnessFor(0.22f))
 
     private const val PinchOpenResponse = 0.50f
     private const val PinchCloseResponse = 0.36f
-    val PinchOpen = spring<Float>(dampingRatio = 1f, stiffness = stiffnessFor(PinchOpenResponse))
-    val PinchClose = spring<Float>(dampingRatio = 1f, stiffness = stiffnessFor(PinchCloseResponse))
+    val PinchOpen get() = spring<Float>(dampingRatio = 1f, stiffness = stiffnessFor(PinchOpenResponse))
+    val PinchClose get() = spring<Float>(dampingRatio = 1f, stiffness = stiffnessFor(PinchCloseResponse))
 
     /** How far the capsule narrows, as a fraction of its width, at the moment it opens or closes. */
     val PinchOpenKick = kickVelocity(0.05f, PinchOpenResponse)

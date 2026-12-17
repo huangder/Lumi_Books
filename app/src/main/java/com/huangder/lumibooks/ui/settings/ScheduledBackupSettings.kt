@@ -1,7 +1,16 @@
 package com.huangder.lumibooks.ui.settings
 
-import android.app.TimePickerDialog
+import com.huangder.lumibooks.ui.components.LumiTimePicker
 import android.content.Context
+import androidx.compose.animation.*
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.huangder.lumibooks.ui.animation.VisualMotion
+import com.huangder.lumibooks.ui.components.LumiRow
+import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -75,6 +84,16 @@ internal fun ScheduledBackupSettings(schedule: BackupSchedule) {
         set(Calendar.HOUR_OF_DAY, plan.minutes / 60)
         set(Calendar.MINUTE, plan.minutes % 60)
     }
+    var showTime by rememberSaveable { mutableStateOf(false) }
+    if (showTime) LumiTimePicker(
+        title = stringResource(R.string.scheduled_backup_time),
+        initialMinutes = plan.minutes,
+        onDismiss = { showTime = false },
+        onConfirm = {
+            showTime = false
+            if (it != plan.minutes) update(minutes = it)
+        }
+    )
     DetailCard {
         SettingsSwitchRow(
             label = stringResource(R.string.scheduled_backup),
@@ -92,13 +111,15 @@ internal fun ScheduledBackupSettings(schedule: BackupSchedule) {
             icon = AppIcons.Folder
         ) { chooseFolder(false) }
         SettingsDivider()
-        SettingsNavigationRow(
-            label = stringResource(R.string.scheduled_backup_time),
+        LumiRow(
+            title = stringResource(R.string.scheduled_backup_time),
             icon = AppIcons.Timer,
-            value = DateFormat.getTimeFormat(context).format(time.time)
+            showChevron = true,
+            onClick = { showTime = true }
         ) {
-            TimePickerDialog(context, { _, hour, minute -> update(minutes = hour * 60 + minute) },
-                plan.minutes / 60, plan.minutes % 60, DateFormat.is24HourFormat(context)).show()
+            val stamp = DateFormat.getTimeFormat(context).format(time.time)
+            com.huangder.lumibooks.ui.components.LumiMorphText(stamp,
+                fontSize = AppType.BodySmall, color = AppColors.TextSecondary)
         }
         SettingsDivider()
         Column(Modifier.fillMaxWidth().padding(AppSpace.md)) {
@@ -121,8 +142,14 @@ internal fun ScheduledBackupSettings(schedule: BackupSchedule) {
                 val date = Date(plan.lastAttempt)
                 val stamp = DateFormat.getDateFormat(context).format(date) + " " + DateFormat.getTimeFormat(context).format(date)
                 Spacer(Modifier.height(AppSpace.sm))
-                Text(stringResource(message, stamp), fontSize = AppType.Caption,
-                    color = if (outcome == BackupOutcome.SAVED) AppColors.TextSecondary else AppColors.Destructive)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (outcome == BackupOutcome.SAVED) {
+                        Icon(AppIcons.CheckCircle, null, tint = AppColors.Accent,
+                            modifier = Modifier.padding(end = AppSpace.sm).size(16.dp))
+                    }
+                    Text(stringResource(message, stamp), fontSize = AppType.Caption,
+                        color = if (outcome == BackupOutcome.SAVED) AppColors.TextSecondary else AppColors.Destructive)
+                }
             }
         }
     }

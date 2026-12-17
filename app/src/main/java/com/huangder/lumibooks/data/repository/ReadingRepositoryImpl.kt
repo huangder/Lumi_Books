@@ -422,6 +422,7 @@ class ReadingRepositoryImpl @Inject constructor(
             sourceRuleId = sourceRuleId,
             sourceMatchKey = sourceMatchKey,
             styleSnapshotJson = styleSnapshotJson,
+            photos = com.huangder.lumibooks.domain.model.NotePhotos.decode(photoIds),
             tags = AnnotationTags.decode(tagsJson),
             isStale = isStale,
             bookProgress = bookProgress
@@ -449,6 +450,7 @@ class ReadingRepositoryImpl @Inject constructor(
             sourceRuleId = sourceRuleId,
             sourceMatchKey = sourceMatchKey,
             styleSnapshotJson = styleSnapshotJson,
+            photoIds = photos.joinToString(","),
             tagsJson = AnnotationTags.encode(tags),
             isStale = isStale,
             bookProgress = bookProgress

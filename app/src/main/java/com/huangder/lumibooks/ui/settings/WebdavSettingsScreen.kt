@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.settings
 
+import com.huangder.lumibooks.ui.components.LumiMorphText
 import com.huangder.lumibooks.ui.icons.ControlIcon
 import com.huangder.lumibooks.ui.components.lumiGroupedSurface
 import androidx.compose.foundation.layout.heightIn
@@ -392,14 +393,15 @@ private fun WebdavStatusCard(
             }
         }
         Spacer(Modifier.height(AppSpace.sm))
-        Text(
-            text = if (isEnabled) stringResource(R.string.webdav_enabled_status)
+        LumiMorphText(
+            text = if (isSyncing) stringResource(R.string.webdav_syncing)
+                else if (isEnabled) stringResource(R.string.webdav_enabled_status)
                 else stringResource(R.string.webdav_not_configured),
             fontSize = AppType.BodySmall,
             color = AppColors.TextSecondary,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
-        Text(
+        LumiMorphText(
             text = lastSyncText,
             fontSize = AppType.Caption,
             color = AppColors.TextSecondary,

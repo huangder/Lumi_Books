@@ -2,8 +2,8 @@ package com.huangder.lumibooks.ui.space
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.huangder.lumibooks.ui.animation.VisualMotion.spring
+import com.huangder.lumibooks.ui.animation.VisualMotion.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -40,6 +40,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
@@ -89,6 +94,7 @@ internal fun SpaceCardStack(
     val stepPx = with(density) { StackPeekStep.toPx() }
     val cornerPx = with(density) { corner.toPx() }
     var front by remember { mutableIntStateOf(0) }
+    var grip by remember { mutableFloatStateOf(1f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     // After a swap the cards behind are still a step back; this eases to 0 as they rise.
     var rise by remember { mutableFloatStateOf(0f) }
@@ -176,7 +182,7 @@ internal fun SpaceCardStack(
         settleJob = scope.launch {
             if (latestMotion) {
                 val direction = sign(dragX)
-                animate(dragX, 0f, velocity, spring(dampingRatio = 0.88f, stiffness = 480f)) { v, _ ->
+                animate(dragX, 0f, velocity, spring(dampingRatio = 0.82f, stiffness = 460f)) { v, _ ->
                     dragX = direction * (direction * v).coerceAtLeast(0f)
                 }
             } else {
@@ -203,8 +209,16 @@ internal fun SpaceCardStack(
 
     // Every card stays composed (piles are short), and each keeps its key as it moves through
     // the pile, so a swap only changes layer transforms: nothing is rebuilt mid-swipe.
+    val previous = stringResource(com.huangder.lumibooks.R.string.space_previous_card)
+    val next = stringResource(com.huangder.lumibooks.R.string.space_next_card)
     androidx.compose.ui.layout.Layout(
         modifier = modifier
+            .semantics {
+                if (count > 1) customActions = listOf(
+                    CustomAccessibilityAction(previous) { dragX = 1f; advance(); true },
+                    CustomAccessibilityAction(next) { dragX = -1f; advance(); true }
+                )
+            }
             .onSizeChanged {
                 widthPx = it.width.coerceAtLeast(1).toFloat()
                 // Remember the tallest card seen so the pile never shrinks under the finger.
@@ -229,8 +243,10 @@ internal fun SpaceCardStack(
                                 // Only a clearly sideways swipe belongs to the pile.
                                 if (abs(total.x) <= abs(total.y) * 1.2f) return@awaitEachGesture
                                 claimed = true
+                                val retained = if (leaving == null && !drawingPrevious) dragX else 0f
                                 interrupt()
-                                dragX = total.x - sign(total.x) * viewConfiguration.touchSlop
+                                grip = 1.24f - .68f * (down.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                dragX = retained + total.x - sign(total.x) * viewConfiguration.touchSlop
                                 tracker.addPosition(change.uptimeMillis, change.position)
                                 change.consume()
                             }
@@ -274,7 +290,7 @@ internal fun SpaceCardStack(
                                 scaleX = s
                                 scaleY = s
                                 translationY = -stepPx * e
-                                rotationZ = (leaveFromX / widthPx * 8f) * (1f - t) + stackTilt(endDepth) * t
+                                rotationZ = (leaveFromX / widthPx * 8f * grip) * (1f - t) + stackTilt(endDepth) * t
                                 alpha = if (hiddenAtEnd) (1f - t * t) else 1f
                             }
                             .haze { endDepth * leaveT }
@@ -310,12 +326,14 @@ internal fun SpaceCardStack(
                                     d == 0 -> dragX
                                     else -> 0f
                                 }
-                                rotationZ = stackTilt(e) + translationX / widthPx * 8f
+                                rotationZ = stackTilt(e) + translationX / widthPx * 8f * grip
                                 alpha = if (d == 0) fade else (peek + 1f - e).coerceIn(0f, 1f)
                             }
                             .haze { depth().coerceAtMost(peek + 1f) }
                     }
-                    Box(layer, propagateMinConstraints = true) { card(index, d == 0) }
+                    Box(if (d == 0) layer else layer.clearAndSetSemantics {}, propagateMinConstraints = true) {
+                        card(index, d == 0)
+                    }
                 }
             }
             if (count > 1) StackDots(count = count, current = base, colors = colors, modifier = Modifier)

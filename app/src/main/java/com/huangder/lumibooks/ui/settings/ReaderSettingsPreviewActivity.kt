@@ -1405,7 +1405,10 @@ internal fun TextPanel(
                 first = { onActive ->
                     SettingSlider(
                         stringResource(R.string.label_font_size),
-                        settings.fontSize, ReaderThemeSettings.FONT_SIZE_RANGE, 15, "sp",
+                        settings.fontSize,
+                        if (preservePublisherLayout) ReaderLayoutTarget.BOOK_LAYOUT.fontSizeRange
+                        else ReaderLayoutTarget.READER_LAYOUT.fontSizeRange,
+                        15, "sp",
                         onPreview = { onPreviewUpdate(settings.copy(fontSize = it)) },
                         onChange = { onUpdate(settings.copy(fontSize = it)) },
                         onActiveChange = onActive

@@ -13,6 +13,8 @@ import org.json.JSONArray
 internal object SharedReplacementRules {
     const val LOCAL_KEY_PREFIX = "local_replacement_library_"
     private const val LEGACY_PREFIX = "local_replacement_rules_"
+    private val groupOrderKey = stringPreferencesKey("${LOCAL_KEY_PREFIX}group_sequence")
+    private val groupsKey = stringSetPreferencesKey("${LOCAL_KEY_PREFIX}groups")
     private val libraryKey = stringPreferencesKey("${LOCAL_KEY_PREFIX}definitions_v1")
     private fun bookEnabledKey(bookId: String) = booleanPreferencesKey("${LOCAL_KEY_PREFIX}enabled_$bookId")
     private fun selectedKey(bookId: String) = stringSetPreferencesKey("${LOCAL_KEY_PREFIX}selected_$bookId")
@@ -57,6 +59,7 @@ internal object SharedReplacementRules {
     }
 
     fun read(preferences: Preferences, bookId: String): BookReplacementRules {
+        val follows = preferences[bookEnabledKey(bookId)] == null && preferences[selectedKey(bookId)] == null
         val selected = preferences[selectedKey(bookId)].orEmpty()
         val rules = BookReplacementRules.decode(preferences[libraryKey]).rules
         val order = runCatching { JSONArray(preferences[orderKey(bookId)] ?: "[]") }.getOrDefault(JSONArray())
@@ -65,9 +68,12 @@ internal object SharedReplacementRules {
         val orderedSet = orderedIds.toSet()
         val ordered = orderedIds.mapNotNull(byId::get) + rules.filter { it.id !in orderedSet }
         return BookReplacementRules(
-            enabled = preferences[bookEnabledKey(bookId)] == true,
+            enabled = preferences[bookEnabledKey(bookId)] ?: ordered.any { it.defaultOn },
+            followsDefaults = follows,
+            groups = groupNames(preferences, rules),
+            groupOrder = groupOrder(preferences),
             rules = ordered.map {
-                it.copy(enabled = it.id in selected)
+                it.copy(enabled = if (follows) it.defaultOn else it.id in selected)
             }
         )
     }
@@ -75,6 +81,30 @@ internal object SharedReplacementRules {
     /** The shared definitions in library order, independent of any book. */
     fun library(preferences: Preferences): List<ReplacementRule> =
         BookReplacementRules.decode(preferences[libraryKey]).rules.map { it.copy(enabled = false) }
+
+    private fun groupNames(prefs: Preferences, rules: List<ReplacementRule>) =
+        prefs[groupsKey].orEmpty() + rules.map { it.group }.filter { it.isNotBlank() }
+
+    private fun groupOrder(prefs: Preferences): List<String> {
+        val array = runCatching { JSONArray(prefs[groupOrderKey] ?: "[]") }.getOrNull() ?: return emptyList()
+        return (0 until array.length()).map { array.optString(it) }.distinct()
+    }
+
+    fun defaults(prefs: Preferences): BookReplacementRules {
+        val rules = library(prefs).map { it.copy(enabled = it.defaultOn) }
+        return BookReplacementRules(true, rules, groupNames(prefs, rules), groupOrder = groupOrder(prefs))
+    }
+
+    fun changeDefaults(prefs: MutablePreferences, change: (BookReplacementRules) -> BookReplacementRules) {
+        migrate(prefs)
+        val next = change(defaults(prefs))
+        val deleted = library(prefs).map { it.id }.toSet() - next.rules.map { it.id }.toSet()
+        if (deleted.isNotEmpty()) deleteDefinitions(prefs, deleted)
+        val definitions = next.rules.map { it.copy(defaultOn = it.enabled, enabled = false) }
+        prefs[groupOrderKey] = JSONArray(next.orderedGroups()).toString()
+        prefs[groupsKey] = next.groups
+        prefs[libraryKey] = BookReplacementRules(rules = definitions).encode()
+    }
 
     fun updateDefinition(preferences: MutablePreferences, rule: ReplacementRule) {
         require(ReplacementProgram.validate(rule) == null) { "Invalid replacement rule" }
@@ -148,7 +178,15 @@ internal object SharedReplacementRules {
         transform: (BookReplacementRules) -> BookReplacementRules
     ) {
         migrate(preferences)
-        val next = transform(read(preferences, bookId))
+        val before = read(preferences, bookId)
+        val next = transform(before)
+        if (next.restoreDefaults) {
+            preferences.remove(bookEnabledKey(bookId))
+            preferences.remove(selectedKey(bookId))
+            preferences.remove(orderKey(bookId))
+            return
+        }
+        preferences[groupsKey] = next.groups
         val rules = next.rules.distinctBy(ReplacementRule::id)
         val previous = BookReplacementRules.decode(preferences[libraryKey]).rules
         val byId = rules.associateBy(ReplacementRule::id)
@@ -156,6 +194,9 @@ internal object SharedReplacementRules {
         // A book's reorder does not shuffle the library shown to newly opened books.
         val definitions = previous.mapNotNull { byId[it.id] } + rules.filter { it.id !in previousIds }
         preferences[libraryKey] = BookReplacementRules(rules = definitions.map { it.copy(enabled = false) }).encode()
+        if (before.followsDefaults && next.enabled == before.enabled && next.rules.size == before.rules.size &&
+            next.rules.filter { it.enabled }.map { it.id } == before.rules.filter { it.enabled }.map { it.id } &&
+            next.rules.map { it.id }.filter { it in previousIds } == previous.map { it.id }) return
         preferences[bookEnabledKey(bookId)] = next.enabled
         preferences[selectedKey(bookId)] = rules.filter(ReplacementRule::enabled).mapTo(mutableSetOf()) { it.id }
         preferences[orderKey(bookId)] = JSONArray(rules.map(ReplacementRule::id)).toString()

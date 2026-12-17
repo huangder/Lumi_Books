@@ -10,9 +10,12 @@ const { spawnSync } = require('node:child_process');
 const source = readFileSync(join(__dirname,
   '../app/src/main/java/com/huangder/lumibooks/util/epub/EpubDocumentTransformer.kt'), 'utf8');
 const readerCss = source.match(/private const val READER_CSS = """([\s\S]*?)"""/)[1];
-const parts = [...source.matchAll(/private const val READER_SCRIPT_PART_(?:1B|[123]) = """([\s\S]*?)"""/g)];
-assert.equal(parts.length, 4);
-const readerScript = parts.map(match => match[1]).join('');
+const alignmentSource = readFileSync(join(__dirname,
+  '../app/src/main/java/com/huangder/lumibooks/util/epub/EpubReaderAlignment.kt'), 'utf8');
+const alignment = alignmentSource.match(/EPUB_READER_ALIGNMENT_SCRIPT = """([\s\S]*?)"""/)[1];
+const scriptOrder = [...source.matchAll(/append\((READER_SCRIPT_PART_\w+|EPUB_READER_ALIGNMENT_SCRIPT)\)/g)];
+const readerScript = scriptOrder.map(([, name]) => name === 'EPUB_READER_ALIGNMENT_SCRIPT' ? alignment :
+  source.match(new RegExp('private const val ' + name + ' = """([\\s\\S]*?)"""'))[1]).join('');
 
 async function verifySpacing() {
   let checks = 0;
@@ -26,7 +29,7 @@ async function verifySpacing() {
     const media = document.getElementById('page-image');
     const candidate = document.body.hasAttribute('data-lumi-cover-candidate');
     const configure = async flow => {
-      window.LumiReader.configure({ flow, insets: { top: 24, bottom: 24, left: 16, right: 16 } });
+      window.LumiReader.configure({ flow, paragraphSpacingDp: 0, insets: { top: 24, bottom: 24, left: 16, right: 16 } });
       for (let i = 0; i < 100; i++) {
         if (document.documentElement.classList.contains('lumi-' + flow)) return;
         await delay(20);

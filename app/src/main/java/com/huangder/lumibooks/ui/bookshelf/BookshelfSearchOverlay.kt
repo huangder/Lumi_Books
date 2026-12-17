@@ -211,6 +211,7 @@ internal fun BookshelfSearchOverlay(
     val density = LocalDensity.current
     val eInkMode = LocalEInkMode.current
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !eInkMode
+    val reduceMotion = eInkMode || !com.huangder.lumibooks.ui.theme.LocalMotionEnabled.current
     val positionDampingRatio = if (isLiquidGlass) 0.68f else 0.82f
     val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
     val backgroundInteraction = remember { MutableInteractionSource() }
@@ -224,9 +225,9 @@ internal fun BookshelfSearchOverlay(
         ?: Rect.Zero
     val hasReturnTarget = launcherBounds != Rect.Zero && activeFieldBounds != Rect.Zero
     val morph = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(visible, eInkMode) {
+    LaunchedEffect(visible, reduceMotion) {
         val target = if (visible) 1f else 0f
-        if (eInkMode) morph.snapTo(target)
+        if (reduceMotion) morph.snapTo(target)
         else morph.animateTo(target, spring(dampingRatio = positionDampingRatio.coerceAtLeast(.78f), stiffness = 260f))
     }
     val fieldWidthPx = if (hasReturnTarget) {
@@ -237,7 +238,7 @@ internal fun BookshelfSearchOverlay(
     val activeFieldHeight = androidx.compose.ui.unit.lerp(48.dp, 62.dp, morph.value.coerceIn(0f, 1f))
     val resultContentAlpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = if (eInkMode) snap() else tween(if (visible) 160 else 110),
+        animationSpec = if (reduceMotion) snap() else tween(if (visible) 160 else 110),
         label = "bookshelfSearchResultExit"
     )
 
@@ -245,9 +246,9 @@ internal fun BookshelfSearchOverlay(
         keyboardController?.hide()
         onDismiss()
     }
-    LaunchedEffect(visible, eInkMode) {
+    LaunchedEffect(visible, reduceMotion) {
         if (visible) {
-            if (!eInkMode) delay(delayMillis(140L))
+            if (!reduceMotion) delay(delayMillis(140L))
             focusRequester.requestFocus()
         } else {
             keyboardController?.hide()
@@ -256,13 +257,13 @@ internal fun BookshelfSearchOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = if (eInkMode) {
+        enter = if (reduceMotion) {
             EnterTransition.None
         } else {
             // The field itself morphs out of the launcher; the page only fades in around it.
             fadeIn(tween(150))
         },
-        exit = if (eInkMode) ExitTransition.None else fadeOut(tween(durationMillis = 70, delayMillis = 430)),
+        exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(durationMillis = 70, delayMillis = 245)),
         modifier = modifier.fillMaxSize()
     ) {
         Box(
@@ -448,6 +449,14 @@ private fun ActiveBookshelfSearchField(
                         }
                         innerTextField()
                     }
+                    val animateClear = com.huangder.lumibooks.ui.theme.LocalMotionEnabled.current
+                    AnimatedVisibility(query.isNotEmpty(),
+                        enter = if (animateClear) fadeIn(tween(100)) + scaleIn(spring(.78f, 620f)) else EnterTransition.None,
+                        exit = if (animateClear) fadeOut(tween(90)) + scaleOut(tween(100)) else ExitTransition.None) {
+                        ControlIcon(AppIcons.X, stringResource(R.string.import_search_clear),
+                            tint = AppColors.TextSecondary, modifier = Modifier.size(40.dp)
+                                .clip(CircleShape).clickable { onQueryChange("") }.padding(10.dp))
+                    }
                     Spacer(Modifier.width(12.dp))
                     ControlIcon(
                         imageVector = AppIcons.MagnifyingGlass,
@@ -496,7 +505,7 @@ internal fun BookshelfSearchResultItem(
 ) {
     val haptic = LocalHapticFeedback.current
     val dragEnabled = dragCallbacks != null && !selectionMode
-    val eInkMode = LocalEInkMode.current
+    val eInkMode = LocalEInkMode.current || !com.huangder.lumibooks.ui.theme.LocalMotionEnabled.current
     val scale by animateFloatAsState(
         targetValue = when {
             isDeleting -> 0.92f
@@ -1028,13 +1037,24 @@ internal fun SearchActionButton(
     val fallback = effectiveTintedColor ?: AppColors.CardBg
     val scrim = effectiveTintedColor?.copy(alpha = if (eInkMode) 1f else 0.85f)
         ?: AppColors.CardBg.copy(alpha = if (isDark) 0.80f else 0.72f)
+    val pulse = remember { androidx.compose.animation.core.Animatable(1f) }
+    var previousIcon by remember { mutableStateOf(icon) }
+    val allowMotion = com.huangder.lumibooks.ui.theme.LocalMotionEnabled.current
+    LaunchedEffect(icon, allowMotion) {
+        val changed = previousIcon != icon
+        previousIcon = icon
+        if (changed && allowMotion) {
+            pulse.snapTo(.78f)
+            pulse.animateTo(1f, spring(.46f, 540f))
+        } else pulse.snapTo(1f)
+    }
     val visibilityState = remember { MutableTransitionState(false) }
     LaunchedEffect(visible) {
         visibilityState.targetState = visible
     }
     AnimatedVisibility(
         visibleState = visibilityState,
-        enter = if (eInkMode) {
+        enter = if (eInkMode || !allowMotion) {
             EnterTransition.None
         } else {
             fadeIn(
@@ -1050,7 +1070,7 @@ internal fun SearchActionButton(
                 animationSpec = spring(dampingRatio = 0.66f, stiffness = 300f)
             )
         },
-        exit = if (eInkMode) {
+        exit = if (eInkMode || !allowMotion) {
             ExitTransition.None
         } else {
             fadeOut(tween(105)) + scaleOut(
@@ -1087,7 +1107,7 @@ internal fun SearchActionButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = effectiveContentColor,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(16.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
             )
         } else {
             Row(
@@ -1102,7 +1122,7 @@ internal fun SearchActionButton(
                     modifier = Modifier.size(12.dp)
                 )
                 Spacer(Modifier.width(3.dp))
-                Text(
+                com.huangder.lumibooks.ui.components.LumiMorphText(
                     text = label,
                     color = effectiveContentColor,
                     fontSize = 9.sp,

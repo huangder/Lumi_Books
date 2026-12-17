@@ -68,6 +68,7 @@ internal class PdfTextAnnotationController(val session: PdfTextSession) {
     var annotationStyle by mutableStateOf(com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle.DEFAULT)
     var editing by mutableStateOf(false)
     var showNotes by mutableStateOf(false)
+    var preview by mutableStateOf<ReaderFootnoteBubble?>(null)
     var editingNote by mutableStateOf<Note?>(null)
     var noteText by mutableStateOf("")
     var noteTags by mutableStateOf<List<String>>(emptyList())
@@ -99,7 +100,7 @@ internal class PdfTextAnnotationController(val session: PdfTextSession) {
         }
         return SelectionState(selected.model.page, 0, selected.start, selected.end, selected.text,
             bounds.center.x, bounds.top,
-            overlapping.filter { it.type == "highlight" }, overlapping.filter { it.type == "underline" },
+            overlapping.filter { it.type in listOf("highlight", "frame", "note") }, overlapping.filter { it.type == "underline" },
             bounds.top, bounds.bottom, bounds.left, bounds.right,
             startLocatorJson = locator, endLocatorJson = locator)
     }
@@ -177,6 +178,19 @@ internal fun BoxScope.PdfPageTextLayer(
         updateBounds()
     }
     val latestTolerance by rememberUpdatedState(touchTolerance)
+    fun markerAt(position: Offset): List<Note> = controller.notes.filter { note ->
+        if (note.chapterIndex != page || !note.isNoteEntry || note.isStale || note.isInkStroke) return@filter false
+        val locator = PdfTextLocator.decode(note.startLocatorJson) ?: return@filter false
+        val active = model
+        if (active != null && !locator.matches(active)) return@filter false
+        val quad = (active?.quads(locator.start, locator.end) ?: locator.quads).lastOrNull() ?: return@filter false
+        val p = quad.points.map { transform.display(it).let { point -> Offset(point.x, point.y) } }
+        val advance = p[1] - p[0]
+        val side = minOf((p[3] - p[0]).getDistance(), latestTolerance * 15 / 14)
+        val unit = advance / advance.getDistance().coerceAtLeast(.1f)
+        val center = p[1] + (unit + Offset(-unit.y, unit.x)) * (side / 2)
+        (position - center).getDistance() <= latestTolerance
+    }
     fun annotationAt(position: Offset): Note? {
         // Read the live notes and page model inside the gesture. A remembered
         // local function reference can retain the page's initial fit transform.
@@ -202,7 +216,7 @@ internal fun BoxScope.PdfPageTextLayer(
                 val gestureRevision = ++controller.gestureRevision
                 val downInWindow = coordinates?.localToWindow(down.position) ?: down.position
                 // Consume annotation taps before the reader's tap-to-turn handler.
-                if (annotationAt(down.position) != null || controller.selection != null) down.consume()
+                if (markerAt(down.position).isNotEmpty() || annotationAt(down.position) != null || controller.selection != null) down.consume()
                 var cancelled = false
                 var released = false
                 var position = down.position
@@ -258,6 +272,13 @@ internal fun BoxScope.PdfPageTextLayer(
                         while (event.changes.any { it.pressed })
                     } finally { controller.holding = false }
                 } else if (!cancelled && released) {
+                    val entries = markerAt(position)
+                    if (entries.isNotEmpty()) {
+                        currentEvent.changes.forEach { it.consume() }
+                        controller.clear()
+                        controller.preview = ReaderFootnoteBubble("", entries, downInWindow.x, downInWindow.y)
+                        return@awaitEachGesture
+                    }
                     val hit = annotationAt(position)
                     val active = model
                     if (hit != null) {
@@ -291,7 +312,8 @@ internal fun BoxScope.PdfPageTextLayer(
                         drawPdfTextMark(quad, transform, if (eInk) Color.Black else color,
                             note.type == "underline", noteUnderlineMode(note), eInk, zoomScale = zoomScale,
                             neighboringLines = currentModel?.lineQuads.orEmpty(),
-                            annotationStyle = controller.annotationStyle)
+                            annotationStyle = controller.annotationStyle, frame = note.type == "frame",
+                            marker = note.isNoteEntry && quad == locator.quads.lastOrNull())
                     }
                 }
                 selection?.model?.quads(selection.start, selection.end)?.forEach {
@@ -366,7 +388,8 @@ internal fun DrawScope.drawPdfTextMark(
     underline: Boolean, style: Int, eInk: Boolean, zoomScale: Float = 1f,
     neighboringLines: List<PdfTextQuad> = emptyList(),
     annotationStyle: com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle =
-        com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle.DEFAULT
+        com.huangder.lumibooks.ui.reader.engine.ReaderAnnotationStyle.DEFAULT,
+    frame: Boolean = false, marker: Boolean = false
 ) {
     val p = quad.points.map { transform.display(it).let { point -> Offset(point.x, point.y) } }
     val advance = p[1] - p[0]
@@ -411,7 +434,10 @@ internal fun DrawScope.drawPdfTextMark(
                     annotationStyle.highlightWidthDp * screenDensity).coerceAtLeast(0f)
                 val radius = minOf(2f * screenDensity, (bottom - top) * 0.12f, length * 0.15f)
                 val offset = annotationStyle.highlightOffsetYDp * screenDensity
-                native.drawRoundRect(-horizontalPadding, top + offset, length + horizontalPadding,
+                if (frame) com.huangder.lumibooks.ui.reader.engine.drawNoteFrame(native,
+                    android.graphics.RectF(-horizontalPadding, top + offset, length + horizontalPadding, bottom + offset),
+                    paint.color, screenDensity)
+                else native.drawRoundRect(-horizontalPadding, top + offset, length + horizontalPadding,
                     bottom + offset, radius, radius, paint)
             }
         } else {
@@ -421,6 +447,11 @@ internal fun DrawScope.drawPdfTextMark(
             val cross = height + 2f * screenDensity + annotationStyle.underlineOffsetYDp * screenDensity
             drawReaderUnderline(native, paint, style, 0f, length, cross, false, screenDensity,
                 annotationStyle.underlinePatternScale)
+        }
+        if (marker) {
+            val side = minOf(height, 15f * screenDensity)
+            com.huangder.lumibooks.ui.reader.engine.ReaderNoteMarkers.draw(native,
+                android.graphics.RectF(length, 0f, length + side, side), if (eInk) android.graphics.Color.BLACK else paint.color or 0xff000000.toInt())
         }
         native.restoreToCount(save)
     }
@@ -434,6 +465,20 @@ internal fun PdfTextAnnotationOverlays(
     searchNavigationModifier: Modifier, solidSearchNavigation: Boolean
 ) {
     val context = LocalContext.current
+    controller.preview?.let { bubble ->
+        var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        androidx.activity.compose.BackHandler { controller.preview = null }
+        Box(Modifier.fillMaxSize().onGloballyPositioned { root = it }) {
+            root?.takeIf { it.isAttached && it.size.width > 220 }?.let {
+                ReaderFootnoteBubbleOverlay(bubble, 1f, it.localToWindow(Offset.Zero), it.size,
+                    backdrop != null, backdrop, AppColors.CardBg, AppColors.TextPrimary, 16f) {
+                    controller.preview = null
+                }
+            }
+        }
+    }
+    var copyFeedback by remember { mutableIntStateOf(0) }
+    ReaderCopyFeedback(copyFeedback) { copyFeedback = 0 }
     val state = controller.menuState()
     val actions = remember(controller) { PdfSelectionActions() }
     SideEffect {
@@ -471,6 +516,7 @@ internal fun PdfTextAnnotationOverlays(
         onCopy = {
             controller.selection?.let { selected ->
                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", selected.text))
+                copyFeedback++
             }
             controller.clear()
         },
@@ -498,16 +544,19 @@ internal fun PdfTextAnnotationOverlays(
         initialText = controller.noteText, onTextChange = { controller.noteText = it },
         tags = controller.noteTags, availableTags = availableTags, onTagsChange = { controller.noteTags = it },
         onCreateTag = viewModel::createAnnotationTag,
-        onConfirm = {
+        editedNote = controller.editingNote,
+        saveDraft = { draft ->
             val existing = controller.editingNote
-            if (existing != null) viewModel.updateNote(existing.copy(note = controller.noteText,
-                tags = controller.noteTags, isNote = true, updatedAt = System.currentTimeMillis()))
-            else controller.selection?.let { selected ->
-                val locator = selected.locator?.encode()
-                if (locator != null) viewModel.addNote(selected.text, controller.noteText, selected.model.page,
-                    selected.start, selected.end, readerHighlightColorReference(0, "highlight"), locator, locator,
-                    isNote = true, tags = controller.noteTags)
+            val note = existing ?: checkNotNull(controller.selection).let { selected ->
+                val locator = checkNotNull(selected.locator?.encode())
+                Note(bookId = "", chapterIndex = selected.model.page, startPosition = selected.start,
+                    endPosition = selected.end, selectedText = selected.text, note = controller.noteText,
+                    color = draft.color, startLocatorJson = locator, endLocatorJson = locator,
+                    createdAt = System.currentTimeMillis())
             }
+            viewModel.saveEditedNote(draft.update(note, controller.noteText, controller.noteTags), existing == null)
+        },
+        onConfirm = {
             controller.editing = false
             controller.editingNote = null
             controller.clear()

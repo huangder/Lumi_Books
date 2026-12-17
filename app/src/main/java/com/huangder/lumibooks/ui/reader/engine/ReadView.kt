@@ -786,7 +786,8 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
                     } catch (_: IllegalArgumentException) {
                         0x40FFEB3B.toInt()
                     }
-                    Triple(note.startPosition, note.endPosition, color)
+                    Triple(note.startPosition, note.endPosition,
+                        if (note.type == "frame") (PageContentView.FRAME_FLAG shl 24) or (color and 0xFFFFFF) else color)
                 }
             }
 
@@ -812,7 +813,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         val chapterIndex = chapterIndexForSpreadView(slot, pageView)
         val texts = marker.chapterEnds.flatMap { end ->
             savedNotes.filter { it.chapterIndex == chapterIndex && it.endPosition == end && it.hasReaderNoteMarker() }
-                .map { it.note }
+                .map { it.syncId.ifBlank { it.id.toString() } }
         }
         return joinReaderNoteTexts(texts).takeIf { it.isNotEmpty() }
     }
@@ -918,6 +919,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
                 textAlignment = currentTextAlignment,
                 writingMode = currentWritingMode,
                 boldText = resolvedTypeface.fakeBold,
+                glossBandPx = currentGlossBandPx,
                 bottomAligned = currentPageBottomAligned
             )
             right.configure(
@@ -936,6 +938,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
                 textAlignment = currentTextAlignment,
                 writingMode = currentWritingMode,
                 boldText = resolvedTypeface.fakeBold,
+                glossBandPx = currentGlossBandPx,
                 bottomAligned = currentPageBottomAligned
             )
         }
@@ -2537,8 +2540,7 @@ class ReadView(context: Context, externalLayoutEngine: PageLayoutEngine? = null)
         val chapterIndex = chapterIndexForSpreadView(slot, pageView)
         val note = savedNotes
             .asSequence()
-            .filter { it.chapterIndex == chapterIndex && it.type == "highlight" ||
-                it.chapterIndex == chapterIndex && it.type == "underline" }
+            .filter { it.chapterIndex == chapterIndex && (it.isNoteEntry || it.type == "highlight" || it.type == "underline") }
             .filter { offset >= it.startPosition && offset < it.endPosition }
             .minByOrNull { it.endPosition - it.startPosition }
             ?: return null

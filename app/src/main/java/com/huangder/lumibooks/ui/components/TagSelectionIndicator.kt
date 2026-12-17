@@ -33,6 +33,8 @@ internal fun TagSelectionIndicator(
 ) {
     val active = checked || indeterminate
     val motion = LocalMotionEnabled.current && !LocalEInkMode.current
+    val tick by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f,
+        if (motion) VisualMotion.tween(175) else snap(), label = "tagTick")
     val background by animateColorAsState(
         if (active) AppColors.Accent else AppColors.BgGray,
         animationSpec = if (motion) VisualMotion.tween(180) else snap(), label = "tag-selection-fill"
@@ -57,7 +59,7 @@ internal fun TagSelectionIndicator(
                 if (state == 2) {
                     Box(Modifier.width(10.dp).height(2.dp).background(AppColors.OnAccent, AppRoundedCornerShape(1.dp)))
                 } else if (state == 1) {
-                    Icon(AppIcons.Check, null, tint = AppColors.OnAccent, modifier = Modifier.size(15.dp))
+                    DrawnCheck(AppColors.OnAccent, 15.dp, tick)
                 }
             }
         }

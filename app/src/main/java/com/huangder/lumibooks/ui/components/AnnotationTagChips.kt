@@ -60,7 +60,31 @@ fun AnnotationTagChips(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        tags.forEach { tag -> AnnotationTagChip(tag, onEdit) }
+        if (onEdit != null && com.huangder.lumibooks.ui.theme.LocalMotionEnabled.current) {
+            val visible = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(tags) } }
+            androidx.compose.runtime.LaunchedEffect(tags.toList()) {
+                val old = visible.toList()
+                visible.addAll(tags.filterNot { it in old })
+                kotlinx.coroutines.delay(com.huangder.lumibooks.ui.animation.VisualMotion.delayMillis(220L))
+                visible.clear()
+                visible.addAll(tags)
+            }
+            visible.forEach { tag ->
+                androidx.compose.runtime.key(tag) {
+                    val state = androidx.compose.runtime.remember {
+                        androidx.compose.animation.core.MutableTransitionState(false)
+                    }
+                    state.targetState = tag in tags
+                    androidx.compose.animation.AnimatedVisibility(visibleState = state,
+                        enter = androidx.compose.animation.expandHorizontally(com.huangder.lumibooks.ui.animation.VisualMotion.tween(170)) +
+                            androidx.compose.animation.scaleIn(com.huangder.lumibooks.ui.animation.VisualMotion.spring(.76f, 550f), initialScale = .84f),
+                        exit = androidx.compose.animation.shrinkHorizontally(com.huangder.lumibooks.ui.animation.VisualMotion.tween(155)) +
+                            androidx.compose.animation.fadeOut(com.huangder.lumibooks.ui.animation.VisualMotion.tween(125))) {
+                        AnnotationTagChip(tag, onEdit)
+                    }
+                }
+            }
+        } else tags.forEach { tag -> AnnotationTagChip(tag, onEdit) }
         if (onEdit != null) AnnotationTagEditButton(tags.isEmpty(), onEdit)
     }
 }

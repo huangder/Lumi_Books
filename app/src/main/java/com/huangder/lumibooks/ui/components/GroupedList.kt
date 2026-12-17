@@ -105,7 +105,7 @@ internal fun SettingsIconTile(icon: ImageVector, color: Color, modifier: Modifie
         style.isColorful && tileStyle -> Color.White
         style.isColorful && eInk -> Color.Black
         style.isColorful -> color
-        tileStyle -> AppColors.PageBg
+        tileStyle -> AppColors.WindowBg // PageBg can be transparent over glass.
         else -> AppColors.TextPrimary
     }
     Box(

@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.data.backup
 
+import com.huangder.lumibooks.domain.model.NotePhotos
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -57,5 +58,7 @@ internal fun PortableSnapshot.referencedAssetIds(): Set<String> = buildSet {
     }
     folders.forEach { folder -> folder.coverPath?.let(::portableAssetId)?.let(::add) }
     preferences.forEach { addAll(it.assetReferenceIds()) }
+    val photoIds = notes.flatMap { NotePhotos.decode(it.photoIds) }.toSet()
+    assets.filter { it.kind == NotePhotos.KIND && it.sha256 in photoIds }.forEach { add(it.id) }
     spaceWallItems.forEach { item -> item.spacePhotoAssetId()?.let(::add) }
 }

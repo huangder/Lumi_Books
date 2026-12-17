@@ -17,6 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
@@ -72,17 +75,23 @@ fun DieCutSticker(
     decodeSize: Int = 512,
     /** Draw the whole sticker as one flat colour (used for lifted shadows). */
     silhouette: Color? = null,
+    /** A photo uses a rounded frame instead of a traced silhouette. */
+    photoVeil: Color? = null,
+    peelAmount: (() -> Float)? = null,
+    direction: Offset = DefaultPeelDirection,
+    preview: ImageBitmap? = null,
+    onRendered: ((ImageBitmap) -> Unit)? = null,
     onReady: ((Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val spec = remember(model, size, edgeColor, edgeWidth, dim, desaturate, shadowColor, shadowOffset, silhouette, density) {
+    val spec = remember(model, size, edgeColor, edgeWidth, dim, desaturate, shadowColor, shadowOffset, silhouette, photoVeil, density) {
         if (size.width <= 0 || size.height <= 0) null else {
             val k = min(OVERSAMPLE, MAX_SIDE / max(size.width, size.height).toFloat()).coerceAtLeast(0.5f)
             RenderSpec(
                 key = "$model|${(size.width * k).roundToInt()}x${(size.height * k).roundToInt()}|${edgeColor.toArgb()}|$edgeWidth|$dim|$desaturate|" +
-                    "${shadowColor.toArgb()}|$shadowOffset|${silhouette?.toArgb()}",
+                    "${shadowColor.toArgb()}|$shadowOffset|${silhouette?.toArgb()}|$photoVeil|$density",
                 width = (size.width * k).roundToInt().coerceAtLeast(1),
                 height = (size.height * k).roundToInt().coerceAtLeast(1),
                 edgePx = edgeWidth.value * density * k,
@@ -91,13 +100,15 @@ fun DieCutSticker(
                 shadow = shadowColor.toArgb(),
                 dim = dim,
                 desaturate = desaturate,
+                photoVeil = photoVeil?.toArgb(),
+                cornerPx = 8f * density * k,
                 silhouette = silhouette?.toArgb()
             )
         }
     }
     val image by produceState(initialValue = spec?.let { rendered.get(it.key) }, spec, decodeSize) {
         val s = spec ?: return@produceState
-        rendered.get(s.key)?.let { value = it; onReady?.invoke(true); return@produceState }
+        rendered.get(s.key)?.let { value = it; onRendered?.invoke(it); onReady?.invoke(true); return@produceState }
         val source = withContext(Dispatchers.IO) {
             if (model is Bitmap) return@withContext model
             val request = ImageRequest.Builder(context).data(model).size(decodeSize).allowHardware(false).build()
@@ -106,16 +117,29 @@ fun DieCutSticker(
         val out = withContext(Dispatchers.Default) { renderDieCut(source, s) }
         rendered.put(s.key, out)
         value = out
+        onRendered?.invoke(out)
         onReady?.invoke(true)
     }
+    val mesh = if (peelAmount != null) remember { StickerPeelMesh() } else null
     Canvas(modifier.onSizeChanged { size = it }) {
-        val img = image ?: return@Canvas
+        val img = image ?: preview ?: return@Canvas
+        // The tray thumbnail is square with transparent margins. Keep its aspect ratio.
+        val fallback = image == null && preview != null
+        val side = max(this.size.width, this.size.height)
+        val w = if (fallback) side else this.size.width
+        val h = if (fallback) side else this.size.height
+        if (fallback) drawContext.canvas.translate((this.size.width - w) / 2f, (this.size.height - h) / 2f)
+        val amount = peelAmount?.invoke()?.coerceIn(0f, 1f) ?: 0f
+        if (mesh != null && amount > .001f && !this.size.isEmpty()) {
+            mesh.draw(drawContext.canvas.nativeCanvas, img.asAndroidBitmap(), w, h, direction, amount)
+            return@Canvas
+        }
         drawImage(
             img,
             srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
             srcSize = IntSize(img.width, img.height),
             dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
-            dstSize = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt()),
+            dstSize = IntSize(w.roundToInt(), h.roundToInt()),
             filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
         )
     }
@@ -131,12 +155,36 @@ private class RenderSpec(
     val shadow: Int,
     val dim: Float,
     val desaturate: Boolean,
+    val photoVeil: Int?,
+    val cornerPx: Float,
     val silhouette: Int?
 )
 
 private fun renderDieCut(src: Bitmap, s: RenderSpec): ImageBitmap {
     val out = Bitmap.createBitmap(s.width, s.height, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(out)
+    if (s.photoVeil != null) {
+        val rect = RectF(0f, 0f, s.width.toFloat(), s.height.toFloat())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.color = s.edge
+        canvas.drawRoundRect(rect, s.cornerPx, s.cornerPx, paint)
+        val inset = min(s.edgePx, (min(s.width, s.height) - 1) / 2f)
+        rect.inset(inset, inset)
+        val scale = max(rect.width() / src.width, rect.height() / src.height)
+        val transform = android.graphics.Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(rect.centerX() - src.width * scale / 2, rect.centerY() - src.height * scale / 2)
+        }
+        val clamp = android.graphics.Shader.TileMode.CLAMP
+        paint.color = android.graphics.Color.WHITE
+        paint.shader = android.graphics.BitmapShader(src, clamp, clamp).apply { setLocalMatrix(transform) }
+        val radius = max(s.cornerPx - inset, s.cornerPx / 2)
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.shader = null
+        paint.color = s.photoVeil
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        return out.asImageBitmap()
+    }
     val fit = min((s.width - s.edgePx * 2) / src.width, (s.height - s.edgePx * 2 - s.shadowPx) / src.height).coerceAtLeast(0.01f)
     val w = src.width * fit
     val h = src.height * fit

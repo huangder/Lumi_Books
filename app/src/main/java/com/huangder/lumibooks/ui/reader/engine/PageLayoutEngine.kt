@@ -158,7 +158,7 @@ class PageLayoutEngine {
     /** Stable metric snapshot: neither paint color nor Typeface object identity belongs here. */
     internal fun paginationSignature(): String = synchronized(cacheLock) {
         val paint = activeTextPaint
-        listOf("native-v2", paginationIdentity, paginationLayoutIdentity, configuredFontIdentity, chapterCount, visibleWidth, visibleHeight,
+        listOf(if (glossBandPx > 0f) "native-gloss-v4" else "native-v2", paginationIdentity, paginationLayoutIdentity, configuredFontIdentity, chapterCount, visibleWidth, visibleHeight,
             paint.textSize, paint.textScaleX, paint.textSkewX, paint.isFakeBoldText,
             paint.density, paint.fontFeatureSettings, paint.fontVariationSettings, paint.textLocales,
             lineSpacingExtra, lineSpacingMultiplier, letterSpacing, textAlignment, writingMode,
@@ -410,6 +410,23 @@ class PageLayoutEngine {
         val englishHyphenation = usesReaderEnglishHyphenation(text)
         val safetyPx = 2f
         val effectiveVh = (input.visibleHeight.toFloat() - safetyPx).coerceAtLeast(1f)
+        // StaticLayout includes extra spacing (and thus the gloss band) in descent
+        // except on its final line. Only the gloss itself is needed below page-end ink.
+        fun StaticLayout.requiredBottom(line: Int): Float {
+            val bottom = getLineBottom(line)
+            if (input.glossBand <= 0f) return bottom.toFloat()
+            val inkBottom = when {
+                line == lineCount - 1 -> bottom
+                android.os.Build.VERSION.SDK_INT >= 34 -> getLineBottom(line, false)
+                else -> {
+                    // Invert StaticLayout's rounded line height on older Android versions.
+                    val top = getLineTop(line)
+                    top + ((bottom - top - input.lineSpacingExtra) / input.lineSpacingMultiplier).roundToInt()
+                }
+            }
+            return inkBottom + input.glossBand
+        }
+
         var pageStartLine = 0
         var pageIdx = 0
 
@@ -424,41 +441,12 @@ class PageLayoutEngine {
 
             // 找到本页的最后一行
             var pageEndLine = pageStartLine
-            var accumulatedHeight = 0f
+            val pageTop = sl.getLineTop(pageStartLine)
             while (pageEndLine < sl.lineCount) {
-                val lineBottom = sl.getLineBottom(pageEndLine)
-                val lineTop = sl.getLineTop(pageEndLine)
-                val lineHeight = (lineBottom - lineTop).toFloat()
-                // StaticLayout puts line spacing below each line. On the last line
-                // of a page that gap is invisible, so the line fits whenever its
-                // glyphs do. Requiring the full line box to fit wastes up to a whole
-                // line at the page bottom when line spacing is large.
-                val inkBottom = accumulatedHeight +
-                    (sl.getLineBaseline(pageEndLine) - lineTop) + sl.getLineDescent(pageEndLine) + input.glossBand
-                if (accumulatedHeight + lineHeight > effectiveVh && inkBottom > effectiveVh &&
-                    pageEndLine > pageStartLine
-                ) {
-                    break
-                }
-                accumulatedHeight += lineHeight
+                if (pageEndLine > pageStartLine &&
+                    sl.requiredBottom(pageEndLine) - pageTop > effectiveVh
+                ) break
                 pageEndLine++
-            }
-
-            // 🔥 精确回退：用最后一行的实际 descent（含 fallback 字体）验证不溢出。
-            // lineTop(lastLine) 相对 pageStart 的偏移 = accumulatedHeight - lastLineHeight
-            if (pageEndLine > pageStartLine) {
-                val lastLine = pageEndLine - 1
-                val lastLineHeight = (sl.getLineBottom(lastLine) - sl.getLineTop(lastLine)).toFloat()
-                val lastLineTopOffset = accumulatedHeight - lastLineHeight
-                val baselineOffset =
-                    (sl.getLineBaseline(lastLine) - sl.getLineTop(lastLine)).toFloat()
-                val actualBottom = lastLineTopOffset + baselineOffset +
-                    sl.getLineDescent(lastLine).toFloat() + input.glossBand
-                if (actualBottom > effectiveVh && pageEndLine > pageStartLine + 1) {
-                    // 最后一行真实字形底部超出可视区，将其挪到下一页
-                    pageEndLine--
-                    accumulatedHeight -= lastLineHeight
-                }
             }
 
             // 🔥 收尾优化：将纯空白行（仅有 \n 的行）纳入当前页底部
@@ -467,9 +455,6 @@ class PageLayoutEngine {
                 val lineStart = sl.getLineStart(pageEndLine)
                 val lineEnd = sl.getLineEnd(pageEndLine)
                 if (lineEnd - lineStart == 1 && text[lineStart] == '\n') {
-                    val lineBottom = sl.getLineBottom(pageEndLine)
-                    val lineTop = sl.getLineTop(pageEndLine)
-                    accumulatedHeight += (lineBottom - lineTop).toFloat()
                     pageEndLine++
                 } else {
                     break
@@ -482,13 +467,20 @@ class PageLayoutEngine {
             // overflow must move to the next page rather than cover the footer.
             val candidateStart = sl.getLineStart(pageStartLine)
             val candidateEnd = if (pageEndLine < sl.lineCount) sl.getLineStart(pageEndLine) else text.length
-            if (englishHyphenation || text is Spanned &&
+            if (input.glossBand > 0f || englishHyphenation || text is Spanned &&
                 text.getSpans(candidateStart, candidateEnd, MetricAffectingSpan::class.java)
                     .any { it !is ReaderPunctuationCompressionSpan }) {
-                while (pageEndLine > pageStartLine + 1) {
-                    coroutineContext.ensureActive()
-                    val candidateEnd = if (pageEndLine < sl.lineCount) sl.getLineStart(pageEndLine) else text.length
-                    val slice = text.subSequence(candidateStart, candidateEnd)
+                fun fits(endLine: Int): Boolean {
+                    val end = sl.getLineStart(endLine)
+                    val slice = text.subSequence(candidateStart, end)
+                    // PageContentView drops the first-line indent on paragraph continuations.
+                    if (input.glossBand > 0f && slice is android.text.Spannable &&
+                        pageStartsMidParagraph(text, candidateStart)
+                    ) {
+                        slice.getSpans(0, 1, android.text.style.LeadingMarginSpan.Standard::class.java)
+                            .filter { slice.getSpanStart(it) == 0 }
+                            .forEach(slice::removeSpan)
+                    }
                     val local = tracePerformance("Reader.pagination.pageValidation") {
                         StaticLayout.Builder.obtain(slice, 0, slice.length, input.textPaint, input.visibleWidth)
                             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
@@ -502,8 +494,21 @@ class PageLayoutEngine {
                     // Spacer rows are swallowed at the page boundary and have
                     // no ink. Judge the final visible line, including its descent.
                     while (last > 0 && slice.subSequence(local.getLineStart(last), local.getLineEnd(last)).isBlank()) last--
-                    if (local.getLineBaseline(last) + local.getLineDescent(last) + input.glossBand <= effectiveVh) break
-                    pageEndLine--
+                    return local.requiredBottom(last) <= effectiveVh
+                }
+                // A high-quality line break can change when the paragraph is cut.
+                // Probe whole chapter lines so the hyphen edit and source offsets stay paired.
+                if (input.glossBand > 0f && fits(pageEndLine)) {
+                    while (pageEndLine < sl.lineCount && sl.getLineStart(pageEndLine) < text.length) {
+                        coroutineContext.ensureActive()
+                        if (!fits(pageEndLine + 1)) break
+                        pageEndLine++
+                    }
+                } else {
+                    while (pageEndLine > pageStartLine + 1 && !fits(pageEndLine)) {
+                        coroutineContext.ensureActive()
+                        pageEndLine--
+                    }
                 }
             }
 

@@ -11,12 +11,19 @@ internal data class ReplacementRule(
     val find: String = "",
     val replacement: String = "",
     val regex: Boolean = false,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val group: String = "",
+    val defaultOn: Boolean = false,
+    val nestedQuotes: Boolean = false
 )
 
 internal data class BookReplacementRules(
     val enabled: Boolean = false,
-    val rules: List<ReplacementRule> = emptyList()
+    val rules: List<ReplacementRule> = emptyList(),
+    val groups: Set<String> = emptySet(),
+    val followsDefaults: Boolean = false,
+    val restoreDefaults: Boolean = false,
+    val groupOrder: List<String> = emptyList()
 ) {
     fun upsert(rule: ReplacementRule): BookReplacementRules = copy(
         rules = if (rules.any { it.id == rule.id }) {
@@ -35,7 +42,8 @@ internal data class BookReplacementRules(
             rules.forEach { rule ->
                 put(JSONObject().put("id", rule.id).put("name", rule.name)
                     .put("find", rule.find).put("replacement", rule.replacement)
-                    .put("regex", rule.regex).put("enabled", rule.enabled))
+                    .put("regex", rule.regex).put("enabled", rule.enabled)
+                    .put("group", rule.group).put("defaultOn", rule.defaultOn).put("nestedQuotes", rule.nestedQuotes))
             }
         }
     ).toString()
@@ -50,7 +58,8 @@ internal data class BookReplacementRules(
                     val value = entries.optJSONObject(index) ?: return@mapNotNull null
                     val id = value.optString("id").takeIf(String::isNotBlank) ?: return@mapNotNull null
                     ReplacementRule(id, value.optString("name"), value.optString("find"),
-                        value.optString("replacement"), value.optBoolean("regex"), value.optBoolean("enabled", true))
+                        value.optString("replacement"), value.optBoolean("regex"), value.optBoolean("enabled", true),
+                        value.optString("group"), value.optBoolean("defaultOn"), value.optBoolean("nestedQuotes"))
                 }.distinctBy(ReplacementRule::id)
                 BookReplacementRules(root.optBoolean("enabled"), rules)
             }.getOrDefault(BookReplacementRules())
@@ -151,7 +160,7 @@ internal data class ReplacementResult(
 internal class ReplacementProgram(rules: List<ReplacementRule>) {
     val cacheKey: String = rules.filter(ReplacementRule::enabled).takeIf { it.isNotEmpty() }
         ?.let { enabled ->
-            val encoded = BookReplacementRules(true, enabled.map { it.copy(id = "", name = "") }).encode()
+            val encoded = BookReplacementRules(true, enabled.map { it.copy(id = "", name = "", group = "", defaultOn = false) }).encode()
             java.security.MessageDigest.getInstance("SHA-256").digest(encoded.toByteArray())
                 .joinToString("") { "%02x".format(it) }
         }.orEmpty()
@@ -202,8 +211,8 @@ internal class ReplacementProgram(rules: List<ReplacementRule>) {
         return ReplacementResult(source, current, stages, preview)
     }
 
-    private class CompiledRule(val pattern: Pattern, val parts: List<ReplacementPart>) {
-        fun edits(text: String, offset: Int): List<ReplacementEdit> = buildList {
+    private class CompiledRule(val pattern: Pattern, val parts: List<ReplacementPart>, val quotes: Boolean = false) {
+        fun edits(text: String, offset: Int): List<ReplacementEdit> = if (quotes) quoteEdits(text, offset) else buildList {
             val matcher = pattern.matcher(text)
             while (matcher.find()) {
                 if (Thread.currentThread().isInterrupted) throw InterruptedException()
@@ -226,6 +235,7 @@ internal class ReplacementProgram(rules: List<ReplacementRule>) {
         fun validate(rule: ReplacementRule): ReplacementError? = compile(rule).first
 
         private fun compile(rule: ReplacementRule): Pair<ReplacementError?, CompiledRule?> {
+            if (rule.nestedQuotes) return null to CompiledRule(Pattern.compile("“"), emptyList(), true)
             if (rule.find.isEmpty()) return ReplacementError.EMPTY_FIND to null
             val pattern = try {
                 Pattern.compile(if (rule.regex) rule.find else Pattern.quote(rule.find))

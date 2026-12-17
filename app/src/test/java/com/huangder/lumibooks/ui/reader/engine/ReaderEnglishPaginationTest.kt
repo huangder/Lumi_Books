@@ -20,6 +20,67 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [33, 35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ReaderEnglishPaginationTest {
+    @Test fun glossPagesWithWrappedHeadingAndContinuationUseAvailableHeight() = runBlocking {
+        val heading = "7. Audiobooks and TTS"
+        val body = "Start system text-to-speech from the reader menu. Make sure a TTS engine is " +
+            "installed, then adjust language, rate, and pitch in Android settings. " +
+            "OpenAI-compatible TTS and Xiaomi MiMo are optional; they send the current text " +
+            "to the selected service and may incur charges. Prefer HTTPS. "
+        val raw = SpannableStringBuilder(heading + "\n\n" + body.repeat(5)).apply {
+            setSpan(android.text.style.RelativeSizeSpan(1.4f), 0, heading.length, 33)
+        }
+        val text = prepareReaderEnglishHyphenation(
+            ReaderParagraphFormatter.applyFirstLineIndent(raw, 2f, 74f, 32f, true))
+        val view = PageContentView(RuntimeEnvironment.getApplication()).apply {
+            configure(74f, android.graphics.Color.BLACK, lineHeightMult = 1.7f,
+                lineSpacingExtraPx = 69f, glossBandPx = 61f, marginLeftPx = 123f,
+                marginRightPx = 123f, marginTopPx = 208f, marginBottomPx = 208f)
+        }
+        fun measurePage() {
+            view.measure(View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(2670, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1200, 2670)
+        }
+        measurePage()
+        val engine = PageLayoutEngine().apply {
+            configure(1200, 2670, 74f, lineSpacingPx = 69f, lineSpacingMult = 1.7f,
+                glossBandPx = 61f, marginLeftPx = 123f, marginRightPx = 123f,
+                marginTopPx = 208f, marginBottomPx = 208f)
+            sharedTextPaint = view.textView.paint
+        }
+        val pages = engine.layout(0, text).pages
+        assertTrue(pages.size > 2)
+        var offset = 0
+        for (page in pages) {
+            assertEquals(offset, page.startCharOffset)
+            offset = page.endCharOffset
+            view.setPageContent(text, page.startCharOffset, offset, endHyphenEdit = page.endHyphenEdit)
+            measurePage()
+            val layout = view.textView.layout
+            val gap = engine.visibleHeight - layout.getLineBottom(layout.lineCount - 1) - 61
+            assertTrue("Gloss clipped on page ${page.pageIndex}: $gap", gap >= 0)
+            if (offset < text.length) {
+                val row = layout.getLineTop(layout.lineCount - 1) - layout.getLineTop(layout.lineCount - 2)
+                assertTrue("Unused row on page ${page.pageIndex}: $gap / $row", gap < row)
+            }
+        }
+        assertEquals(text.length, offset)
+    }
+
+    @Test fun pageEndReservesExactlyOneGlossBand() = runBlocking {
+        val text = prepareReaderEnglishHyphenation("Reading books\nReading books\nReading books\nReading books")
+        fun engine(height: Int) = PageLayoutEngine().apply {
+            configure(400, height, 32f, lineSpacingPx = 27f, lineSpacingMult = 1.3f,
+                marginTopPx = 0f, marginBottomPx = 0f, glossBandPx = 24f)
+        }
+        val full = engine(1000).layout(0, text).staticLayout!!
+        assertEquals(4, full.lineCount)
+        val bodyHeight = full.getLineBottom(3) - full.getLineTop(3)
+        val exact = full.getLineTop(1) + bodyHeight + 24 + 2 // gloss and raster safety
+        assertEquals(listOf(2, 4), engine(exact).layout(0, text).pages.map { it.endLine })
+        assertEquals(1, engine(exact - 1).layout(0, text).pages.first().endLine)
+    }
+
     @Test fun pageBoundariesKeepHyphensAndEverySourceCharacter() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val raw = ("Complaints of their inattention to what was going forward. " +

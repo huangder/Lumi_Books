@@ -9,9 +9,8 @@ package com.huangder.lumibooks.ui.components
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.Spring
-import com.huangder.lumibooks.ui.animation.VisualMotion.spring
-import com.huangder.lumibooks.ui.animation.VisualMotion.tween
+import com.huangder.lumibooks.ui.animation.VisualMotion
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.runtime.getValue
@@ -70,6 +69,8 @@ internal class LiquidGlassDampedMotionState(
         get() = if (motionEnabled) {
             1f + (pressedScale - 1f) * pressAnimation.value.coerceIn(-0.3f, 1.15f)
         } else 1f
+    private var lastMove = 0L
+    private var coast: Job? = null
     val velocity: Float get() = trackedVelocity
     val isInteracting: Boolean get() = directInteraction
 
@@ -101,7 +102,17 @@ internal class LiquidGlassDampedMotionState(
         directValue = target
         requestedValue = target
         velocityTracker.addPosition(SystemClock.uptimeMillis(), Offset(target, 0f))
+        if (!motionEnabled) return
+        lastMove = SystemClock.uptimeMillis()
         trackedVelocity = velocityTracker.calculateVelocity().x
+        if (coast?.isActive != true) coast = animationScope.launch {
+            while (directInteraction && trackedVelocity != 0f) {
+                delay(16L)
+                if (SystemClock.uptimeMillis() - lastMove >= 32L) {
+                    trackedVelocity = if (abs(trackedVelocity) < .01f) 0f else trackedVelocity * .48f
+                }
+            }
+        }
     }
 
     fun settleTo(
@@ -212,51 +223,16 @@ internal class LiquidGlassDampedMotionState(
     }
 
     private fun programmaticSpec(): AnimationSpec<Float> =
-        if (motionEnabled) {
-            spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessHigh,
-                visibilityThreshold = visibilityThreshold
-            )
-        } else {
-            tween(durationMillis = 100)
-        }
+        VisualMotion.physical(VisualMotion.Feel.Follow, motionEnabled)
 
     private fun dragSettleSpec(): AnimationSpec<Float> =
-        if (motionEnabled) {
-            spring(
-                dampingRatio = 0.64f,
-                stiffness = 400f,
-                visibilityThreshold = visibilityThreshold
-            )
-        } else {
-            tween(durationMillis = 100)
-        }
+        VisualMotion.physical(VisualMotion.Feel.Settle, motionEnabled)
 
-    // Lift swells slightly past full size, like a droplet being picked up.
     private fun pressInSpec(): AnimationSpec<Float> =
-        if (motionEnabled) {
-            spring(
-                dampingRatio = 0.68f,
-                stiffness = 900f,
-                visibilityThreshold = 0.001f
-            )
-        } else {
-            tween(durationMillis = 80)
-        }
+        VisualMotion.physical(VisualMotion.Feel.Press, motionEnabled)
 
-    // Release is under-damped: the glass drops back, dips a little and settles in a beat.
     private fun pressOutSpec(): AnimationSpec<Float> =
-        if (motionEnabled) {
-            spring(
-                dampingRatio = 0.56f,
-                stiffness = 420f,
-                // Stop once the residual dip is invisible; the glass thumb redraws until then.
-                visibilityThreshold = 0.004f
-            )
-        } else {
-            tween(durationMillis = 80)
-        }
+        VisualMotion.physical(VisualMotion.Feel.Release, motionEnabled)
 
     private fun startPressRelease() {
         pressJob?.cancel()

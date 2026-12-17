@@ -405,7 +405,8 @@ class JustifiedTextView @JvmOverloads constructor(
             justificationMode = readerJustificationMode,
             forceLastLineJustification = justifyLastLine
         )
-        s.getSpans(0, s.length, TtsSentenceHighlightSpan::class.java).forEach { span ->
+        val sentences = s.getSpans(0, s.length, TtsSentenceHighlightSpan::class.java)
+        sentences.forEach { span ->
             readerHighlightPainter.drawTts(canvas, sl, s, geometry, s.getSpanStart(span), s.getSpanEnd(span),
                 span.appearance)
         }
@@ -419,6 +420,15 @@ class JustifiedTextView @JvmOverloads constructor(
                 sl.width + paddingRight * 0.6f)
         }
 
+        // The selectable TextView draws only selection handles on paginated pages.
+        sentences.forEach { span ->
+            if (span.appearance.style.focus) {
+                val bounds = android.graphics.RectF()
+                addListeningGuideBounds(bounds, sl, geometry, s.getSpanStart(span) until s.getSpanEnd(span),
+                    resources.displayMetrics.density)
+                drawListeningFocus(canvas, bounds, span.appearance.shade)
+            }
+        }
         noteMarkers = ReaderNoteMarkers.collect(sl, s, geometry)
         noteMarkers.forEach { ReaderNoteMarkers.draw(canvas, it.rect, textPaint.color) }
 

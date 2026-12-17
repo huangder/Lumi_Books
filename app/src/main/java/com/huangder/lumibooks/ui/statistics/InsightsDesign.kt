@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.statistics
 
+import com.huangder.lumibooks.ui.components.LumiMorphText
 import com.huangder.lumibooks.ui.theme.AppFeaturedCard
 import com.huangder.lumibooks.ui.theme.themedControls
 
@@ -58,6 +59,7 @@ import com.huangder.lumibooks.ui.animation.lumiPressable
 import com.huangder.lumibooks.ui.components.*
 import com.huangder.lumibooks.ui.icons.AppIcons
 import com.huangder.lumibooks.ui.icons.LocalAppUiIconStyle
+import com.huangder.lumibooks.ui.theme.LocalIsDarkTheme
 import com.huangder.lumibooks.ui.icons.directionalIcon
 import com.huangder.lumibooks.ui.theme.*
 import java.time.LocalDate
@@ -184,10 +186,25 @@ internal object InsightsHue {
     val Purple = Color(0xFFAF52DE)
 }
 
-@Composable internal fun hue(color: Color): Color = if (LocalEInkMode.current) Color.Black else color
+internal fun insightsGray(color: Color, dark: Boolean): Color {
+    if (color.red == color.green && color.green == color.blue) return color
+    // Keep series distinct while leaving enough contrast for small headings.
+    val gray = .299f * color.red + .587f * color.green + .114f * color.blue
+    val tone = if (dark) .48f + .5f * gray else .15f + .45f * gray
+    return Color(tone, tone, tone, color.alpha)
+}
+
+@Composable internal fun hue(color: Color): Color = when {
+    LocalEInkMode.current -> Color.Black
+    LocalAppUiIconStyle.current.isColorful -> color
+    else -> insightsGray(color, LocalIsDarkTheme.current)
+}
+
+@Composable internal fun insightsAccent(): Color =
+    if (LocalAppUiIconStyle.current.isColorful) hue(AppColors.Accent) else AppColors.TextPrimary
 
 /** Secondary data color: the listening share of rings and bars. */
-@Composable internal fun listenColor(): Color = if (LocalEInkMode.current) Color(0xFF888888) else InsightsHue.Indigo
+@Composable internal fun listenColor(): Color = if (LocalEInkMode.current) Color(0xFF888888) else hue(InsightsHue.Indigo)
 
 // ---------------------------------------------------------------------------------------------
 // Surfaces
@@ -217,17 +234,18 @@ internal val InsightsCardRadius = 22.dp
 /** Card header in the Health style: tinted glyph + tinted title, optional trailing action. */
 @Composable internal fun InsightsCardHeader(title: String, icon: ImageVector?, tint: Color, action: (@Composable () -> Unit)? = null) {
     val iconStyle = LocalAppUiIconStyle.current
+    val titleTint = if (tint == AppColors.Accent) insightsAccent() else hue(tint)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             Icon(
                 AppIcons.styled(icon, iconStyle),
                 null,
-                tint = if (iconStyle.isColorful) hue(tint) else AppColors.TextPrimary,
+                tint = titleTint,
                 modifier = Modifier.size(17.dp)
             )
             Spacer(Modifier.width(6.dp))
         }
-        Text(title, color = if (icon != null) hue(tint) else AppColors.TextPrimary, fontSize = AppType.Subhead,
+        Text(title, color = if (icon != null) titleTint else AppColors.TextPrimary, fontSize = AppType.Subhead,
             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         action?.invoke()
     }
@@ -239,8 +257,8 @@ internal val InsightsCardRadius = 22.dp
     Row(Modifier.clip(AppRoundedCornerShape(AppRadius.full)).lumiPressable(interaction)
         .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
         .padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, color = AppColors.Accent, fontSize = AppType.Footnote, fontWeight = FontWeight.Medium)
-        ControlIcon(directionalIcon(AppIcons.CaretRight, AppIcons.CaretLeft), null, tint = AppColors.Accent, modifier = Modifier.size(14.dp))
+        Text(text, color = insightsAccent(), fontSize = AppType.Footnote, fontWeight = FontWeight.Medium)
+        ControlIcon(directionalIcon(AppIcons.CaretRight, AppIcons.CaretLeft), null, tint = insightsAccent(), modifier = Modifier.size(14.dp))
     }
 }
 
@@ -248,19 +266,18 @@ internal val InsightsCardRadius = 22.dp
 @Composable internal fun InsightsPill(text: String, color: Color, modifier: Modifier = Modifier, icon: ImageVector? = null, filled: Boolean = false) {
     val eInk = LocalEInkMode.current
     val iconStyle = LocalAppUiIconStyle.current
+    val tone = hue(color)
     val shape = AppRoundedCornerShape(AppRadius.full)
     Row(modifier.clip(shape)
-        .then(if (eInk) Modifier.border(1.dp, Color.Black, shape) else Modifier.background(if (filled) color else color.copy(alpha = .14f)))
+        .then(if (eInk) Modifier.border(1.dp, Color.Black, shape) else Modifier.background(if (filled) tone else tone.copy(alpha = .14f)))
         .padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        val content = if (eInk) Color.Black else if (filled) Color.White else color
+        val content = when {
+            !filled || eInk -> tone
+            iconStyle.isColorful -> Color.White
+            else -> AppColors.WindowBg
+        }
         if (icon != null) {
-            val iconTint = when {
-                iconStyle == com.huangder.lumibooks.domain.model.AppUiIconStyle.FILLED_COLORFUL -> content
-                iconStyle.isColorful -> if (filled) Color.White else color
-                filled -> content
-                else -> AppColors.TextPrimary
-            }
-            ControlIcon(AppIcons.styled(icon, iconStyle), null, tint = iconTint, modifier = Modifier.size(13.dp))
+            ControlIcon(AppIcons.styled(icon, iconStyle), null, tint = content, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(3.dp))
         }
         Text(text, color = content, fontSize = AppType.Footnote, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -286,9 +303,8 @@ internal val InsightsCardRadius = 22.dp
                     null,
                     tint = when {
                         filledTile && iconStyle.isColorful -> Color.White
-                        filledTile -> AppColors.PageBg
-                        iconStyle.isColorful -> hue(tint)
-                        else -> AppColors.TextPrimary
+                        filledTile -> AppColors.WindowBg
+                        else -> hue(tint)
                     },
                     modifier = Modifier.size(if (iconStyle == com.huangder.lumibooks.domain.model.AppUiIconStyle.FILLED_COLORFUL) 14.dp else 20.dp)
                 )
@@ -297,7 +313,7 @@ internal val InsightsCardRadius = 22.dp
             Text(label, color = AppColors.TextSecondary, fontSize = AppType.Footnote, fontWeight = FontWeight.Medium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text(styledFigure(value, 26.sp, 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        LumiMorphText(styledFigure(value, 26.sp, 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -322,7 +338,7 @@ internal val InsightsCardRadius = 22.dp
     val grow by rememberPlayOnce("ring", 1100)
     val readFraction by animateFloatAsState(reading.toFloat() / total,
         if (insightsMotion()) VisualMotion.spring(dampingRatio = .85f, stiffness = 140f) else snap(), label = "ringRead")
-    val readColor = hue(AppColors.Accent)
+    val readColor = insightsAccent()
     val listen = listenColor()
     val track = AppColors.BgGray
     Box(modifier.size(size), Alignment.Center) {
@@ -352,7 +368,7 @@ internal val InsightsCardRadius = 22.dp
         // Width is static; growth is a layer scale read in the draw phase (no recomposition per frame).
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f).coerceAtLeast(if (fraction > 0) .02f else 0f))
             .graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f); scaleX = grow.value }
-            .clip(shape).background(hue(color)))
+            .clip(shape).background(color))
     }
 }
 
@@ -368,34 +384,27 @@ internal val InsightsCardRadius = 22.dp
     modifier: Modifier = Modifier, glass: Boolean = true, enabled: Boolean = true, height: Dp = lumiSegmentHeight()) =
     LumiSegmentedControl(labels, selectedIndex, onSelect, modifier, glass, enabled, height)
 
-/** Round chevron button that slides the period, with a label that slides in the same direction. */
+/** Period changes retain the shared date characters. */
 @Composable internal fun InsightsPeriodHeader(label: String, subtitle: String?, canPrevious: Boolean, canNext: Boolean,
     previousDescription: String, nextDescription: String, previous: () -> Unit, next: () -> Unit, glass: Boolean = true) {
-    var direction by remember { mutableIntStateOf(0) }
-    val motion = insightsMotion()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         LiquidGlassIconButton(directionalIcon(AppIcons.CaretLeft, AppIcons.CaretRight), previousDescription,
-            { direction = -1; previous() }, size = 40.dp, iconSize = 18.dp, enabled = canPrevious,
+            previous, size = 40.dp, iconSize = 18.dp, enabled = canPrevious,
             normalContainerColor = AppColors.BgGray, forceFallback = !glass)
         Box(Modifier.weight(1f).padding(horizontal = AppSpace.sm), Alignment.Center) {
-            if (!motion) PeriodTitle(label, subtitle)
-            else AnimatedContent(label to subtitle, transitionSpec = {
-                val d = if (direction == 0) 1 else direction
-                (slideInHorizontally(VisualMotion.spring(dampingRatio = .86f, stiffness = 380f)) { it / 3 * d } + fadeIn(VisualMotion.tween(220)))
-                    .togetherWith(slideOutHorizontally(VisualMotion.tween(200)) { -it / 3 * d } + fadeOut(VisualMotion.tween(140)))
-            }, label = "periodTitle") { (title, sub) -> PeriodTitle(title, sub) }
+            PeriodTitle(label, subtitle)
         }
         LiquidGlassIconButton(directionalIcon(AppIcons.CaretRight, AppIcons.CaretLeft), nextDescription,
-            { direction = 1; next() }, size = 40.dp, iconSize = 18.dp, enabled = canNext,
+            next, size = 40.dp, iconSize = 18.dp, enabled = canNext,
             normalContainerColor = AppColors.BgGray, forceFallback = !glass)
     }
 }
 
 @Composable private fun PeriodTitle(title: String, subtitle: String?) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = AppColors.TextPrimary, fontSize = AppType.Headline, fontWeight = FontWeight.SemiBold,
+        LumiMorphText(title, color = AppColors.TextPrimary, fontSize = AppType.Headline, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (subtitle != null) Text(subtitle, color = AppColors.TextSecondary, fontSize = AppType.Caption, maxLines = 1)
+        if (subtitle != null) LumiMorphText(subtitle, color = AppColors.TextSecondary, fontSize = AppType.Caption, maxLines = 1)
     }
 }
 
@@ -447,10 +456,8 @@ internal val InsightsCardRadius = 22.dp
                 tint = when {
                     currentStyle && eInk -> Color.White
                     currentStyle -> tint
-                    filledTile -> AppColors.PageBg
-                    iconStyle.isColorful && eInk -> Color.Black
-                    iconStyle.isColorful -> hue(tint)
-                    else -> AppColors.TextPrimary
+                    filledTile -> AppColors.WindowBg
+                    else -> hue(tint)
                 },
                 modifier = Modifier.size(if (currentStyle) 17.dp else 21.dp)
             )

@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
@@ -83,6 +82,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -111,7 +113,6 @@ import androidx.compose.ui.layout.positionInRoot
 import kotlinx.coroutines.flow.first
 import com.huangder.lumibooks.ui.space.wall.WallPlacement
 import com.huangder.lumibooks.ui.theme.AppSpace
-import com.huangder.lumibooks.ui.theme.AppType
 import com.huangder.lumibooks.ui.theme.AppSurfaceRole
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
@@ -134,6 +135,10 @@ private object SpaceEntrance {
 }
 
 private const val HALF_FRACTION = 0.48f
+
+internal fun spaceSidePanelWidth(width: Dp, height: Dp): Dp =
+    if (width >= 840.dp && height >= 600.dp && width > height) (width * .4f).coerceIn(360.dp, 480.dp)
+    else 0.dp
 private val CollapseDistance = 72.dp
 private val RubberLimit = 220.dp
 private const val FLING_VELOCITY = 1400f
@@ -187,6 +192,7 @@ internal fun LumiSpaceHome(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshToday()
         viewModel.refreshSlogan()
+        viewModel.reloadPhotoLibrary()
     }
     val eInk = LocalEInkMode.current
     val motion = LocalMotionEnabled.current && !eInk
@@ -222,6 +228,13 @@ internal fun LumiSpaceHome(
     var viewingNote by remember { mutableStateOf<com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity?>(null) }
     var undo by remember { mutableStateOf<SpaceUndo?>(null) }
     var ghost by remember { mutableStateOf<com.huangder.lumibooks.ui.space.stickers.StickerPayload?>(null) }
+    var ghostPreview by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var releasing by remember { mutableStateOf(false) }
+    val ghostBend = remember(ghost) { Animatable(0f) }
+    val currentBend = androidx.compose.runtime.rememberUpdatedState(ghostBend)
+    LaunchedEffect(ghost, motion, releasing) {
+        if (ghost != null && motion && !releasing) ghostBend.animateTo(1f, tween(com.huangder.lumibooks.ui.space.stickers.PEEL_UP_MS))
+    }
     var ghostPos by remember { mutableStateOf(Offset.Zero) }
     var rootOffset by remember { mutableStateOf(Offset.Zero) }
     val accessibility = LocalAccessibilityManager.current
@@ -249,6 +262,9 @@ internal fun LumiSpaceHome(
         val density = LocalDensity.current
         val height = constraints.maxHeight.toFloat()
         val width = constraints.maxWidth.toFloat()
+        val sideWidth = spaceSidePanelWidth(maxWidth, maxHeight)
+        val sidePanel = sideWidth > 0.dp
+        val sidePx = with(density) { sideWidth.toPx() }
         val statusTop = with(density) { WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding().toPx() }
         val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
         val fullTop = statusTop + with(density) { 64.dp.toPx() }
@@ -257,9 +273,10 @@ internal fun LumiSpaceHome(
         val collapsePx = with(density) { CollapseDistance.toPx() }
         val rubberPx = with(density) { RubberLimit.toPx() }
 
-        var panelTop by remember { mutableFloatStateOf(if (entrance.value < 1f) hiddenTop else halfTop) }
-        var panelJob by remember { mutableStateOf<Job?>(null) }
-        var settledTarget by remember { mutableFloatStateOf(if (entrance.value < 1f) hiddenTop else halfTop) }
+        var panelTop by remember(height, sidePanel) { mutableFloatStateOf(if (entrance.value < 1f) hiddenTop else halfTop) }
+        var panelJob by remember(height, sidePanel) { mutableStateOf<Job?>(null) }
+        androidx.compose.runtime.DisposableEffect(height, sidePanel) { onDispose { panelJob?.cancel() } }
+        var settledTarget by remember(height, sidePanel) { mutableFloatStateOf(if (entrance.value < 1f) hiddenTop else halfTop) }
         fun settle(target: Float, velocity: Float = 0f) {
             panelJob?.cancel()
             settledTarget = target
@@ -267,7 +284,7 @@ internal fun LumiSpaceHome(
                 animate(panelTop, target, velocity, if (motion) settleSpec() else tween(150)) { v, _ -> panelTop = v }
             }
         }
-        val handbook by remember(hiddenTop, halfTop) {
+        val handbook by remember(hiddenTop, halfTop, sidePanel) {
             derivedStateOf { settledTarget >= hiddenTop - 1f }
         }
         LaunchedEffect(handbook, memory.visible) { onTabBarVisibleChange(!handbook && !memory.visible) }
@@ -294,12 +311,13 @@ internal fun LumiSpaceHome(
         /** Lands a new item once its row is on the wall; [fromLift] = it was dropped off the finger. */
         fun popWhenShown(id: String, fromLift: Boolean = false, onShown: () -> Unit = {}) {
             scope.launch {
-                interaction.land(id, fromLift, motion) {
-                    kotlinx.coroutines.withTimeoutOrNull(1500) {
-                        viewModel.wallItems.first { rows -> rows.any { it.id == id } }
+                interaction.land(id, fromLift, motion, if (fromLift) ghostBend.value else 1f) {
+                    if (!fromLift && !id.startsWith("sticker-")) {
+                        kotlinx.coroutines.withTimeoutOrNull(1500) {
+                            viewModel.wallItems.first { rows -> rows.any { it.id == id } }
+                        }
+                        androidx.compose.runtime.withFrameNanos { }
                     }
-                    // One frame for the new row to be laid out before the ghost lets go.
-                    androidx.compose.runtime.withFrameNanos { }
                     onShown()
                 }
             }
@@ -333,10 +351,14 @@ internal fun LumiSpaceHome(
             composer = if (item.type == com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity.TYPE_NOTE) ComposerMode.Note else ComposerMode.Text
         }
 
+        var previousCenter by remember { mutableStateOf(Offset.Unspecified) }
         LaunchedEffect(width, height) {
-            if (camera.offset == Offset.Unspecified) camera.offset = Offset(width / 2f, height / 2f)
+            val center = Offset(width / 2f, height / 2f)
+            camera.offset = if (previousCenter == Offset.Unspecified || camera.offset == Offset.Unspecified) center
+                else camera.offset + (center - previousCenter)
+            previousCenter = center
         }
-        LaunchedEffect(Unit) {
+        LaunchedEffect(height, sidePanel) {
             SpaceEntrance.played = true
             if (entrance.value < 1f) {
                 launch { entrance.animateTo(1f, tween(1200, easing = LinearEasing)) }
@@ -376,11 +398,12 @@ internal fun LumiSpaceHome(
                 interaction = interaction,
                 entrance = { entrance.value },
                 trashBottomPadding = navBottom,
+                viewShiftX = { -sidePx / 2f * ((hiddenTop - panelTop) / (hiddenTop - halfTop)).coerceIn(0f, 1f) },
                 // Collapsing the panel hands the wall the whole screen: it eases toward the
                 // middle and comes a touch closer. Opening the panel fully pushes it back.
                 viewShiftY = {
                     val p = ((panelTop - halfTop) / (hiddenTop - halfTop)).coerceIn(0f, 1f)
-                    -(1f - p) * (hiddenTop - halfTop) / 2f
+                    if (sidePanel) 0f else -(1f - p) * (hiddenTop - halfTop) / 2f
                 },
                 viewZoom = {
                     val p = ((panelTop - halfTop) / (hiddenTop - halfTop)).coerceIn(0f, 1f)
@@ -443,6 +466,7 @@ internal fun LumiSpaceHome(
             },
             screenCenter = Offset(width / 2f, height / 2f),
             modifier = Modifier
+                .padding(end = if (handbook) 0.dp else sideWidth)
                 .padding(top = with(density) { statusTop.toDp() })
                 .graphicsLayer {
                     alpha = (entrance.value * 3f).coerceAtMost(1f)
@@ -452,7 +476,7 @@ internal fun LumiSpaceHome(
 
         // ── The panel ──
         val panelScroll = rememberScrollState()
-        val connection = remember(halfTop, fullTop, hiddenTop) {
+        val connection = remember(halfTop, fullTop, hiddenTop, sidePanel) {
             object : NestedScrollConnection {
                 var rubber = 0f
                 fun rubberShow(d: Float) = rubberPx * d / (rubberPx + d)
@@ -506,7 +530,7 @@ internal fun LumiSpaceHome(
                 }
             }
         }
-        val panelHeight = with(density) { (height - fullTop).toDp() }
+        val panelHeight = with(density) { (height - if (sidePanel) statusTop else fullTop).toDp() }
         val panelContent: @Composable () -> Unit = {
             if (isLiquidGlass) {
                 // Glass while it rests over the wall; solid once it takes the whole screen.
@@ -521,11 +545,11 @@ internal fun LumiSpaceHome(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .nestedScroll(connection)
+                    .then(if (sidePanel) Modifier else Modifier.nestedScroll(connection))
                     .verticalScroll(panelScroll)
                     .padding(horizontal = AppSpace.page)
             ) {
-                Box(
+                if (sidePanel) Spacer(Modifier.height(AppSpace.lg)) else Box(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp, bottom = 18.dp),
@@ -571,9 +595,10 @@ internal fun LumiSpaceHome(
                     onOpenBook = onOpenBook,
                     onOpenDrawer = onOpenDrawer
                 )
-                if (items.size < 5) {
+                SpaceYearReview(items, booksById, colors)
+                if (items.size < 5 || sidePanel) {
                     Spacer(Modifier.height(AppSpace.md))
-                    SpaceWallHintCard(colors = colors, onClick = { settle(hiddenTop) })
+                    SpaceWallHintCard(colors = colors, onClick = { settle(hiddenTop) }, sidePanel = sidePanel)
                 }
                 // Room for the floating tab bar. The panel only scrolls once it is fully open
                 // (the nested-scroll connection moves the panel first), so nothing else is needed.
@@ -582,7 +607,7 @@ internal fun LumiSpaceHome(
         }
         // Back at half or below, the panel shows its top again.
         LaunchedEffect(settledTarget) {
-            if (settledTarget > fullTop + 1f && panelScroll.value > 0) panelScroll.animateScrollTo(0)
+            if (!sidePanel && settledTarget > fullTop + 1f && panelScroll.value > 0) panelScroll.animateScrollTo(0)
         }
         // The top corners straighten out as the panel takes over the whole screen.
         val cornerPx = with(density) { PanelCorner.toPx() }
@@ -591,9 +616,12 @@ internal fun LumiSpaceHome(
             val r = cornerPx * (1f - FastOutSlowInEasing.transform(q))
             androidx.compose.foundation.shape.RoundedCornerShape(topStart = r, topEnd = r, bottomStart = 0f, bottomEnd = 0f)
         }
-        val panelModifier = Modifier
-            .offset { IntOffset(0, panelTop.roundToInt()) }
-            .fillMaxWidth()
+        val panelModifier = (if (sidePanel) {
+            Modifier.align(Alignment.TopEnd).width(sideWidth).offset {
+                val progress = ((panelTop - halfTop) / (hiddenTop - halfTop)).coerceIn(0f, 1f)
+                IntOffset(((sidePx + 32.dp.toPx()) * progress).roundToInt(), statusTop.roundToInt())
+            }
+        } else Modifier.offset { IntOffset(0, panelTop.roundToInt()) }.fillMaxWidth())
             .height(panelHeight)
             .graphicsLayer { memoryBackdropBlur(memory, canBlur) }
         if (isLiquidGlass) {
@@ -632,10 +660,12 @@ internal fun LumiSpaceHome(
                 panelJob?.cancel()
                 panelTop = (panelTop + delta).coerceIn(fullTop, hiddenTop)
             }
+            val backLabel = stringResource(R.string.back)
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(navBottom + 36.dp)
+                    .semantics { contentDescription = backLabel }
                     .draggable(
                         dragState, Orientation.Vertical,
                         onDragStarted = { settledTarget = hiddenTop },
@@ -738,19 +768,27 @@ internal fun LumiSpaceHome(
                 addAtWall = null
             },
             onLockedPick = { stickerGate { } },
-            onDragOutStart = { payload, root ->
+            onDragOutStart = { payload, root, preview ->
+                releasing = false
+                ghostPreview = preview
                 ghost = payload
                 ghostPos = root - rootOffset
             },
             onDragOut = { root -> ghostPos = root - rootOffset },
             onDragOutEnd = { root ->
                 val payload = ghost
+                releasing = true
                 composer = null
                 if (payload != null) {
                     ghostPos = root - rootOffset
                     val wall = interaction.toWall(root - rootOffset)
                     // The ghost stays under the finger until the real sticker is there to take over.
-                    popWhenShown(viewModel.addSticker(payload, wall.x, wall.y), fromLift = true) { ghost = null }
+                    popWhenShown(viewModel.addSticker(payload, wall.x, wall.y), fromLift = true) {
+                        if (ghostBend === currentBend.value && releasing) {
+                            ghost = null
+                            ghostPreview = null
+                        }
+                    }
                 } else {
                     ghost = null
                 }
@@ -809,7 +847,7 @@ internal fun LumiSpaceHome(
             visible = exportOpen && handbook, items = items, books = booksById,
             colors = colors, glass = glass, onDismiss = { exportOpen = false }
         )
-        if (ghost != null) StickerGhost(ghost, { ghostPos }, interaction.pixelsPerUnit(), colors)
+        if (ghost != null) StickerGhost(ghost, { ghostPos }, interaction.pixelsPerUnit(), colors, ghostPreview) { ghostBend.value }
         SpaceNoteViewer(
             note = viewingNote,
             glass = glass,
@@ -895,7 +933,7 @@ private fun sloganText(pick: SloganPick): String {
 }
 
 @Composable
-private fun SpaceTopBar(
+internal fun SpaceTopBar(
     colors: SpaceColors,
     camera: WallCamera,
     handbook: Boolean,
@@ -916,13 +954,10 @@ private fun SpaceTopBar(
     var rulerOpen by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val compact = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.2f
+        val iconActions = maxWidth < 320.dp || (maxWidth < 380.dp && LocalDensity.current.fontScale > 1.3f)
         val ringsWidth = maxWidth * .48f
         Row(
-            Modifier.fillMaxWidth()
-                .then(if (handbook) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(colors.wall, colors.wall.copy(alpha = .92f), colors.wall.copy(alpha = 0f))
-                )))
-                .padding(horizontal = AppSpace.md, vertical = AppSpace.sm),
+            Modifier.fillMaxWidth().padding(horizontal = if (handbook) AppSpace.md else 20.dp, vertical = AppSpace.sm),
             verticalAlignment = Alignment.Top
         ) {
             if (handbook) {
@@ -938,7 +973,7 @@ private fun SpaceTopBar(
             } else {
                 Column {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        val logoSize = (if (compact) 18 else 22).dp.let { with(LocalDensity.current) { it.toSp() } }
+                        val logoSize = if (compact) 18.sp else 22.sp
                         Text("LUMI", color = colors.wallInk, fontSize = logoSize, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
                         Text("SPACE", color = colors.wallInk, fontSize = logoSize, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp)
                     }
@@ -948,12 +983,12 @@ private fun SpaceTopBar(
             Spacer(Modifier.weight(1f))
             if (handbook) {
                 if (onExport != null) {
-                    TopAction(colors, glass, stringResource(R.string.space_export), AppIcons.ShareNetwork,
-                        compact, false) { rulerOpen = false; onExport() }
+                    TopAction(colors, glass, stringResource(R.string.space_share), AppIcons.ShareNetwork,
+                        iconActions, false) { rulerOpen = false; onExport() }
                     Spacer(Modifier.width(AppSpace.sm))
                 }
                 TopAction(colors, glass, stringResource(if (editMode) R.string.space_done else R.string.space_edit),
-                    if (editMode) AppIcons.Check else AppIcons.PencilSimple, compact, editMode, onEditToggle)
+                    if (editMode) AppIcons.Check else AppIcons.PencilSimple, iconActions, editMode, onEditToggle)
             } else {
                 WeekRings(colors, weekRead, todayIndex, onOpenGoal, Modifier.widthIn(max = ringsWidth))
             }
@@ -976,10 +1011,10 @@ private fun TopAction(
     active: Boolean, onClick: () -> Unit
 ) {
     val tint = if (active) colors.accent else colors.ink
-    GlassSurface(colors, glass, RoundedCornerShape(50), Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp), onClick) {
+    GlassSurface(colors, glass, RoundedCornerShape(50), Modifier.height(44.dp).widthIn(min = 44.dp), onClick) {
         if (compact) Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp))
-        else Text(label, color = tint, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = AppSpace.sm))
+        else Text(label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, modifier = Modifier.padding(horizontal = 18.dp))
     }
 }
 

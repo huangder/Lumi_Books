@@ -102,5 +102,25 @@
     <string name="space_font_wenkai">LXGW WenKai</string>
     <string name="space_auto_cutout">배경 자동 제거</string>
     <string name="space_cutout_fallback">피사체를 찾지 못해 원본 사진을 표시합니다.</string>
-    <string name="space_export">내보내기</string>
+    <string name="space_share">공유</string>
+    <string name="space_backup_photos">다이어리 및 스티커함에 가져온 모든 사진</string>
+    <string name="space_open_wall">다이어리 열기</string>
+    <string name="space_locked_state">잠김</string>
+    <string name="space_previous_card">이전 카드</string>
+    <string name="space_next_card">다음 카드</string>
+    <string name="space_wall_entry">%1$s, %2$d번째 항목</string>
+    <string name="space_weekly_progress">이번 주 독서 일수 %1$d일</string>
+    <string name="space_year_review">다이어리 연말 결산</string>
+    <string name="space_year_review_hint">그해에 추가해 지금도 벽에 있는 항목을 현재 위치에서 추가한 순서대로 돌아봅니다.</string>
+    <string name="space_year_earlier">기록이 있는 이전 연도</string>
+    <string name="space_year_later">기록이 있는 다음 연도</string>
+    <string name="space_year_replay">다시 재생</string>
+    <string name="space_year_seek">재생 위치</string>
+    <string name="space_organize">정리</string>
+    <string name="space_new_pack">새 분류</string>
+    <string name="space_pack_name">분류 이름</string>
+    <string name="space_pack_remove">“%1$s” 분류를 삭제할까요? 스티커와 벽은 유지됩니다.</string>
+    <string name="space_pack_empty">정리를 누른 뒤 아래 탭에서 스티커를 선택하세요.</string>
+    <string name="space_pack_hint">탭하여 “%1$s”에 추가하거나 제거하세요</string>
+    <string name="space_pack_invalid">중복되지 않는 이름을 20자 이내로 입력하세요</string>
 </resources>

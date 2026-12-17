@@ -242,7 +242,7 @@ fun SettingsScreen(
         preferences = {
                 // 分类列表：按设置域分组，组内使用细分隔线保持扫描节奏。
                 SettingsCategoryGroup {
-                    CategoryItem(AppIcons.Tile.Reading, stringResource(R.string.title_reading_settings), grouped = true, tileColor = SettingsTileColors.Orange) {
+                    CategoryItem(AppIcons.Tile.Reading, stringResource(R.string.title_reading_settings), showRuleBadge = true, grouped = true, tileColor = SettingsTileColors.Orange) {
                         context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "reading"))
                     }
                     SettingsTileDivider()
@@ -415,6 +415,7 @@ internal fun CategoryItem(
     grouped: Boolean = false,
     tileColor: Color? = null,
     value: String? = null,
+    showRuleBadge: Boolean = false,
     onClick: () -> Unit
 ) {
     val expressive = LocalUseMaterial3Theme.current
@@ -451,9 +452,16 @@ internal fun CategoryItem(
             Spacer(Modifier.width(AppSpace.md))
         }
         Column(Modifier.weight(1f)) {
-            Text(label, fontSize = AppType.Body,
-                fontWeight = if (expressive || flat) FontWeight.Medium else FontWeight.Normal,
-                color = AppColors.TextPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = AppType.Body,
+                    fontWeight = if (expressive || flat) FontWeight.Medium else FontWeight.Normal,
+                    color = AppColors.TextPrimary)
+                if (showRuleBadge) {
+                    val model = com.huangder.lumibooks.ui.discovery()
+                    if (model.unread("cleanup") || model.unread("toc"))
+                        com.huangder.lumibooks.ui.FeatureMark("", dot = true)
+                }
+            }
             if (supportingText != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(supportingText, fontSize = AppType.Caption, color = AppColors.TextSecondary)

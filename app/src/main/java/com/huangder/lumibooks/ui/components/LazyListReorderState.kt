@@ -108,14 +108,14 @@ internal class LazyListReorderState<T : Any>(
     private val isDragging: Boolean get() = draggedItem != null
 
     /** Returns false when the card is not laid out, e.g. after a fast fling. */
-    fun start(item: T, order: List<T>): Boolean {
+    fun start(item: T, order: List<T>, collapsedStart: Int? = null): Boolean {
         if (isDragging) return false
         val info = itemOf(item) ?: return false
         val index = order.indexOf(item)
         if (index < 0) return false
         startOffset = info.offset + translationOf(item)
         draggedHeight = info.size
-        firstReorderIndex = info.index - index
+        firstReorderIndex = collapsedStart ?: (info.index - index)
         settleJob?.cancel()
         settlingItem = null
         fingerTravel = 0f

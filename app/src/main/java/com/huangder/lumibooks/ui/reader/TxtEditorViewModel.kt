@@ -246,6 +246,7 @@ class TxtEditorViewModel @Inject constructor(
                     val txtParser = TxtParser(application).apply {
                         selectedEncoding = encoding
                         selectedTocRule = dataStoreManager.resolveTxtTocRule(bookId)
+                        customTocRules = dataStoreManager.txtTocCustomRules().first()
                         thirdPartyTocRules = dataStoreManager.txtTocThirdPartyRules().first()
                         autoRuleSalt = dataStoreManager.txtTocThirdPartyRulesSalt()
                     }

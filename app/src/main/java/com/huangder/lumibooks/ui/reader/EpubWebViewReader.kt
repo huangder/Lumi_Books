@@ -632,6 +632,7 @@ internal fun EpubWebViewReaderContent(
     marginLeftDp: Float = 0f,
     edgeTapMode: ReaderEdgeTapMode = ReaderEdgeTapMode.LEFT_PREVIOUS_RIGHT_NEXT,
     longPressSelectionRange: LongPressSelectionRange = LongPressSelectionRange.DEFAULT,
+    onNoteMarker: (String, Float, Float) -> Unit = { _, _, _ -> },
     annotationStyle: ReaderAnnotationStyle = ReaderAnnotationStyle.DEFAULT,
     notes: List<Note> = emptyList(),
     highlightRules: List<HighlightRule> = emptyList(),
@@ -833,6 +834,7 @@ internal fun EpubWebViewReaderContent(
     val latestFontFilePath = rememberUpdatedState(fontFilePath)
     val ruleFonts = rememberEpubRuleFonts(session, notes, customFonts)
     val latestRuleFonts = rememberUpdatedState(ruleFonts)
+    val latestNoteMarker = rememberUpdatedState(onNoteMarker)
     val latestAnnotationStyle = rememberUpdatedState(annotationStyle)
     val latestBodyFontWeight = rememberUpdatedState(bodyFontWeight)
     val latestTextColorOverride = rememberUpdatedState(textColorOverride)
@@ -922,7 +924,7 @@ internal fun EpubWebViewReaderContent(
     val paginationContext = androidx.compose.ui.platform.LocalContext.current
     val displayMetrics = paginationContext.resources.displayMetrics
     val webViewVersion = remember { WebViewCompat.getCurrentWebViewPackage(paginationContext)?.versionName.orEmpty() }
-    val paginationSignature = listOf("original", paginationContentIdentity, hostViewportSize.value,
+    val paginationSignature = listOf("original-v2", paginationContentIdentity, hostViewportSize.value,
         displayMetrics.density, displayMetrics.scaledDensity, webViewVersion,
         readerPaginationFontKey(paginationContext, fontType, fontFilePath, bodyFontWeight),
         fontFilePath?.let { path -> java.io.File(path).let { listOf(it.length(), it.lastModified()) } },
@@ -2510,6 +2512,14 @@ internal fun EpubWebViewReaderContent(
                         )
                     ) return
                     when (type) {
+                        "noteMarker" -> {
+                            val keys = payload.optJSONArray("keys") ?: return
+                            val location = IntArray(2)
+                            view.getLocationInWindow(location)
+                            latestNoteMarker.value((0 until keys.length()).joinToString("\n") { keys.optString(it) },
+                                location[0] + view.width * payload.optDouble("x", .5).toFloat(),
+                                location[1] + view.height * payload.optDouble("y", .5).toFloat())
+                        }
                         "footnotePopover" -> view.footnotePopoverVisible = payload.optBoolean("visible")
                         "manualScroll" -> latestManualScrollStarted.value()
                         "ttsVisibility" -> {
@@ -4579,7 +4589,7 @@ internal fun applyTtsHighlight(
     val command = if (sentence != null && sentence.chapterIndex == viewChapter) {
         "window.LumiReader&&window.LumiReader.setTtsHighlight(" +
             "${sentence.startOffset},${sentence.endOffset}," +
-            JSONObject.quote(appearance.color.toCssColor()) + ",$follow,${appearance.style == TtsHighlightStyle.LINE_BAND});"
+            JSONObject.quote(appearance.color.toCssColor()) + ",$follow,${appearance.style.lineBand},${JSONObject.quote(appearance.shade.toCssColor())});"
     } else {
         "window.LumiReader&&window.LumiReader.setTtsHighlight(null,null,null);"
     }
@@ -4602,6 +4612,7 @@ internal fun highlightsJson(
     notes.filterNot { it.isStale }.forEach { note ->
         val item = JSONObject().put("exact", note.selectedText).put("color", note.color.toCssColor()).put("type", note.type)
             .put("generatedByRule", note.isGeneratedByHighlightRule)
+        if (note.isNoteEntry && !note.isGeneratedByHighlightRule) item.put("noteKey", note.syncId.ifBlank { note.id.toString() })
         RuleStyleJson.decode(note.styleSnapshotJson)?.let { decodedStyle ->
             val style = annotationSnapshotStyleForRendering(note, decodedStyle)
             item.put("ruleStyle", JSONObject().apply {

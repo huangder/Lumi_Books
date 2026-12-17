@@ -1,6 +1,9 @@
 package com.huangder.lumibooks.ui.reader
 
 import android.app.Application
+import com.huangder.lumibooks.ui.settings.RuleCommandGrid
+import com.huangder.lumibooks.ui.settings.RuleCommandSpec
+import com.huangder.lumibooks.ui.icons.AppIcons
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -17,6 +20,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -106,6 +116,104 @@ class ReplacementRulesSheetRenderTest {
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
         }
+    }
+
+    @Test fun dragRuleIntoEmptyGroup() {
+        val state = mutableStateOf(rules.copy(groups = setOf("广告"), groupOrder = listOf("", "广告")))
+        compose.setContent {
+            view = LocalView.current
+            CompositionLocalProvider(LocalMotionEnabled provides true, LocalAppTheme provides "lumi") {
+                PurificationPage(state.value, {}, { action -> state.value = action(state.value) }, {}, {}) { select ->
+                    RuleCommandGrid(listOf(
+                        RuleCommandSpec("导入", AppIcons.DownloadSimple) {},
+                        RuleCommandSpec("导出全部", AppIcons.UploadSimple) {},
+                        select, RuleCommandSpec("规则说明", AppIcons.Info) {}
+                    ))
+                }
+            }
+        }
+        val handle = compose.onAllNodesWithContentDescription("拖动排序", useUnmergedTree = true)[1]
+        val distance = compose.onNodeWithText("广告").fetchSemanticsNode().boundsInRoot.center.y -
+            handle.fetchSemanticsNode().boundsInRoot.center.y
+        handle.performTouchInput {
+            down(center)
+            advanceEventTime(700)
+            moveBy(Offset(0f, distance))
+            up()
+        }
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals("广告", state.value.rules.single { it.id == "rename" }.group)
+        save("management-drag")
+    }
+
+    @Test fun newGroupKeepsTheEditorOpenAndSaves() {
+        val state = mutableStateOf(rules)
+        compose.setContent {
+            view = LocalView.current
+            CompositionLocalProvider(LocalMotionEnabled provides false, LocalAppTheme provides "lumi") {
+                PurificationPage(state.value, {}, { action -> state.value = action(state.value) }, {}, {}) { select ->
+                    RuleCommandGrid(listOf(
+                        RuleCommandSpec("导入", AppIcons.DownloadSimple) {},
+                        RuleCommandSpec("导出全部", AppIcons.UploadSimple) {},
+                        select, RuleCommandSpec("规则说明", AppIcons.Info) {}
+                    ))
+                }
+            }
+        }
+        compose.onNodeWithText("选择").assertWidthIsAtLeast(100.dp).performClick()
+        fun assertAligned(label: String) {
+            val buttons = listOf(compose.onNodeWithText(label), compose.onNodeWithText("反选")) +
+                listOf("移动到分组", "导出所选", "删除所选").map { compose.onNodeWithContentDescription(it) }
+            buttons.forEach { it.assertHeightIsAtLeast(44.dp) }
+            val bounds = buttons.map { it.fetchSemanticsNode().boundsInRoot }
+            bounds.zipWithNext().forEach { (a, b) ->
+                org.junit.Assert.assertEquals(with(compose.density) { 6.dp.toPx() }, b.left - a.right, 1f)
+            }
+            val left = bounds.first().left
+            val right = compose.onNodeWithContentDescription("删除所选").fetchSemanticsNode().boundsInRoot.right
+            val card = compose.onNodeWithText("删广告").fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertEquals(card.left, left, 1f)
+            org.junit.Assert.assertEquals(card.right, right, 1f)
+        }
+        assertAligned("全选")
+        save("management-select-none")
+        compose.onNodeWithText("全选").assertWidthIsAtLeast(40.dp).performClick()
+        assertAligned("取消全选")
+        compose.onNodeWithContentDescription("删除所选").assertIsDisplayed()
+        save("management-selection")
+        compose.onNodeWithText("完成 (2)").performClick()
+        compose.onNodeWithContentDescription("添加规则").performClick()
+        compose.waitForIdle()
+        save("management-menu")
+        compose.onNodeWithText("新建分组").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("广告")) }
+        compose.onNodeWithText("保存").performClick()
+        compose.onNodeWithText("广告").assertIsDisplayed()
+        compose.onNodeWithText("置顶").assertDoesNotExist()
+        compose.onNodeWithText("嵌套引号规范化").assertDoesNotExist()
+        compose.onNodeWithText("默认开启项").assertDoesNotExist()
+        save("management-group")
+        compose.onNodeWithContentDescription("重命名").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithText("保存").assertWidthIsAtLeast(100.dp)
+        compose.onNodeWithText("取消").assertWidthIsAtLeast(100.dp)
+        save("management-rename")
+    }
+
+    @Test fun groupedRuleControlsAndQuotes() {
+        for (dark in listOf(false, true)) {
+            mount(dark) {
+                PurificationList(rules.copy(groups = setOf("广告"), rules = rules.rules.mapIndexed { i, rule ->
+                    if (i == 0) rule.copy(group = "广告") else rule
+                }), {}, {}, {})
+            }
+            compose.onNodeWithText("广告").assertIsDisplayed()
+            save("groups-$dark")
+        }
+        editor(ReplacementRule("quote", nestedQuotes = true, enabled = false))
+        save("nested-quotes")
     }
 
     @Test fun emptyList() {

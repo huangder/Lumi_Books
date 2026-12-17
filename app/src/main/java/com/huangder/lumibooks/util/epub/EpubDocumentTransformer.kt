@@ -464,6 +464,11 @@ body[data-lumi-layout="reflowable"] {
   backface-visibility: hidden;
   visibility: hidden;
 }
+/* Allow a single line across a column break. Explicit publisher rules still win. */
+:where(html.lumi-paginated.lumi-horizontal) {
+  widows: 1;
+  orphans: 1;
+}
 html.lumi-paginated body[data-lumi-layout="reflowable"] {
   height: var(--lumi-page-height, 100vh) !important;
   max-height: var(--lumi-page-height, 100vh) !important;
@@ -1477,6 +1482,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
   function updateReadingAxis() {
     var style = window.getComputedStyle(document.body);
     state.writingMode = String(style.writingMode || style.webkitWritingMode || 'horizontal-tb').toLowerCase();
+    document.documentElement.classList.toggle('lumi-horizontal', state.writingMode.startsWith('horizontal'));
     var verticalReverse = state.writingMode.indexOf('vertical-rl') === 0 ||
       state.writingMode.indexOf('sideways-rl') === 0;
     var horizontalRtl = state.writingMode.indexOf('horizontal') === 0 && style.direction === 'rtl';
@@ -3198,7 +3204,9 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     state.glossBandPx = hasGlossBand ? Math.min(80, glossBandPx) : 0;
     state.pageBottomAligned = config.pageBottomAligned === true;
     var paragraphSpacingDp = Number(config.paragraphSpacingDp);
-    var hasParagraphSpacing = config.paragraphSpacingDp != null && Number.isFinite(paragraphSpacingDp);
+    var hasParagraphSpacing = config.paragraphSpacingDp != null && Number.isFinite(paragraphSpacingDp) &&
+      !state.fixed && !isMediaOnlyPage();
+    setReaderParagraphSpacing(hasParagraphSpacing);
     var firstLineIndent = Number(config.firstLineIndent);
     var hasFirstLineIndent = config.firstLineIndent != null && Number.isFinite(firstLineIndent);
     var fontWeightDescriptor = readerFontWeightDescriptor(config.fontWeightDescriptor);
@@ -3245,7 +3253,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     }
     if (hasParagraphSpacing) {
       paragraphSpacingDp = Math.max(0, Math.min(30, paragraphSpacingDp));
-      rules += 'p{margin-block-start:0 !important;margin-block-end:' + paragraphSpacingDp.toFixed(3) + 'px !important;}';
+      rules += 'body{--lumi-paragraph-gap:' + paragraphSpacingDp.toFixed(3) + 'px !important;}';
     }
     if (hasFirstLineIndent) {
       firstLineIndent = Math.max(0, Math.min(4, firstLineIndent));
@@ -4386,14 +4394,24 @@ private const val READER_SCRIPT_PART_3 = """
       block.style.top = rect.top + 'px';
       block.style.width = (rect.right - rect.left) + 'px';
       block.style.height = (rect.bottom - rect.top) + 'px';
-      block.style.backgroundColor = outlineColor || lineBand ? 'transparent' : color;
+      block.style.backgroundColor = (outlineColor && extraClass !== 'note-frame') || lineBand ? 'transparent' : color;
       if (outlineColor) {
         block.style.border = '1px solid ' + outlineColor;
         block.style.boxSizing = 'border-box';
       }
       var radius = Math.min((rect.right - rect.left) / 2, (rect.bottom - rect.top) / 2);
       block.style.borderRadius = Math.min(lineBand ? 20 : 6, radius) + 'px';
-      if (lineBand) {
+      if (lineBand === "focus") {
+        block.style.borderRadius = "0";
+        if (vertical) {
+          block.style.top = "0";
+          block.style.height = "100%";
+        } else {
+          block.style.left = Math.floor((rect.left + rect.right) / 2 / Math.max(1, state.pageStep)) * state.pageStep + "px";
+          block.style.width = state.pageStep + "px";
+        }
+        block.style.boxShadow = "0 0 0 200vmax " + color;
+      } else if (lineBand) {
         block.style.boxShadow = 'inset 0 0 0 2px ' + color + ', inset 0 0 6px ' + color;
       }
       layer.appendChild(block);
@@ -4530,6 +4548,31 @@ private const val READER_SCRIPT_PART_3 = """
       }
       if (!range) return;
       var color = /^#[0-9a-f]{6,8}$/i.test(item.color || '') ? item.color : '#66ffeb3b';
+      if (item.noteKey) {
+        var lines = textRectsForRange(range);
+        var last = lines[lines.length - 1];
+        if (last) {
+          var origin = layer.getBoundingClientRect();
+          var scale = layer.offsetWidth ? origin.width / layer.offsetWidth : 1;
+          var verticalNote = /vertical|sideways/.test(state.writingMode);
+          var badge = document.createElement('span');
+          badge.className = 'lumi-highlight-block lumi-note-marker';
+          badge.dataset.noteKey = item.noteKey;
+          badge.style.left = ((verticalNote ? last.left : last.right) - origin.left) / (scale || 1) + 'px';
+          badge.style.top = ((verticalNote ? last.bottom : last.top) - origin.top) / (scale || 1) + 'px';
+          badge.style.width = '14px';
+          badge.style.height = '14px';
+          badge.style.opacity = '.58';
+          badge.style.color = getComputedStyle(document.body).color;
+          badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.3"><path d="M2 2H14V11H8L5 14V11H2Z M4 5H12 M4 8H10"/></svg>';
+          layer.appendChild(badge);
+        }
+      }
+      if (item.type === 'frame') {
+        appendHighlightRange(layer, range, color.slice(0, 7) + '19', 'note-frame',
+          color.slice(0, 7) + 'd2', state.annotationGeometry);
+        return;
+      }
       if (item.ruleStyle) {
         var style = item.ruleStyle;
         var hasRuleColor = /^#[0-9a-f]{6,8}$/i.test(style.textColor || '');
@@ -4585,6 +4628,9 @@ private const val READER_SCRIPT_PART_3 = """
     if (state.ttsHighlight) {
       var tts = state.ttsHighlight;
       var ttsRange = rangeAtOffsets(textIndex(), tts.start, tts.end);
+      if (ttsRange && tts.shade) appendHighlightRange(
+        layer, ttsRange, tts.shade, 'lumi-tts-highlight-block', null, null, true, 'focus'
+      );
       if (ttsRange) appendHighlightRange(
         layer, ttsRange, tts.color, 'lumi-tts-highlight-block', null, null, true, tts.lineBand
       );
@@ -4941,6 +4987,14 @@ private const val READER_SCRIPT_PART_3 = """
   // Highlight layers are pointer-transparent. Resolve a short tap back to the
   // saved annotation range so the native reader can open its annotation menu.
   function annotationAtPoint(x, y) {
+    var badges = document.querySelectorAll('.lumi-note-marker');
+    var keys = [];
+    for (var n = 0; n < badges.length; n++) {
+      var bounds = badges[n].getBoundingClientRect();
+      if (x >= bounds.left - 5 && x <= bounds.right + 5 && y >= bounds.top - 5 && y <= bounds.bottom + 5)
+        keys.push(badges[n].dataset.noteKey);
+    }
+    if (keys.length) return { noteKeys: keys };
     if (!isScrollContentPoint(y)) return null;
     var items = state.highlightItems || [];
     if (!items.length) return null;
@@ -4987,6 +5041,10 @@ private const val READER_SCRIPT_PART_3 = """
   }
 
   function postAnnotationSelection(item, x, y) {
+    if (item && item.noteKeys) {
+      post('noteMarker', { keys: item.noteKeys, x: x / viewportWidth(), y: y / viewportHeight() });
+      return true;
+    }
     var range = rangeFromLocators(item.start, item.end, item.exact) ||
       quoteRange(Object.assign({}, item.start || {}, { exact: item.exact }));
     if (!range) return false;
@@ -5067,7 +5125,7 @@ private const val READER_SCRIPT_PART_3 = """
     }, 100);
   }
 
-  function setTtsHighlight(start, end, color, follow, lineBand) {
+  function setTtsHighlight(start, end, color, follow, lineBand, focus) {
     if (start == null && end == null && !state.ttsHighlight) return true;
     var previousKey = JSON.stringify(state.ttsHighlight);
     var index = textIndex();
@@ -5080,11 +5138,19 @@ private const val READER_SCRIPT_PART_3 = """
         !/^#[0-9a-f]{6,8}$/i.test(normalizedColor)) {
       state.ttsHighlight = null;
     } else {
+      if (typeof focus === "string" && /^#[0-9a-f]{8}$/i.test(focus) && focus.slice(-2) !== "00") {
+        var rgb = getComputedStyle(document.body).color.match(/[0-9]+/g);
+        if (rgb && rgb.length >= 3) {
+          var lightText = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 150;
+          focus = (lightText ? '#000000' : '#ffffff') + focus.slice(-2);
+        }
+      }
       state.ttsHighlight = {
         start: Math.floor(normalizedStart),
         end: Math.floor(normalizedEnd),
         color: normalizedColor,
-        lineBand: lineBand === true
+        lineBand: lineBand === true,
+        shade: typeof focus === "string" && /^#[0-9a-f]{8}$/i.test(focus) && focus.slice(-2) !== "00" ? focus : null
       };
     }
     if (previousKey === JSON.stringify(state.ttsHighlight)) {

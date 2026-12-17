@@ -23,10 +23,11 @@ data class Note(
     val tags: List<String> = emptyList(),
     val isStale: Boolean = false,
     /** Book-wide position (0..1) captured when the note was made; null for older notes. */
-    val bookProgress: Float? = null
+    val bookProgress: Float? = null,
+    val photos: List<String> = emptyList()
 ) {
     /** The annotation style (highlight/underline) is independent of note intent. */
-    val isNoteEntry: Boolean get() = isNote || note.isNotBlank() || type == "note"
+    val isNoteEntry: Boolean get() = isNote || photos.isNotEmpty() || type == "frame" || note.isNotBlank() || type == "note"
 
     val isGeneratedByHighlightRule: Boolean
         get() = origin == ORIGIN_HIGHLIGHT_RULE && sourceRuleId != null && sourceMatchKey != null

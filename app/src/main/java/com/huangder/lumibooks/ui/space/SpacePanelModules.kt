@@ -460,9 +460,10 @@ internal fun SpaceShelfRow(
     onOpenDrawer: () -> Unit
 ) {
     var listOpen by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpace.md)) {
-        RecentCard(colors, recentBooks, onOpenBook, { listOpen = true }, Modifier.weight(1f))
-        DrawerCard(colors, drawer, onOpenDrawer, Modifier.weight(1f))
+    SpacePanelPair(first = { slot ->
+        RecentCard(colors, recentBooks, onOpenBook, { listOpen = true }, slot)
+    }) { slot ->
+        DrawerCard(colors, drawer, onOpenDrawer, slot)
     }
     if (listOpen) {
         SpaceRecentSheet(
@@ -741,7 +742,7 @@ private fun SpaceRecentSheet(
 
 /** Shown while the wall is still bare: invites the reader down to the handbook page. */
 @Composable
-internal fun SpaceWallHintCard(colors: SpaceColors, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SpaceWallHintCard(colors: SpaceColors, onClick: () -> Unit, modifier: Modifier = Modifier, sidePanel: Boolean = false) {
     Row(
         modifier
             .fillMaxWidth()
@@ -754,7 +755,7 @@ internal fun SpaceWallHintCard(colors: SpaceColors, onClick: () -> Unit, modifie
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.space_hint_pull_title),
+                stringResource(if (sidePanel) R.string.space_open_wall else R.string.space_hint_pull_title),
                 color = colors.cardInk, fontSize = AppType.Subhead, fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(AppSpace.xs))

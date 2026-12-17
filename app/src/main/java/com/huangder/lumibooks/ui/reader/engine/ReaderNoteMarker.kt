@@ -25,7 +25,7 @@ internal data class ReaderNoteMarker(
 }
 
 internal fun Note.hasReaderNoteMarker(): Boolean =
-    note.isNotBlank() && !isGeneratedByHighlightRule && !isInkStroke
+    isNoteEntry && !isGeneratedByHighlightRule && !isInkStroke
 
 /**
  * End offset (exclusive) of a note's last visible character. Trailing line

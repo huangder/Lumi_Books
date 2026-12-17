@@ -63,6 +63,7 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         private const val ANCHOR_MARKER_SUFFIX = "\uE001"
         private const val NATIVE_HTML_CHUNK_THRESHOLD = 192 * 1024
         private const val NATIVE_HTML_CHUNK_TARGET = 64 * 1024
+        private const val PARAGRAPH_BATCH_CHARS = 8 * 1024
         private const val IMAGE_BITMAP_CACHE_BYTES = 16L * 1024L * 1024L
         private const val MAX_IMAGE_RESOURCE_BYTES = 64 * 1024 * 1024
         private const val MAX_VECTOR_BITMAP_WIDTH = 2048
@@ -745,6 +746,9 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
     }
 
     override var paragraphSpacingDp: Float = 0f
+    internal var paragraphSpacingEdited: Boolean = false
+    private val defaultSpacingOverride: Float?
+        get() = paragraphSpacingDp.takeIf { paragraphSpacingEdited || kotlin.math.abs(it - 2f) > 0.001f }
     override var firstLineIndentChars: Float = 0f
 
     /** 阅读区域内容宽度（像素），用于图片缩放。0 表示未设置，回退到 DisplayMetrics 计算 */
@@ -806,9 +810,15 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         val height: Int,
         /** 0 is the complete chapter; positive values identify a preview cache entry. */
         val maxChars: Int = 0,
-        val textSizePx: Float
+        val textSizePx: Float,
+        val paragraphSpacingDp: Float,
+        val collapseSpacerLines: Boolean
     )
-    data class ChapterContentPreview(val text: CharSequence, val isComplete: Boolean)
+    data class ChapterContentPreview(
+        val text: CharSequence,
+        val isComplete: Boolean,
+        internal val anchorOffsets: Map<String, Int> = emptyMap()
+    )
     private data class AnchoredChapter(
         val text: SpannableStringBuilder,
         val offsets: MutableMap<String, Int>
@@ -817,15 +827,15 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
     private val htmlCache = WeightedLruCache<HtmlCacheKey, String>(8L * 1024L * 1024L) {
         it.length.toLong() * Char.SIZE_BYTES
     }
-    private val contentCache = WeightedLruCache<ContentLoadKey, CharSequence>(16L * 1024L * 1024L) {
-        it.length.toLong() * Char.SIZE_BYTES
+    // A preview, a background count and the visible chapter can have different
+    // paragraph breaks. Keep anchor offsets with the exact text they index.
+    private val contentCache = WeightedLruCache<ContentLoadKey, ChapterContentPreview>(16L * 1024L * 1024L) {
+        it.text.length.toLong() * Char.SIZE_BYTES
     }
-    private val previewCompleteness = ConcurrentHashMap<ContentLoadKey, Boolean>()
     /** Keep only a small set of decoded images; individual spans reload on demand after eviction. */
     private val imageBitmapCache = WeightedLruCache<String, Bitmap>(IMAGE_BITMAP_CACHE_BYTES) {
         it.allocationByteCount.toLong().coerceAtLeast(0L)
     }
-    private val anchorOffsets = mutableMapOf<Int, Map<String, Int>>()
     // CSS 文件内容缓存（key = ZIP 内完整路径，避免重复读取同一文件）
     private val cssFileCache = mutableMapOf<String, String>()
     // Identical linked sheets are shared by most chapters of a novel.
@@ -1654,9 +1664,10 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
 
     /** Request-local geometry: preview/paged/continuous layouts must not resize one another. */
     fun getChapterContent(
-        chapterIndex: Int, width: Int, height: Int, textSizePx: Float = defaultTextSizePx()
+        chapterIndex: Int, width: Int, height: Int, textSizePx: Float = defaultTextSizePx(),
+        spacingOverride: Float? = defaultSpacingOverride
     ): CharSequence =
-        getChapterContentPreview(chapterIndex, width, height, 0, textSizePx).text
+        getChapterContentPreview(chapterIndex, width, height, 0, textSizePx, spacingOverride).text
 
     private fun defaultTextSizePx(): Float =
         18f * (context?.resources?.displayMetrics?.density ?: 2.75f)
@@ -1666,9 +1677,10 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         chapterIndex: Int,
         width: Int = contentWidth,
         height: Int = contentHeight,
-        textSizePx: Float = defaultTextSizePx()
+        textSizePx: Float = defaultTextSizePx(),
+        spacingOverride: Float? = defaultSpacingOverride
     ): CharSequence =
-        getChapterContentPreviewInternal(chapterIndex, width, height, 0, textSizePx, retainCache = false).text
+        getChapterContentPreviewInternal(chapterIndex, width, height, 0, textSizePx, spacingOverride, retainCache = false).text
 
     /**
      * Decode only the first part of a long chapter for continuous scrolling. The returned
@@ -1679,13 +1691,15 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         width: Int,
         height: Int,
         maxChars: Int = CONTINUOUS_PREVIEW_CHARS,
-        textSizePx: Float = defaultTextSizePx()
+        textSizePx: Float = defaultTextSizePx(),
+        spacingOverride: Float? = defaultSpacingOverride
     ): ChapterContentPreview = getChapterContentPreviewInternal(
         chapterIndex,
         width,
         height,
         maxChars.coerceAtLeast(0),
-        textSizePx
+        textSizePx,
+        spacingOverride
     )
 
     private fun getChapterContentPreviewInternal(
@@ -1694,6 +1708,7 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         height: Int,
         maxChars: Int,
         textSizePx: Float,
+        spacingOverride: Float?,
         retainCache: Boolean = true
     ): ChapterContentPreview {
         lastPersistedChapterCacheHit = false
@@ -1705,20 +1720,18 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         val revision = contentRevision.get()
         // Indentation is measured in the reader's current em. Keep it request-local,
         // including previews and background pagination, and never reuse another size.
-        val loadKey = ContentLoadKey(revision, chapterIndex, width, height, maxChars, textSizePx)
+        val loadKey = ContentLoadKey(revision, chapterIndex, width, height, maxChars, textSizePx,
+            spacingOverride ?: paragraphSpacingDp, spacingOverride != null)
         contentCache[loadKey]?.let {
-            android.util.Log.d("EpubParser", "getChapterContent: idx=$chapterIndex from cache, length=${it.length}")
-            return ChapterContentPreview(it, maxChars <= 0 || previewCompleteness[loadKey] == true)
+            android.util.Log.d("EpubParser", "getChapterContent: idx=$chapterIndex from cache, length=${it.text.length}")
+            return it
         }
         val loadLock = contentLoadLocks.getOrPut(loadKey) { Any() }
         try {
             return synchronized(loadLock) chapterLoad@{
                 contentCache[loadKey]?.let {
                     if (contentRevision.get() == revision) {
-                        return@chapterLoad ChapterContentPreview(
-                            it,
-                            maxChars <= 0 || previewCompleteness[loadKey] == true
-                        )
+                        return@chapterLoad it
                     }
                 }
 
@@ -1772,7 +1785,9 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
                     anchored.text,
                     chapterTitle = chapters.getOrNull(chapterIndex)?.title.orEmpty(),
                     textSizePx = textSizePx,
-                    anchorOffsets = anchored.offsets
+                    anchorOffsets = anchored.offsets,
+                    spacingDp = loadKey.paragraphSpacingDp,
+                    collapseSpacerLines = loadKey.collapseSpacerLines
                 )
                 val formattedAt = android.os.SystemClock.elapsedRealtime()
                 // 修剪末尾多余换行（防止章节末尾出现空白页）
@@ -1784,21 +1799,16 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
                     trimmed
                 }
 
+                val chapter = ChapterContentPreview(result, previewHtml.isComplete,
+                    if (retainCache) anchored.offsets.mapValues { (_, offset) -> offset.coerceAtMost(result.length) }
+                    else emptyMap())
                 val stored = synchronized(zipLock) storeResult@{
                     if (!isActiveRevisionLocked(revision, zipFile)) return@storeResult false
-                    anchorOffsets[chapterIndex] = anchored.offsets.mapValues { (_, offset) ->
-                        offset.coerceAtMost(result.length)
-                    }
                     if (retainCache) {
-                        contentCache.put(loadKey, result)
-                        previewCompleteness[loadKey] = previewHtml.isComplete
-                    }
-                    // A short chapter was already decoded in full. Publish the same result
-                    // under the complete key so the follow-up promotion is a cache hit.
-                    if (retainCache && maxChars > 0 && previewHtml.isComplete) {
-                        val completeKey = loadKey.copy(maxChars = 0)
-                        contentCache.put(completeKey, result)
-                        previewCompleteness[completeKey] = true
+                        contentCache.put(loadKey, chapter)
+                        if (maxChars > 0 && chapter.isComplete) {
+                            contentCache.put(loadKey.copy(maxChars = 0), chapter)
+                        }
                     }
                     true
                 }
@@ -1809,7 +1819,7 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
                         "html=${htmlParsedAt - parseStartedAt}ms " +
                         "format=${formattedAt - htmlParsedAt}ms total=${formattedAt - parseStartedAt}ms"
                 )
-                ChapterContentPreview(result, previewHtml.isComplete)
+                chapter
             }
         } catch (e: Exception) {
             if (!retainCache) throw e
@@ -1920,12 +1930,8 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         }
 
         // 目标章可能尚未分页，先按需解析以建立 id/name → 字符偏移映射。
-        getChapterContent(targetChapter)
-        val offset = synchronized(zipLock) {
-            anchorOffsets[targetChapter]?.get(fragment)
-                ?: anchorOffsets[targetChapter]?.get(fragment.lowercase())
-                ?: 0
-        }
+        val offsets = getChapterContentPreview(targetChapter, contentWidth, contentHeight, 0).anchorOffsets
+        val offset = offsets[fragment] ?: offsets[fragment.lowercase()] ?: 0
         return BookLinkTarget(targetChapter, offset)
     }
 
@@ -1933,10 +1939,8 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         contentRevision.incrementAndGet()
         htmlCache.clear()
         contentCache.clear()  // 段间距/首行缩进变更时也需要清空内容缓存
-        previewCompleteness.clear()
         clearDecodedImageCache()
         synchronized(zipLock) {
-            anchorOffsets.clear()
             cssFileCache.clear()
             footnoteHrefs.clear()
             footnoteTextByHref.clear()
@@ -2032,15 +2036,57 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         text: CharSequence,
         chapterTitle: String = "",
         textSizePx: Float = defaultTextSizePx(),
-        anchorOffsets: MutableMap<String, Int> = mutableMapOf()
+        anchorOffsets: MutableMap<String, Int> = mutableMapOf(),
+        spacingDp: Float = paragraphSpacingDp,
+        collapseSpacerLines: Boolean = defaultSpacingOverride != null
     ): CharSequence {
         val density = context?.resources?.displayMetrics?.density ?: 2.75f
         val indentPx = if (firstLineIndentChars > 0f) (firstLineIndentChars * textSizePx).roundToInt() else 0
-        val spacingPx = if (paragraphSpacingDp > 0f) (paragraphSpacingDp * density).toInt() else 0
+        val spacingPx = (spacingDp * density).toInt().coerceAtLeast(0)
 
-        // Build paragraph separators once. Repeated insert/delete on a 400K+ Spanned
-        // relocates every following character and span thousands of times.
-        val ssb = rebuildParagraphBreaks(text, spacingPx, anchorOffsets)
+        // Android reindexes the entire span tree on every setSpan / delete. Bound
+        // that work for long chapters, and append each finished run in one operation.
+        if (text.length <= PARAGRAPH_BATCH_CHARS) {
+            return formatParagraphBatch(text, chapterTitle, textSizePx, indentPx, spacingPx, anchorOffsets, false, collapseSpacerLines)
+        }
+        val source = text.toString()
+        val anchors = anchorOffsets.toList().sortedBy { it.second }
+        var anchor = 0
+        val result = SpannableStringBuilder()
+        var start = 0
+        var title = chapterTitle
+        while (start < text.length) {
+            var end = start + PARAGRAPH_BATCH_CHARS
+            while (end < text.length) {
+                val newline = source.indexOf('\n', end)
+                if (newline < 0) { end = text.length; break }
+                end = paragraphBreakEnd(source, newline, collapseSpacerLines)
+                // Never split a link, heading, style, or picture spanning paragraphs.
+                if (text !is Spanned || text.getSpans(end, end, Any::class.java).none {
+                        text.getSpanStart(it) < end && text.getSpanEnd(it) > end
+                    }) break
+            }
+            end = end.coerceAtMost(text.length)
+            val local = mutableMapOf<String, Int>()
+            while (anchor < anchors.size && (anchors[anchor].second < end || end == text.length)) {
+                val (name, position) = anchors[anchor++]
+                local[name] = position - start
+            }
+            val batch = formatParagraphBatch(text.subSequence(start, end), title, textSizePx,
+                indentPx, spacingPx, local, end < text.length, collapseSpacerLines)
+            local.forEach { (name, position) -> anchorOffsets[name] = result.length + position }
+            if (title.isNotEmpty() && batch.any { !it.isWhitespace() && it != '\uFFFC' }) title = ""
+            result.append(batch)
+            start = end
+        }
+        return result
+    }
+
+    private fun formatParagraphBatch(
+        text: CharSequence, chapterTitle: String, textSizePx: Float, indentPx: Int, spacingPx: Int,
+        anchorOffsets: MutableMap<String, Int>, hasFollowingParagraph: Boolean, collapseSpacerLines: Boolean
+    ): CharSequence {
+        val ssb = rebuildParagraphBreaks(text, spacingPx, anchorOffsets, hasFollowingParagraph, collapseSpacerLines)
 
         // EPUB 正文常把首行缩进直接写成全角空格或 nbsp。先移除这些源文本空白，
         // 否则它会和用户设置的 LeadingMarginSpan 叠加，造成固定多出两格左右。
@@ -2061,7 +2107,6 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
         ).map { ssb.getSpanStart(it) until ssb.getSpanEnd(it) }
             .sortedBy { it.first }
         var imageRangeIndex = 0
-        var indentCount = 0
         var paraStart = 0
         var firstContentParagraphSeen = false
         val normalizedChapterTitle = normalizeHeadingText(chapterTitle)
@@ -2134,7 +2179,6 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
                     paragraph.end - whitespaceLength,
                     android.text.Spannable.SPAN_INCLUSIVE_INCLUSIVE
                 )
-                indentCount++
             }
         }
 
@@ -2143,11 +2187,6 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
             anchorOffsets[anchor.name] = ssb.getSpanStart(anchor)
             ssb.removeSpan(anchor)
         }
-
-        android.util.Log.d(
-            "EpubParser",
-            "Paragraph formatting complete: length=${ssb.length} indentSpans=$indentCount spacingPx=$spacingPx"
-        )
 
         return ssb
     }
@@ -2172,10 +2211,34 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
     private fun Char.isParagraphIndentWhitespace(): Boolean =
         this == ' ' || this == '\t' || this == '\u00A0' || this == '\u3000'
 
+    // EPUB exporters often use a paragraph containing only &nbsp; or an ideographic
+    // space to force a gap. Consume it as part of the separator, never the indentation
+    // of the next real line. Batch boundaries must follow the same rule.
+    private fun paragraphBreakEnd(source: String, newline: Int, collapse: Boolean): Int {
+        var end = newline + 1
+        while (end < source.length) {
+            val c = source[end]
+            if (c == '\n' || c == '\r') {
+                end++
+            } else if (collapse && c.isSpacerCharacter()) {
+                var next = end + 1
+                while (next < source.length && source[next].isSpacerCharacter()) next++
+                if (next < source.length && source[next] != '\n' && source[next] != '\r') break
+                end = next
+            } else break
+        }
+        return end
+    }
+
+    private fun Char.isSpacerCharacter(): Boolean =
+        this == '\u200b' || this == '\ufeff' || (this != '\n' && this != '\r' && isWhitespace())
+
     private fun rebuildParagraphBreaks(
         text: CharSequence,
         spacingPx: Int,
-        anchorOffsets: Map<String, Int>
+        anchorOffsets: Map<String, Int>,
+        hasFollowingParagraph: Boolean,
+        collapseSpacerLines: Boolean
     ): SpannableStringBuilder {
         val source = text.toString()
         val startOffsets = IntArray(source.length + 1)
@@ -2195,16 +2258,20 @@ class EpubParser(private val context: Context? = null) : BookParser, BookRenderS
             plainText.append(source, sourceIndex, newline)
             if (newline == source.length) break
 
-            var runEnd = newline + 1
-            while (runEnd < source.length && (source[runEnd] == '\n' || source[runEnd] == '\r')) {
-                runEnd++
+            val runEnd = paragraphBreakEnd(source, newline, collapseSpacerLines)
+            if (collapseSpacerLines && sourceIndex == 0 && (0 until newline).all { source[it].isSpacerCharacter() }) {
+                plainText.setLength(0)
+                startOffsets.fill(0, 0, runEnd + 1)
+                endOffsets.fill(0, 0, runEnd + 1)
+                sourceIndex = runEnd
+                continue
             }
             plainText.append('\n')
             val beforeSpacer = plainText.length
             for (boundary in newline + 1..runEnd) {
                 endOffsets[boundary] = beforeSpacer
             }
-            if (spacingPx > 0 && runEnd < source.length) {
+            if (spacingPx > 0 && (runEnd < source.length || hasFollowingParagraph)) {
                 spacerOffsets += plainText.length
                 plainText.append('\n')
             }

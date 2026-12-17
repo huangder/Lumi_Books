@@ -93,7 +93,7 @@ internal data class ManagedRuleGroup(val title: String?, val rules: List<Managed
 private class PendingExport(val bytes: ByteArray)
 
 @Composable
-private fun rememberRuleExporter(mime: String): (fileName: String, bytes: ByteArray) -> Unit {
+internal fun rememberRuleExporter(mime: String): (fileName: String, bytes: ByteArray) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<PendingExport?>(null) }
@@ -335,7 +335,7 @@ private fun RuleOutsideText(
  * last command spans the full row so both edges still align.
  */
 @Composable
-private fun RuleCommandGrid(commands: List<RuleCommandSpec>) {
+internal fun RuleCommandGrid(commands: List<RuleCommandSpec>) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = AppSpace.page),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -449,7 +449,7 @@ internal suspend fun saveRuleChange(context: Context, change: suspend () -> Unit
 // ─── 净化规则 ────────────────────────────────────────────────
 
 @Composable
-internal fun ReplacementRulesManagementDetail(viewModel: SettingsViewModel) {
+internal fun ReplacementRulesManagementDetail(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val rules by viewModel.replacementLibrary.collectAsState(initial = emptyList())
     var editingRule by remember { mutableStateOf<ReplacementRule?>(null) }
@@ -464,19 +464,27 @@ internal fun ReplacementRulesManagementDetail(viewModel: SettingsViewModel) {
         }
     }
     val fileName = datedFileName("LUMI-replacement-rules", "json")
-    RuleManagementContent(
-        description = stringResource(R.string.rules_replacement_desc),
-        groups = listOf(ManagedRuleGroup(null, rules.map { it.toManaged() })),
-        onImport = import,
-        onExportAll = { viewModel.exportReplacementRules(null) { export(fileName, it.toByteArray()) } },
-        onExportSelected = { ids -> viewModel.exportReplacementRules(ids) { export(fileName, it.toByteArray()) } },
-        onDelete = viewModel::deleteReplacementRules,
-        onEdit = { id -> editingRule = rules.firstOrNull { it.id == id } },
-        onMove = viewModel::moveReplacementRule,
-        onHelp = { context.startActivity(Intent(context, ReplacementRuleHelpActivity::class.java)) }
-    )
+    val state by viewModel.replacementDefaults.collectAsState(com.huangder.lumibooks.replacement.BookReplacementRules())
+    val scope = rememberCoroutineScope()
+    com.huangder.lumibooks.ui.reader.PurificationPage(state, onBack, { action ->
+        scope.launch { viewModel.changeDefaults(action) }
+    }, { editingRule = it }, { ids -> viewModel.exportReplacementRules(ids) { export(fileName, it.toByteArray()) } }) { select ->
+        RuleCommandGrid(listOf(
+            RuleCommandSpec(stringResource(R.string.rules_import), AppIcons.DownloadSimple, onClick = import),
+            RuleCommandSpec(stringResource(R.string.rules_export_all), AppIcons.UploadSimple, enabled = rules.isNotEmpty()) {
+                viewModel.exportReplacementRules(null) { export(fileName, it.toByteArray()) }
+            },
+            select,
+            RuleCommandSpec(stringResource(R.string.rules_toc_help), AppIcons.Info) {
+                context.startActivity(Intent(context, ReplacementRuleHelpActivity::class.java))
+            }
+        ))
+    }
     editingRule?.let {
-        ReplacementRuleManagementEditor(it, viewModel::updateReplacementRule, onDismiss = { editingRule = null })
+        ReplacementRuleManagementEditor(it, { draft ->
+            if (rules.any { rule -> rule.id == draft.id }) viewModel.updateReplacementRule(draft)
+            else viewModel.changeDefaults { current -> current.upsert(draft.copy(enabled = draft.defaultOn)) }
+        }, onDismiss = { editingRule = null })
     }
 }
 
@@ -489,6 +497,8 @@ private fun ReplacementRule.toManaged(): ManagedRule {
 
 @Composable
 internal fun TxtTocRulesManagementDetail(viewModel: SettingsViewModel) {
+    val model = com.huangder.lumibooks.ui.discovery()
+    androidx.compose.runtime.LaunchedEffect(Unit) { model.read("toc") }
     val context = LocalContext.current
     val custom by viewModel.txtTocCustomRules.collectAsState(initial = emptyList())
     val compat by viewModel.txtTocThirdPartyRules.collectAsState(initial = emptyList())

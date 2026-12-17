@@ -299,7 +299,7 @@ class MarkdownTouchIntegrationTest {
             try { surface.dispatchTouchEvent(event) } finally { event.recycle() }
             assertEquals(listOf(true), dragging)
             assertEquals(position[1] - origin[1] + text.totalPaddingTop +
-                (text.layout.getLineTop(0) + text.layout.getLineBottom(0)) / 2f, magnifier.anchors.last().second, 1f)
+                text.layout.getLineBaseline(0) + (text.paint.ascent() + text.paint.descent()) / 2f, magnifier.anchors.last().second, 1f)
             val cancel = MotionEvent.obtain(down, down + 40, MotionEvent.ACTION_CANCEL, x, y, 0)
             try { surface.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
             assertEquals(listOf(true, false), dragging)

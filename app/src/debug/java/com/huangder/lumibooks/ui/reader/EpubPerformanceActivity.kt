@@ -310,8 +310,12 @@ class EpubPerformanceActivity : ComponentActivity() {
                         val alignment = if (parser == null) ReaderTextAlignment.NATURAL else ReaderTextAlignment.JUSTIFY
                         setContentProvider { index ->
                             if (parser == null) chapters.getOrNull(index) else withContext(Dispatchers.IO) {
-                                applyReaderTextAlignment(parser.getChapterContent(index, layoutEngine.visibleWidth,
+                                val aligned = applyReaderTextAlignment(parser.getChapterContent(index, layoutEngine.visibleWidth,
                                     layoutEngine.visibleHeight, size), alignment)
+                                if (intent.getBooleanExtra("reader_punctuation", false))
+                                    com.huangder.lumibooks.ui.reader.engine.applyReaderPunctuationCompression(
+                                        prepareReaderEnglishHyphenation(aligned))
+                                else aligned
                             }
                         }
                         setCallbacks(object : ReadViewCallbacks {

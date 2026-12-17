@@ -86,6 +86,7 @@ internal fun SpaceSheetScaffold(
     away: () -> Float = { 0f },
     onHidden: () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
+    headerActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     val eInk = colors.eInk || LocalEInkMode.current
@@ -172,7 +173,8 @@ internal fun SpaceSheetScaffold(
                     AppSheetHeader(
                         title = title,
                         onClose = onDismiss,
-                        modifier = Modifier.padding(horizontal = ComposerSidePad)
+                        modifier = Modifier.padding(horizontal = ComposerSidePad),
+                        actions = headerActions
                     )
                 }
                 Column(Modifier.fillMaxWidth().weight(1f, fill = false)) { content() }

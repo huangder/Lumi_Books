@@ -10,7 +10,7 @@ class TtsTextExtractor {
         internal val TERMINATORS = setOf('。', '！', '？', '；', '.', '!', '?', ';')
         internal val CLOSING_PUNCTUATION = setOf('”', '’', '"', '\'', '》', '】', '）', ')')
         private val SOFT_BREAKS = setOf('，', ',', '、', '：', ':')
-        private val CLAUSE_BREAKS = TERMINATORS + SOFT_BREAKS + setOf('…', '\n')
+        private val CLAUSE_BREAKS = TERMINATORS + SOFT_BREAKS + setOf('…', '～', '”', '\n')
         private val FULL_STOPS = setOf('.', '。')
         private val SHORTENABLE_PUNCTUATION = SOFT_BREAKS + FULL_STOPS + setOf('；', ';', '…')
     }

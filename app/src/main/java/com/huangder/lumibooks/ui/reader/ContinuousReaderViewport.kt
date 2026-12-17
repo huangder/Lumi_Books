@@ -32,7 +32,8 @@ internal data class ContinuousLayoutKey(
     val bottomMargin: Float,
     val density: Float,
     val fontScale: Float,
-    val viewportHeight: Int = 0
+    val viewportHeight: Int = 0,
+    val paragraphSpacingOverridden: Boolean = false
 )
 
 internal data class ContinuousViewportAnchor(

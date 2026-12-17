@@ -1,5 +1,6 @@
 package com.huangder.lumibooks
 
+import com.huangder.lumibooks.domain.model.NotePhotos
 import com.huangder.lumibooks.util.diagnostics.StartupTrace
 import android.app.Application
 import android.app.Activity
@@ -32,6 +33,9 @@ import com.huangder.lumibooks.util.performance.tracePerformance
 
 @HiltAndroidApp
 class EBookReaderApp : Application(), Application.ActivityLifecycleCallbacks, Configuration.Provider {
+
+    @Inject
+    lateinit var noteDao: dagger.Lazy<com.huangder.lumibooks.data.local.dao.NoteDao>
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
@@ -92,6 +96,18 @@ class EBookReaderApp : Application(), Application.ActivityLifecycleCallbacks, Co
         ))
         registerActivityLifecycleCallbacks(this)
         tracePerformance("Lumi.start.webdav_scheduler") { webdavAutoSyncScheduler.start() }
+        applicationScope.launch(Dispatchers.IO) {
+            val folder = java.io.File(filesDir, NotePhotos.DIR)
+            // Keep a grace period for in-flight saves, restores and concurrent readers.
+            noteDao.get().observePhotoReferences().distinctUntilChanged().collectLatest { rows ->
+                val live = rows.flatMap(NotePhotos::decode).toSet()
+                val cutoff = System.currentTimeMillis() - 86_400_000L
+                folder.listFiles()?.forEach { file ->
+                    if (file.extension == "jpg" && file.lastModified() < cutoff &&
+                        file.nameWithoutExtension !in live) file.delete()
+                }
+            }
+        }
         applicationScope.launch(Dispatchers.IO) {
             dataStoreManager.launchThemeSnapshot.collectLatest { snapshot ->
                 LaunchThemeController.updateThemeSnapshot(this@EBookReaderApp, snapshot)

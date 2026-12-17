@@ -2,6 +2,7 @@
 
 package com.huangder.lumibooks.ui.bookshelf
 
+import com.huangder.lumibooks.ui.components.LumiMorphText
 import com.huangder.lumibooks.ui.bookshelf.spine.SpineArrangement
 import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
 import androidx.compose.animation.animateColorAsState
@@ -995,6 +996,7 @@ fun BookshelfScreen(
     )
     val header: @Composable (Modifier) -> Unit = { modifier ->
         BookshelfCapsuleHeader(
+            allSelected = isEditing && filteredBooks.isNotEmpty() && filteredBooks.all { it.id in selectedBookIds },
             filterTabs = filterTabs,
             selectedFilter = selectedFilter,
             isEditing = isEditing,
@@ -2719,6 +2721,7 @@ private fun layoutIcon(layoutMode: Int, compact: Boolean): ImageVector = when {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
     androidx.compose.material3.ExperimentalMaterial3Api::class)
 private fun BookshelfCapsuleHeader(
+    allSelected: Boolean,
     filterTabs: List<BookshelfFilterTab>,
     selectedFilter: BookshelfFilter,
     isEditing: Boolean,
@@ -3040,7 +3043,7 @@ private fun BookshelfCapsuleHeader(
                     .padding(horizontal = AppSpace.lg, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                LumiMorphText(
                     text = stringResource(R.string.selected_books_count_compact, selectedCount),
                     color = AppColors.TextSecondary,
                     fontSize = AppType.Caption,
@@ -3055,8 +3058,8 @@ private fun BookshelfCapsuleHeader(
                     prominentShadow = false,
                     modifier = Modifier.heightIn(min = 40.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.select_all),
+                    LumiMorphText(
+                        text = stringResource(if (allSelected) R.string.selection_deselect_all else R.string.select_all),
                         color = AppColors.OnAccent,
                         fontSize = AppType.BodySmall,
                         fontWeight = FontWeight.SemiBold,

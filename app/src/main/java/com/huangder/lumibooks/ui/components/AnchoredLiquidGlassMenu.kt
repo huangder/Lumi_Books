@@ -6,7 +6,6 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.animation.core.AnimationVector1D
@@ -688,7 +687,7 @@ fun LiquidGlassMenuHost(
             } else if (motionEnabled && displayedStyle == MenuAnimationStyle.NORMAL) {
                 fade.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
             } else if (motionEnabled && closing.matchAnchorCapsule) {
-                animateCapsuleTo(0f, 275, CubicBezierEasing(0.32f, 0f, 0.66f, 1f))
+                animateCapsuleTo(0f, 320, CubicBezierEasing(.29f, .05f, .53f, 1f))
             } else if (motionEnabled) {
                 coroutineScope {
                     // From the settled panel both paths coincide, so switch at once.
@@ -756,7 +755,7 @@ fun LiquidGlassMenuHost(
             if (source?.recorded == false) withFrameNanos { }
             if (source?.recorded == true) hostState.drawingSourceId = source.id
             fade.snapTo(1f)
-            animateCapsuleTo(1f, 355, LinearEasing)
+            animateCapsuleTo(1f, 435, CubicBezierEasing(.24f, .28f, .31f, 1f))
         } else if (motionEnabled) {
             hostState.source(requested)?.takeIf { it.recorded }?.let {
                 hostState.drawingSourceId = it.id

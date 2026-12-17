@@ -177,7 +177,13 @@ internal fun TtsPlayerPanel(
     val moreId = remember { Any() }
     var capsuleBounds by remember { mutableStateOf(Rect.Zero) }
     val pauseMenu = ttsPauseDurationMenu(pauseDuration, onPauseDurationChange)
+    val discovery = com.huangder.lumibooks.ui.discovery()
     val highlightStyleLabel = stringResource(R.string.tts_highlight_style)
+    val dimTitle = stringResource(R.string.line_guide_dim) +
+        if (discovery.unread("focus")) "  ·  " + stringResource(R.string.learn_new) else ""
+    val dimLabels = listOf(R.string.line_guide_dim_none, R.string.line_guide_dim_low,
+        R.string.line_guide_dim_medium, R.string.line_guide_dim_high, R.string.line_guide_dim_very_high)
+        .map { stringResource(it) }
     val highlightLabels = mapOf(
         TtsHighlightStyle.TEXT to stringResource(R.string.tts_highlight_text),
         TtsHighlightStyle.LINE_BAND to stringResource(R.string.tts_highlight_line_band)
@@ -293,12 +299,20 @@ internal fun TtsPlayerPanel(
             ) + listOfNotNull(onHighlightStyleChange?.let { selectStyle ->
                 LiquidGlassMenuItem(
                     label = highlightStyleLabel,
-                    subtitle = highlightLabels.getValue(highlightStyle),
+                    subtitle = highlightLabels.getValue(highlightStyle.base),
                     submenuItems = highlightLabels.map { (style, label) ->
-                        LiquidGlassMenuItem(label, selected = style == highlightStyle,
-                            onClick = { selectStyle(style) })
+                        LiquidGlassMenuItem(label, selected = style == highlightStyle.base,
+                            onClick = { selectStyle(style.copy(depth = highlightStyle.depth)) })
                     }
                 )
+            }, onHighlightStyleChange?.let { selectStyle ->
+                LiquidGlassMenuItem(dimTitle, subtitle = dimLabels[highlightStyle.depth],
+                    submenuItems = dimLabels.mapIndexed { level, label ->
+                        LiquidGlassMenuItem(label, selected = highlightStyle.depth == level, onClick = {
+                            discovery.read("focus")
+                            selectStyle(highlightStyle.copy(depth = level))
+                        })
+                    })
             }),
             passThroughBounds = { capsuleBounds },
             surfaceColor = panelFallbackColor, contentColor = panelContentColor,

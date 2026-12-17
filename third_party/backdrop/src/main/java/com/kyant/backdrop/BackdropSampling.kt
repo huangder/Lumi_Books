@@ -8,7 +8,7 @@ import kotlin.math.ceil
 val LocalBackdropSamplingScale = compositionLocalOf { 1f }
 
 internal fun normalizedSamplingScale(scale: Float): Float =
-    if (scale.isFinite()) scale.coerceIn(1f / 3f, 1f) else 1f
+    if (scale.isFinite()) scale.coerceIn(.25f, 1f) else 1f
 
 fun backdropSampleSize(size: IntSize, scale: Float): IntSize {
     val factor = normalizedSamplingScale(scale)

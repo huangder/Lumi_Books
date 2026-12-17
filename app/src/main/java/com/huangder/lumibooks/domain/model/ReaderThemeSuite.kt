@@ -70,12 +70,12 @@ data class ReaderThemeSettings(
 }
 
 /** Which reader layout a set of typography/background settings belongs to. */
-enum class ReaderLayoutTarget {
+enum class ReaderLayoutTarget(val fontSizeRange: ClosedFloatingPointRange<Float>) {
     /** Reader layout (TXT and EPUB/MOBI reflow). */
-    READER_LAYOUT,
+    READER_LAYOUT(ReaderThemeSettings.FONT_SIZE_RANGE),
 
     /** Publisher layout (EPUB/MOBI book layout). */
-    BOOK_LAYOUT
+    BOOK_LAYOUT(8f..ReaderThemeSettings.FONT_SIZE_RANGE.endInclusive)
 }
 
 data class ReaderThemeSuite(
@@ -284,22 +284,22 @@ object ReaderThemeSuites {
                 suite.isBuiltIn -> suite.copy(
                     customName = null,
                     settings = suite.settings.sanitized(),
-                    bookLayoutSettings = suite.bookLayoutSettings.sanitized(),
+                    bookLayoutSettings = suite.bookLayoutSettings.sanitized(ReaderLayoutTarget.BOOK_LAYOUT),
                     lightSettings = suite.lightSettings?.sanitized(),
                     darkSettings = suite.darkSettings?.sanitized(),
-                    bookLayoutLightSettings = suite.bookLayoutLightSettings?.sanitized(),
-                    bookLayoutDarkSettings = suite.bookLayoutDarkSettings?.sanitized(),
+                    bookLayoutLightSettings = suite.bookLayoutLightSettings?.sanitized(ReaderLayoutTarget.BOOK_LAYOUT),
+                    bookLayoutDarkSettings = suite.bookLayoutDarkSettings?.sanitized(ReaderLayoutTarget.BOOK_LAYOUT),
                     darkMaskOpacity = suite.darkMaskOpacity.coerceIn(0f, 0.8f)
                 )
                 suite.customName.isNullOrBlank() -> null
                 else -> suite.copy(
                     customName = suite.customName.trim(),
                     settings = suite.settings.sanitized(),
-                    bookLayoutSettings = suite.bookLayoutSettings.sanitized(),
+                    bookLayoutSettings = suite.bookLayoutSettings.sanitized(ReaderLayoutTarget.BOOK_LAYOUT),
                     lightSettings = suite.lightSettings?.sanitized(),
                     darkSettings = suite.darkSettings?.sanitized(),
-                    bookLayoutLightSettings = suite.bookLayoutLightSettings?.sanitized(),
-                    bookLayoutDarkSettings = suite.bookLayoutDarkSettings?.sanitized(),
+                    bookLayoutLightSettings = suite.bookLayoutLightSettings?.sanitized(ReaderLayoutTarget.BOOK_LAYOUT),
+                    bookLayoutDarkSettings = suite.bookLayoutDarkSettings?.sanitized(ReaderLayoutTarget.BOOK_LAYOUT),
                     darkMaskOpacity = suite.darkMaskOpacity.coerceIn(0f, 0.8f)
                 )
             }
@@ -311,13 +311,13 @@ object ReaderThemeSuites {
         return sanitized
     }
 
-    private fun ReaderThemeSettings.sanitized() = copy(
+    private fun ReaderThemeSettings.sanitized(layout: ReaderLayoutTarget = ReaderLayoutTarget.READER_LAYOUT) = copy(
         backgroundSelection = backgroundSelection.takeIf(String::isNotBlank) ?: DAY_ID,
         backgroundColorSelection = backgroundColorSelection.takeIf(String::isNotBlank) ?: DAY_ID,
         backgroundImageOpacity = backgroundImageOpacity.coerceIn(0f, 1f),
         backgroundImageBlurDp = backgroundImageBlurDp.coerceIn(0f, 40f),
         // Same limits as the theme sheet's sliders.
-        fontSize = ((fontSize * 10f).roundToInt() / 10f).coerceIn(ReaderThemeSettings.FONT_SIZE_RANGE),
+        fontSize = ((fontSize * 10f).roundToInt() / 10f).coerceIn(layout.fontSizeRange),
         fontType = fontType.takeIf(String::isNotBlank) ?: "system",
         bodyFontWeight = (bodyFontWeight * 10f).roundToInt().coerceIn(1000, 9000) / 10f,
         lineHeight = lineHeight.coerceIn(ReaderThemeSettings.LINE_HEIGHT_RANGE),
@@ -508,9 +508,9 @@ object LumiThemeBundleCodec {
                 require(theme.optString("id").isNotBlank()) { "Missing legacy theme id" }
                 if (theme.has("darkMaskOpacity")) validateNumber(theme, "darkMaskOpacity", 0.0, 0.8, "theme")
                 validateSettings(theme.optJSONObject("settings"), "settings")
-                theme.optJSONObject("bookLayoutSettings")?.let { validateSettings(it, "bookLayoutSettings") }
-                theme.optJSONObject("bookLayoutLight")?.let { validateSettings(it, "bookLayoutLight") }
-                theme.optJSONObject("bookLayoutDark")?.let { validateSettings(it, "bookLayoutDark") }
+                theme.optJSONObject("bookLayoutSettings")?.let { validateSettings(it, "bookLayoutSettings", ReaderLayoutTarget.BOOK_LAYOUT) }
+                theme.optJSONObject("bookLayoutLight")?.let { validateSettings(it, "bookLayoutLight", ReaderLayoutTarget.BOOK_LAYOUT) }
+                theme.optJSONObject("bookLayoutDark")?.let { validateSettings(it, "bookLayoutDark", ReaderLayoutTarget.BOOK_LAYOUT) }
             }
             val decodedLegacy = ReaderThemeSuiteCodec.decode(legacy.toString())
             require(decodedLegacy.size == legacy.length()) { "Invalid legacy theme bundle" }
@@ -531,26 +531,30 @@ object LumiThemeBundleCodec {
             require(id.isNotEmpty() && ids.add(id)) { "Invalid or duplicate theme id" }
             if (theme.has("darkMaskOpacity")) validateNumber(theme, "darkMaskOpacity", 0.0, 0.8, "theme")
             validateSettings(theme.optJSONObject("settings"), "settings")
-            theme.optJSONObject("bookLayoutSettings")?.let { validateSettings(it, "bookLayoutSettings") }
+            theme.optJSONObject("bookLayoutSettings")?.let { validateSettings(it, "bookLayoutSettings", ReaderLayoutTarget.BOOK_LAYOUT) }
             theme.optJSONObject("light")?.let { validateSettings(it, "light") }
             theme.optJSONObject("dark")?.let { validateSettings(it, "dark") }
-            theme.optJSONObject("bookLayoutLight")?.let { validateSettings(it, "bookLayoutLight") }
-            theme.optJSONObject("bookLayoutDark")?.let { validateSettings(it, "bookLayoutDark") }
+            theme.optJSONObject("bookLayoutLight")?.let { validateSettings(it, "bookLayoutLight", ReaderLayoutTarget.BOOK_LAYOUT) }
+            theme.optJSONObject("bookLayoutDark")?.let { validateSettings(it, "bookLayoutDark", ReaderLayoutTarget.BOOK_LAYOUT) }
         }
         val decoded = ReaderThemeSuiteCodec.decode(themes.toString())
         require(decoded.size == themes.length()) { "Invalid theme bundle" }
         return decoded
     }
 
-    private fun validateSettings(settings: JSONObject?, label: String) {
+    private fun validateSettings(
+        settings: JSONObject?,
+        label: String,
+        layout: ReaderLayoutTarget = ReaderLayoutTarget.READER_LAYOUT
+    ) {
         require(settings != null) { "Missing $label" }
         validateRequiredString(settings, "background", label)
         if (settings.has("backgroundColor")) validateOptionalString(settings, "backgroundColor", label)
         validateNumber(settings, "backgroundImageOpacity", 0.0, 1.0, label)
         validateNumber(settings, "backgroundImageBlurDp", 0.0, 40.0, label)
         validateColor(settings, label)
-        validateNumber(settings, "fontSize", ReaderThemeSettings.FONT_SIZE_RANGE.start.toDouble(),
-            ReaderThemeSettings.FONT_SIZE_RANGE.endInclusive.toDouble(), label)
+        validateNumber(settings, "fontSize", layout.fontSizeRange.start.toDouble(),
+            layout.fontSizeRange.endInclusive.toDouble(), label)
         if (settings.has("fontType")) validateOptionalString(settings, "fontType", label)
         validateNumber(settings, "bodyFontWeight", 100.0, 900.0, label)
         validateNumber(settings, "lineHeight", ReaderThemeSettings.LINE_HEIGHT_RANGE.start.toDouble(),

@@ -403,8 +403,10 @@ fun PillSlider(
                     scaleY = motionState.scale
                     if (motionEnabled) {
                         val velocity = motionState.velocity / rangeLength.coerceAtLeast(0.0001f) / 10f
-                        scaleX /= 1f - (velocity * 0.75f).coerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (velocity * 0.25f).coerceIn(-0.2f, 0.2f)
+                        val stretch = (abs(velocity) * .75f).coerceAtMost(.20f)
+                        scaleX *= 1f + stretch
+                        scaleY /= 1f + stretch * .55f
+                        rotationZ = velocity.coerceIn(-.25f, .25f) * if (isLtr) 12f else -12f
                     }
                 },
                 onDrawSurface = { drawRect(thumbScrim) }

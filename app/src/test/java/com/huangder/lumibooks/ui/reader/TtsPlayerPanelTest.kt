@@ -152,6 +152,18 @@ class TtsPlayerPanelTest {
         compose.onNode(hasText(label(R.string.tts_pause_long)) and submenu).assertIsSelected()
     }
 
+    @Test fun dimmingPreservesLineBand() {
+        highlightStyle.value = TtsHighlightStyle.LINE_BAND
+        show()
+        more(R.string.tts_expand_controls)
+        compose.onNodeWithText(label(R.string.line_guide_dim), substring = true).performScrollTo().performClick()
+        compose.onNode(hasText(label(R.string.line_guide_dim_high)) and hasAnyAncestor(hasTestTag("menu-submenu"))).performClick()
+        compose.runOnIdle {
+            assertEquals(TtsHighlightStyle.LINE_BAND.copy(depth = 3), highlightStyle.value)
+            assertEquals(highlightStyle.value, TtsHighlightStyle.decode(highlightStyle.value.stored))
+        }
+    }
+
     @Test fun moreMenuLetsTheReaderChangeHighlightStyle() {
         show()
         more(R.string.tts_expand_controls)

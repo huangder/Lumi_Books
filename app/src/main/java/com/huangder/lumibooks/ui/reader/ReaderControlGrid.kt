@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.domain.model.ReaderLayoutTarget
 import androidx.compose.animation.core.Animatable
 import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
 import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
@@ -117,12 +118,13 @@ internal class ReaderControlBinding(
     val pageLabel: String,
     val chapterTitle: String,
     /** Opens the customization pages; null hides the More menu entry. */
-    val onCustomize: (() -> Unit)?
+    val onCustomize: (() -> Unit)?,
+    val layoutTarget: ReaderLayoutTarget = ReaderLayoutTarget.READER_LAYOUT
 ) {
     /** Same binding with the reading position shown by the catalog and info modules. */
     fun withInfo(progressPercent: Float, pageLabel: String, chapterTitle: String) = ReaderControlBinding(
         kind, isAvailable, isActive, perform, sliderValue, onSliderChange,
-        progressPercent, pageLabel, chapterTitle, onCustomize
+        progressPercent, pageLabel, chapterTitle, onCustomize, layoutTarget
     )
 }
 
@@ -482,12 +484,12 @@ private fun ReaderSliderModule(
     enabled: Boolean,
     modifier: Modifier
 ) {
-    val spec = control.sliderSpec() ?: return
+    val spec = control.sliderSpec(binding.layoutTarget) ?: return
     val vertical = moduleSize == ReaderControlSize.TALL
     val external = binding.sliderValue(control)
     var fraction by remember { mutableFloatStateOf(spec.toFraction(external)) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(external) { if (!dragging) fraction = spec.toFraction(external) }
+    LaunchedEffect(external, spec) { if (!dragging) fraction = spec.toFraction(external) }
     val value by remember(spec) { derivedStateOf { spec.fromFraction(fraction) } }
     val latestChange by rememberUpdatedState(binding.onSliderChange)
     val haptics = LocalHapticFeedback.current

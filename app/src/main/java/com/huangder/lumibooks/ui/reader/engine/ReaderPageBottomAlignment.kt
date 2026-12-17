@@ -100,7 +100,11 @@ private fun lastInkLine(text: CharSequence, layout: Layout): Int {
  * heading moved to the next page) stay as they are, because spreading that
  * much space would open visibly large gaps.
  */
-internal fun applyReaderPageBottomAlignment(page: Spannable, metrics: ReaderPageTextMetrics) {
+internal fun applyReaderPageBottomAlignment(
+    page: Spannable,
+    metrics: ReaderPageTextMetrics,
+    onlyExcessGap: Boolean = false
+) {
     page.getSpans(0, page.length, ReaderPageBottomAlignSpan::class.java).forEach(page::removeSpan)
     if (page.isEmpty() || metrics.width <= 0 || metrics.height <= 0) return
     val target = metrics.height - BOTTOM_SAFETY_PX
@@ -115,6 +119,8 @@ internal fun applyReaderPageBottomAlignment(page: Spannable, metrics: ReaderPage
     val bodyLine = (metrics.paint.fontMetricsInt.let { it.descent - it.ascent } *
         metrics.lineSpacingMultiplier + metrics.lineSpacingExtra).coerceAtLeast(1f)
     if (slack > bodyLine * 2f) return
+    // Keep natural line spacing unless reflow has left a whole unused row.
+    if (onlyExcessGap && slack < bodyLine) return
 
     // Spacer rows (paragraph spacing) already have a fixed height owned by
     // ParagraphLineHeightSpan; only text lines followed by another line receive extra space.

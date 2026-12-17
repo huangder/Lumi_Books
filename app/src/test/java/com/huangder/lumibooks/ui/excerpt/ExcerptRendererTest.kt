@@ -87,14 +87,14 @@ class ExcerptRendererTest {
         assertFalse(runs[0].sideways)
     }
 
-    @Test fun originalFreeStylesKeepRecordedHeightsAndDefaultPixels() {
+    @Test fun freeStylesKeepWenKaiHeightsAndDefaultPixels() {
         val heights = mapOf(
-            ExcerptStyle.READER to 964,
-            ExcerptStyle.CALENDAR to 1335,
-            ExcerptStyle.CLASSIC to 1356,
-            ExcerptStyle.ILLUSTRATION to 964,
-            ExcerptStyle.ILLUSTRATION_EDGE to 964,
-            ExcerptStyle.COVER to 964
+            ExcerptStyle.READER to 754,
+            ExcerptStyle.CALENDAR to 1115,
+            ExcerptStyle.CLASSIC to 1210,
+            ExcerptStyle.ILLUSTRATION to 754,
+            ExcerptStyle.ILLUSTRATION_EDGE to 754,
+            ExcerptStyle.COVER to 754
         )
         for ((style, height) in heights) {
             val implicit = ExcerptRenderer.prepare(context, request, style)
@@ -108,7 +108,7 @@ class ExcerptRendererTest {
             assertTrue("Defaults must preserve pixels for $style", original.sameAs(withDefaults))
             original.recycle(); withDefaults.recycle()
         }
-        assertEquals(1465, ExcerptRenderer.prepare(context,
+        assertEquals(1309, ExcerptRenderer.prepare(context,
             request.copy(bookTitle = "The Art of Reading 阅读的艺术"), ExcerptStyle.CLASSIC).height)
     }
 }

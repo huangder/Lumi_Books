@@ -135,6 +135,8 @@ object AnnotationNoteEditPlanner {
         endLocatorJson = null,
         selectedText = text.substring(start, end),
         note = if (keepNote) note.note else "",
+        photos = if (keepNote) note.photos else emptyList(),
+        syncId = "",
         isNote = keepNote && note.isNoteEntry
     )
 

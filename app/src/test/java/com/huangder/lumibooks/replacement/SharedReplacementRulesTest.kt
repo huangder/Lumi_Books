@@ -12,6 +12,60 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SharedReplacementRulesTest {
+    @Test fun dragBetweenGroupsPreservesHiddenRulesAndDefaults() {
+        val prefs = mutablePreferencesOf()
+        SharedReplacementRules.changeDefaults(prefs) {
+            it.copy(groups = setOf("广告", "空组"), groupOrder = listOf("广告", "空组", ""),
+                rules = listOf(rename.copy(group = "广告"), removeAds.copy(enabled = true)))
+        }
+        SharedReplacementRules.changeDefaults(prefs) {
+            it.dropRule("child:ads", listOf("group:广告", "group:空组", "child:ads", "group:"))
+        }
+        val saved = SharedReplacementRules.defaults(prefs)
+        assertEquals("空组", saved.rules.single { it.id == "ads" }.group)
+        assertTrue(saved.rules.single { it.id == "ads" }.defaultOn)
+        val folded = saved.visibleRuleKeys(setOf("广告"))
+        assertEquals(listOf("group:广告", "group:空组", "child:ads"), folded)
+        SharedReplacementRules.changeDefaults(prefs) {
+            it.dropRule("child:ads", listOf("group:广告", "child:ads", "group:空组"))
+        }
+        val moved = SharedReplacementRules.defaults(prefs)
+        assertEquals(listOf("ads", "rename"), moved.rules.map { it.id })
+        assertTrue(moved.rules.all { it.group == "广告" })
+        SharedReplacementRules.updateDefinition(prefs, moved.rules.first().copy(defaultOn = false))
+        assertFalse(SharedReplacementRules.read(prefs, "new").rules.first().enabled)
+    }
+
+    @Test fun groupDefaultsRespectBookOverridesAndRestore() {
+        val prefs = mutablePreferencesOf()
+        SharedReplacementRules.update(prefs, "old") { it.copy(enabled = false).upsert(removeAds) }
+        SharedReplacementRules.changeDefaults(prefs) { it.upsert(removeAds.copy(enabled = true, group = "广告")) }
+        assertTrue(SharedReplacementRules.read(prefs, "new").enabled)
+        assertFalse(SharedReplacementRules.read(prefs, "old").enabled)
+        SharedReplacementRules.update(prefs, "old") { it.copy(restoreDefaults = true) }
+        assertTrue(SharedReplacementRules.read(prefs, "old").rules.single().enabled)
+    }
+
+    @Test fun groupAndChildOrderSurviveReload() {
+        val prefs = mutablePreferencesOf()
+        val rules = listOf(rename.copy(group = "甲"), removeAds.copy(group = "甲"), rename.copy(id = "third"))
+        SharedReplacementRules.changeDefaults(prefs) { it.copy(rules = rules)
+            .arrangeChildren("甲", listOf("ads", "rename")).arrangeGroups(listOf("", "甲")) }
+        val saved = SharedReplacementRules.read(prefs, "book")
+        assertEquals(listOf("", "甲"), saved.orderedGroups())
+        assertEquals(listOf("third", "ads", "rename"), saved.rules.map { it.id })
+    }
+
+    @Test fun nestedQuoteTransferAndMalformedParagraphs() {
+        val rule = ReplacementRule("quote", nestedQuotes = true, group = "排版")
+        val decoded = ReplacementRuleTransfer.decode(ReplacementRuleTransfer.encode(listOf(rule))).single()
+        assertEquals(rule.copy(enabled = false), decoded)
+        val input = "他说“我可不是“坏”人”\n“未闭合“内层”\n“正常‘原文’”"
+        val result = ReplacementProgram(listOf(rule)).apply(input)
+        assertEquals("他说“我可不是‘坏’人”\n“未闭合“内层”\n“正常‘原文’”", result.display)
+        assertEquals(2, result.stages.single().size)
+    }
+
     private val rename = ReplacementRule("rename", name = "改名", find = "小明", replacement = "阿明", regex = true)
     private val removeAds = ReplacementRule("ads", find = "广告", enabled = false)
 

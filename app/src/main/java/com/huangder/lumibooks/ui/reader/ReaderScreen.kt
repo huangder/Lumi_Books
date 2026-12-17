@@ -1,5 +1,7 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.components.LumiMorphText
+import androidx.compose.ui.focus.onFocusChanged
 import com.huangder.lumibooks.util.readerLetterSpacingEm
 import com.huangder.lumibooks.util.parser.ReaderArt
 import androidx.compose.runtime.key
@@ -61,6 +63,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.combinedClickable
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -185,6 +188,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -513,8 +517,9 @@ internal fun isContinuousSingleImageChapter(
 }
 
 /** Canvas 引擎注释气泡状态：注释正文 + 锚点在窗口中的坐标（像素）。 */
-private data class ReaderFootnoteBubble(
+internal data class ReaderFootnoteBubble(
     val text: String,
+    val entries: List<com.huangder.lumibooks.domain.model.Note> = emptyList(),
     val anchorWindowX: Float,
     val anchorWindowY: Float
 )
@@ -987,7 +992,7 @@ internal class ContinuousSelectableTextView(context: Context) : RoundedHighlight
     private fun annotationAt(x: Float, y: Float): com.huangder.lumibooks.domain.model.Note? {
         val offset = characterOffsetAt(x, y) ?: return null
         return savedAnnotations.firstOrNull { note ->
-            (note.type == "highlight" || note.type == "underline") &&
+            (note.isNoteEntry || note.type == "highlight" || note.type == "underline") &&
                 offset >= note.startPosition && offset < note.endPosition
         }
     }
@@ -1385,6 +1390,7 @@ private fun ReaderScreenContent(
         hasImageBackground = selectedReaderBackgroundForTheme?.type == ReaderBackgroundType.IMAGE
     )
     val storedNotes by viewModel.notes.collectAsState()
+    val latestMarkerNotes = rememberUpdatedState(storedNotes)
     val replacementRules by viewModel.replacementRules.collectAsState()
     val replacementBookLayoutNotes by viewModel.replacementBookLayoutNotes.collectAsState()
     val hasReplacementRules = replacementRules.enabled && replacementRules.rules.any { it.enabled }
@@ -2414,6 +2420,7 @@ private fun ReaderScreenContent(
     var noteInputText by remember { mutableStateOf("") }
 
     // 自定义选择菜单状态（null = 不显示）
+    var copyFeedback by remember { mutableIntStateOf(0) }
     var selectionState by remember { mutableStateOf<SelectionState?>(null) }
     LaunchedEffect(isContinuousScrollMode) {
         if (isContinuousScrollMode) selectionState = null
@@ -2428,6 +2435,7 @@ private fun ReaderScreenContent(
     // 每次拖拽结束后自增，触发 SelectionMenuOverlay 重置入场动画
     var menuReappearKey by remember { mutableStateOf(0) }
     // Dictionary app picker: after tapping Dictionary, switch from action chips to PROCESS_TEXT app chips.
+    var choosingHighlight by remember(selectionState) { mutableStateOf(false) }
     var showDictionaryAppPicker by remember { mutableStateOf(false) }
     var dictionaryLookupText by remember { mutableStateOf("") }
     var localDictionaryQuery by remember(bookId) { mutableStateOf<String?>(null) }
@@ -2439,6 +2447,7 @@ private fun ReaderScreenContent(
     var showReplaceInput by remember { mutableStateOf(false) }
     var replaceSelection by remember { mutableStateOf<ReplaceSelectionInfo?>(null) }
     fun resetSelectionSubmenus() {
+        choosingHighlight = false
         showDictionaryAppPicker = false
         showMenuSettings = false
         dictionaryLookupText = ""
@@ -3612,7 +3621,8 @@ private fun ReaderScreenContent(
                     },
                     onNoteMarker = { noteText, anchorWindowX, anchorWindowY ->
                         footnoteBubble = ReaderFootnoteBubble(
-                            text = noteText,
+                            text = "",
+                            entries = markerEntries(noteText, latestMarkerNotes.value),
                             anchorWindowX = anchorWindowX,
                             anchorWindowY = anchorWindowY
                         )
@@ -3662,6 +3672,10 @@ private fun ReaderScreenContent(
                 if (activeEpubSession != null && (epubFontReady || epubInitialFontReady)) {
                 androidx.compose.runtime.key(epubRetryToken) {
                 EpubWebViewReader(
+                    onNoteMarker = { ids, x, y ->
+                        val entries = markerEntries(ids, storedNotes)
+                        if (entries.isNotEmpty()) footnoteBubble = ReaderFootnoteBubble("", entries, x, y)
+                    },
                     session = activeEpubSession,
                     twoPageSpread = bookLayoutSpreadEligible,
                     orientationSpreadEnabled = uiState.twoPageSpreadEnabled && !eInkMode,
@@ -4083,6 +4097,7 @@ private fun ReaderScreenContent(
                     marginTop = uiState.marginTopDp,
                     marginBottom = uiState.marginBottomDp,
                     paragraphSpacing = uiState.paragraphSpacing,
+                    paragraphSpacingOverridden = activeThemeSettings.publisherParagraphSpacingOverride != null,
                     firstLineIndent = uiState.firstLineIndent,
                     bionicReadingEnabled = effectiveBionicReadingEnabled,
                     lineGuideEnabled = effectiveLineGuide,
@@ -4123,7 +4138,8 @@ private fun ReaderScreenContent(
                     },
                     onNoteMarkerClick = { noteText, anchorWindowX, anchorWindowY ->
                         footnoteBubble = ReaderFootnoteBubble(
-                            text = noteText,
+                            text = "",
+                            entries = markerEntries(noteText, latestMarkerNotes.value),
                             anchorWindowX = anchorWindowX,
                             anchorWindowY = anchorWindowY
                         )
@@ -4358,7 +4374,8 @@ private fun ReaderScreenContent(
                                 val location = IntArray(2)
                                 view.getLocationInWindow(location)
                                 footnoteBubble = ReaderFootnoteBubble(
-                                    text = noteText,
+                                    text = "",
+                                    entries = markerEntries(noteText, latestMarkerNotes.value),
                                     anchorWindowX = location[0] + x,
                                     anchorWindowY = location[1] + y
                                 )
@@ -6219,7 +6236,19 @@ private fun ReaderScreenContent(
         selectionState = null
         clearActiveTextSelection()
     }
+    ReaderCopyFeedback(copyFeedback) { copyFeedback = 0 }
+    BackHandler(enabled = choosingHighlight) { choosingHighlight = false }
     SelectionMenuOverlay(
+        showColorPicker = choosingHighlight,
+        onChooseHighlight = { choosingHighlight = true },
+        onColorPicked = { slot ->
+            selectionForAction()?.let { selection ->
+                createSelectionAnnotation(viewModel, selection, "highlight", slot)?.let { annotationTagState.quickTarget = it to false }
+            }
+            selectionState = null
+            resetSelectionSubmenus()
+            clearActiveTextSelection()
+        },
         state = selectionState.takeIf { localDictionaryQuery == null },
         readerTheme = renderingTheme,
         glassBackdrop = activeReaderGlassBackdrop,
@@ -6348,6 +6377,7 @@ private fun ReaderScreenContent(
             val text = fresh?.selectedText ?: selectionForAction()?.selectedText ?: return@SelectionMenuOverlay
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("selected", text))
+            copyFeedback++
             selectionState = null
             clearActiveTextSelection()
         },
@@ -6355,7 +6385,7 @@ private fun ReaderScreenContent(
             // 🔥 查看/修改笔记：打开 NoteInputSheet 预填原笔记文字
             val existing = selectionForAction()?.existingNote
             if (existing != null) {
-                editingNote = existing
+                editingNote = storedNotes.firstOrNull { it.syncId == existing.syncId } ?: existing
                 noteInputText = existing.note
                 showNoteInput = true
             }
@@ -7915,7 +7945,7 @@ private fun AutoReadingControl(
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text(speedLabel, color = contentColor, fontSize = AppType.Footnote,
                                         modifier = Modifier.weight(1f))
-                                    Text("${"%.2f".format(java.util.Locale.ROOT, previewSpeed)}x",
+                                    LumiMorphText("${"%.2f".format(java.util.Locale.ROOT, previewSpeed)}x",
                                         color = contentColor.copy(alpha = 0.72f), fontSize = AppType.Caption)
                                 }
                                 com.huangder.lumibooks.ui.components.PillSlider(
@@ -7957,7 +7987,7 @@ private fun AutoReadingControl(
 }
 
 /** 底部菜单胶囊入场时长（毫秒） */
-private const val READER_MENU_CAPSULE_ENTER_MILLIS = 250
+private const val READER_MENU_CAPSULE_ENTER_MILLIS = 325
 
 /** 底部三个功能胶囊之间的入场错位（毫秒），只做轻微错开，不串行等待 */
 private const val READER_MENU_CAPSULE_STAGGER_MILLIS = 45L
@@ -8434,8 +8464,8 @@ internal fun CatalogCapsule(
     ) {
         AnimatedVisibility(
             visible = isDragging,
-            enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(100)),
+            enter = if (LocalMotionEnabled.current) fadeIn(tween(120)) else EnterTransition.None,
+            exit = if (LocalMotionEnabled.current) fadeOut(tween(100)) else ExitTransition.None,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset(y = (-44).dp)
@@ -8539,7 +8569,7 @@ internal fun CatalogCapsule(
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.reader_toc), fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, color = leftColor)
                 Spacer(Modifier.weight(1f))
-                Text(formatReadingProgressPercent(displayProgress), fontSize = AppType.Footnote, fontWeight = FontWeight.Bold, color = rightColor)
+                DragPercent(displayProgress, isDragging, rightColor)
             }
         }
 
@@ -8823,6 +8853,7 @@ internal fun ContinuousScrollReaderContent(
     paragraphSpacing: Float,
     firstLineIndent: Float,
     bionicReadingEnabled: Boolean,
+    paragraphSpacingOverridden: Boolean = false,
     lineGuideEnabled: Boolean = false,
     lineGuideDimLevel: Int = 2,
     contentRevision: Long,
@@ -8999,7 +9030,7 @@ internal fun ContinuousScrollReaderContent(
         comicModeEnabled, fontSize, bodyFontWeight, lineHeight, letterSpacingDp, paragraphSpacing, firstLineIndent,
         textAlignment, readerTypeface, chineseMode, bionicReadingEnabled, marginTop, marginBottom,
         readerDensity, (LocalAppBaseDensity.current ?: LocalDensity.current).fontScale,
-        if (comicModeEnabled) 0 else viewportHeightPx)
+        if (comicModeEnabled) 0 else viewportHeightPx, paragraphSpacingOverridden)
     val currentChapterLayoutKey by rememberUpdatedState(chapterLayoutKey)
     // A decoded chapter waiting for scrolling to stop belongs to the layout that requested it.
     val pendingFullChapterUpgrades = remember(chapterCount, chapterLayoutKey) {
@@ -10303,7 +10334,7 @@ internal fun updateContinuousAnnotations(
         val end = note.endPosition.coerceIn(0, content.length)
         if (start < end && note.hasReaderNoteMarker()) {
             val markerEnd = readerNoteMarkerEnd(content, start, end)
-            content.setSpan(ReaderNoteMarkerSpan(note.note, note.endPosition), markerEnd - 1, markerEnd,
+            content.setSpan(ReaderNoteMarkerSpan(note.syncId.ifBlank { if (note.id == 0L) note.note else note.id.toString() }, note.endPosition), markerEnd - 1, markerEnd,
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         if (start < end) {
@@ -10318,7 +10349,7 @@ internal fun updateContinuousAnnotations(
                 val color = runCatching { android.graphics.Color.parseColor(note.color) }
                     .getOrDefault(0x40FFEB3B)
                 content.setSpan(
-                    ReaderHighlightSpan(color),
+                    ReaderHighlightSpan(color, frame = note.type == "frame"),
                     start,
                     end,
                     Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -10918,6 +10949,8 @@ internal fun TxtTocRulesPane(
     modifier: Modifier = Modifier,
     onEditingChange: (Boolean) -> Unit = {}
 ) {
+    val discovery = com.huangder.lumibooks.ui.discovery()
+    LaunchedEffect(Unit) { discovery.read("toc") }
     val defaultRuleName = stringResource(R.string.txt_toc_rule_default_name)
     val defaultChapterRegex = stringResource(R.string.txt_toc_rule_default_chapter_regex)
     var chapterRegex by remember { mutableStateOf(defaultChapterRegex) }
@@ -10989,7 +11022,8 @@ internal fun TxtTocRulesPane(
             )
             TxtTocRuleOption(
                 title = stringResource(R.string.txt_toc_rule_auto_title),
-                description = stringResource(R.string.txt_toc_rule_auto_description),
+                description = diagnostics.singleOrNull { it.accepted }?.ruleName
+                    ?: stringResource(R.string.txt_toc_rule_auto_description),
                 selected = currentRuleId == "auto",
                 enabled = !isChanging,
                 onClick = { onApply(null) }
@@ -11931,30 +11965,20 @@ private fun ReaderSelectionNoteSheet(
         availableTags = availableTags,
         onTagsChange = { tags = it },
         onCreateTag = viewModel::createAnnotationTag,
-        onConfirm = {
-            if (editingNote != null) {
-                if (editingNote.note != noteText) {
-                    viewModel.updateNote(editingNote.copy(note = noteText, isNote = true, tags = tags))
-                } else {
-                    viewModel.updateNoteTags(editingNote.syncId, tags)
-                }
-            } else {
-                val selection = pendingSelection ?: return@NoteInputSheet
-                viewModel.addNote(
-                    selectedText = selection.selectedText,
-                    noteText = noteText,
-                    chapterIndex = selection.chapterIndex,
-                    startPosition = selection.startPosition,
-                    endPosition = selection.endPosition,
-                    color = DefaultReaderHighlightColorWithAlpha,
-                    startLocatorJson = selection.startLocatorJson,
-                    endLocatorJson = selection.endLocatorJson,
-                    isNote = true,
-                    tags = tags
+        editedNote = editingNote,
+        saveDraft = { draft ->
+            val note = editingNote ?: checkNotNull(pendingSelection).let { selection ->
+                com.huangder.lumibooks.domain.model.Note(
+                    bookId = "", chapterIndex = selection.chapterIndex,
+                    startPosition = selection.startPosition, endPosition = selection.endPosition,
+                    selectedText = selection.selectedText, note = noteText, color = draft.color,
+                    startLocatorJson = selection.startLocatorJson, endLocatorJson = selection.endLocatorJson,
+                    createdAt = System.currentTimeMillis()
                 )
             }
-            onConfirmed()
+            viewModel.saveEditedNote(draft.update(note, noteText, tags), editingNote == null)
         },
+        onConfirm = onConfirmed,
         onDismiss = onDismissed
     )
 }
@@ -11987,7 +12011,7 @@ internal data class SelectionState(
     val startLocatorJson: String? = null,
     val endLocatorJson: String? = null
 ) {
-    val hasHighlight: Boolean get() = overlappingHighlights.isNotEmpty()
+    val hasHighlight: Boolean get() = overlappingHighlights.any { it.type == "highlight" }
     val hasUnderline: Boolean get() = overlappingUnderlines.isNotEmpty()
     val hasNote: Boolean get() = (overlappingHighlights + overlappingUnderlines).any { it.isNoteEntry }
     val existingNote: com.huangder.lumibooks.domain.model.Note?
@@ -12003,7 +12027,7 @@ private fun selectionAnnotationNotes(
     val directAnnotation = info.annotation.takeIf { info.annotationOnly }
     if (directAnnotation != null) {
         return when (directAnnotation.type) {
-            "highlight" -> listOf(directAnnotation) to emptyList()
+            "frame", "note", "highlight" -> listOf(directAnnotation) to emptyList()
             "underline" -> emptyList<com.huangder.lumibooks.domain.model.Note>() to listOf(directAnnotation)
             else -> emptyList<com.huangder.lumibooks.domain.model.Note>() to emptyList()
         }
@@ -12038,14 +12062,14 @@ private fun selectionStateForReaderInfo(
     )
 }
 
-private fun createSelectionAnnotation(viewModel: ReaderViewModel, selection: SelectionState, type: String): String? {
+private fun createSelectionAnnotation(viewModel: ReaderViewModel, selection: SelectionState, type: String, slot: Int = 0): String? {
     return viewModel.addNote(
         selectedText = selection.selectedText,
         noteText = "",
         chapterIndex = selection.chapterIndex,
         startPosition = selection.charStart,
         endPosition = selection.charEnd,
-        color = readerHighlightColorReference(0, type),
+        color = readerHighlightColorReference(slot, type),
         startLocatorJson = selection.startLocatorJson,
         endLocatorJson = selection.endLocatorJson,
         type = type
@@ -12159,7 +12183,8 @@ private fun findOverlappingNotes(
     selEnd: Int,
     type: String
 ): List<com.huangder.lumibooks.domain.model.Note> = notes.filter { note ->
-    note.chapterIndex == chapterIndex && note.type == type &&
+    note.chapterIndex == chapterIndex && (note.type == type ||
+        (type == "highlight" && note.type in listOf("frame", "note"))) &&
         note.startPosition < selEnd && note.endPosition > selStart
 }
 
@@ -12271,6 +12296,39 @@ private enum class SelectionMenuMode {
 private const val SELECTION_PILL_STAGGER_MILLIS = 90L
 
 @Composable
+internal fun ReaderCopyFeedback(event: Int, clear: () -> Unit) {
+    val motion = LocalMotionEnabled.current
+    val visibility = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    LaunchedEffect(event) {
+        visibility.targetState = event != 0
+        if (event != 0) {
+            delay(1150L)
+            clear()
+        }
+    }
+    if (event != 0 || visibility.currentState || !visibility.isIdle) {
+        Popup(alignment = Alignment.BottomCenter, properties = PopupProperties(focusable = false,
+            dismissOnClickOutside = false, dismissOnBackPress = false)) {
+            Box(Modifier.navigationBarsPadding().padding(bottom = 32.dp, top = 6.dp, start = 6.dp, end = 6.dp)) {
+                AnimatedVisibility(visibleState = visibility,
+                    enter = if (motion) fadeIn(tween(175)) + slideInVertically(spring(.79f, 345f)) { it / 2 } +
+                        scaleIn(spring(.73f, 365f), initialScale = .72f) else EnterTransition.None,
+                    exit = if (motion) fadeOut(tween(210)) + slideOutVertically(tween(235, easing = AppEasing.Accelerate)) { it / 3 } +
+                        scaleOut(tween(235, easing = AppEasing.Accelerate), targetScale = .80f) else ExitTransition.None) {
+                    Row(Modifier
+                        .background(AppColors.CardBg, CircleShape).padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        com.huangder.lumibooks.ui.components.SuccessTick(AppColors.Accent)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.reader_copy_done), color = AppColors.TextPrimary, fontSize = AppType.BodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun SelectionMenuOverlay(
     state: SelectionState?,
     readerTheme: String,
@@ -12301,6 +12359,7 @@ internal fun SelectionMenuOverlay(
     onEditUnderlineTags: () -> Unit = {},
     onReplace: () -> Unit = {},
     onMenuSettings: () -> Unit = {},
+    onChooseHighlight: (() -> Unit)? = null,
     onColorPicked: (Int) -> Unit = {},
     onChangeHighlightColor: (Int) -> Unit = {},
     onChangeUnderlineColor: (Int) -> Unit = {},
@@ -12308,18 +12367,29 @@ internal fun SelectionMenuOverlay(
     onDeleteHighlight: () -> Unit = {},
     onDeleteUnderline: () -> Unit = {}
 ) {
-    if (state == null) return
-    // Hide the menu while selection handles are being dragged; re-enter at the updated position.
-    if (isDragging) return
-
-    val menuMode = when {
+    val visible = state != null && !isDragging
+    val animateMenu = LocalMotionEnabled.current
+    val presence = remember { Animatable(if (animateMenu) 0f else 1f) }
+    var last by remember { mutableStateOf<SelectionState?>(null) }
+    if (visible) SideEffect { last = state }
+    LaunchedEffect(visible, animateMenu) {
+        if (!animateMenu) presence.snapTo(if (visible) 1f else 0f)
+        else if (visible) presence.animateTo(1f, spring(.78f, 320f))
+        else if (presence.value > 0f) presence.animateTo(0f, tween(LumiMotion.MenuExitMillis, easing = AppEasing.Accelerate))
+        if (!visible) last = null
+    }
+    val state = (if (visible) state else last.takeIf { animateMenu }) ?: return
+    val requestedMode = when {
         showDictionaryAppPicker -> SelectionMenuMode.DictionaryApps
         showColorPicker -> SelectionMenuMode.ColorPicker
         showSettings -> SelectionMenuMode.Settings
         else -> SelectionMenuMode.Actions
     }
 
-    val highlightColors = ReaderHighlightPalette
+
+    var previousMode by remember { mutableStateOf(requestedMode) }
+    if (visible) SideEffect { previousMode = requestedMode }
+    val menuMode = if (visible) requestedMode else previousMode
 
     // Match menu colors to the reader background.
     val menuBg = when (readerTheme) {
@@ -12339,7 +12409,7 @@ internal fun SelectionMenuOverlay(
     val textMeasurer = rememberTextMeasurer()
     val annotationRowCount = (if (state.hasHighlight) 1 else 0) + (if (state.hasUnderline) 1 else 0)
     // A stale or unresolved annotation must never collapse the overlay to 0 x 0.
-    val showAnnotationActionsOnly = state.annotationOnly && annotationRowCount > 0
+    val showAnnotationActionsOnly = state.annotationOnly && annotationRowCount > 0 && !state.hasNote
     // 普通行菜单项：隐藏选区已存在的标注类型；带笔记时"笔记"换成"查看笔记"
     val visibleMenuActions = if (showAnnotationActionsOnly) emptyList() else {
         selectionMenuItems.visibleActions(isTxtBook, state.hasHighlight, state.hasUnderline)
@@ -12503,19 +12573,19 @@ internal fun SelectionMenuOverlay(
     // Keep the menu within screen bounds; allow horizontal scroll when actions or app names exceed width.
     val animMenuWidthDp by animateDpAsState(
         targetValue = targetMenuWidth,
-        animationSpec = spring(dampingRatio = 0.76f, stiffness = 380f),
+        animationSpec = VisualMotion.physical(VisualMotion.Feel.Settle, animateMenu),
         label = "menuWidth"
     )
     val animMenuHeightDp by animateDpAsState(
         targetValue = targetMenuHeight,
-        animationSpec = spring(dampingRatio = 0.76f, stiffness = 380f),
+        animationSpec = VisualMotion.physical(VisualMotion.Feel.Soft, animateMenu),
         label = "menuHeight"
     )
 
     val screenWidthPx  = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
     val menuWidthPx    = with(density) { animMenuWidthDp.toPx() }
-    val menuHeightPx   = with(density) { targetMenuHeight.toPx() }
+    val menuHeightPx   = with(density) { animMenuHeightDp.toPx() }
     val menuGapPx      = with(density) { 14.dp.toPx() }
     val screenEdgePx   = with(density) { 12.dp.toPx() }
 
@@ -12527,9 +12597,10 @@ internal fun SelectionMenuOverlay(
     val aboveY = state.selTopY - menuHeightPx - menuGapPx
     val belowY = state.selBottomY + menuGapPx
     val maxMenuY = (screenHeightPx - menuHeightPx - screenEdgePx).coerceAtLeast(screenEdgePx)
+    val finalHeight = with(density) { targetMenuHeight.toPx() }
     val menuY = when {
-        aboveY >= screenEdgePx -> aboveY
-        belowY <= maxMenuY -> belowY
+        state.selTopY - finalHeight - menuGapPx >= screenEdgePx -> aboveY.coerceAtLeast(screenEdgePx)
+        belowY + finalHeight <= screenHeightPx - screenEdgePx -> belowY.coerceAtMost(maxMenuY)
         selCenterY > screenHeightPx * 0.5f -> aboveY.coerceIn(screenEdgePx, maxMenuY)
         else -> belowY.coerceIn(screenEdgePx, maxMenuY)
     }
@@ -12550,23 +12621,47 @@ internal fun SelectionMenuOverlay(
                     // action/menu children below remain interactive.
             )
         }
+        val moving by remember { derivedStateOf { presence.value < .99f } }
+        val sampling = com.kyant.backdrop.LocalBackdropSamplingScale
+        androidx.compose.runtime.CompositionLocalProvider(
+            sampling provides if (moving && animateMenu) VisualMotion.MovingGlassScale else sampling.current
+        ) {
         AnimatedContent(
             targetState = menuMode,
             transitionSpec = {
-                (fadeIn(tween(durationMillis = 170, delayMillis = 55)) +
+                if (!animateMenu) (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                else
+                (fadeIn(tween(durationMillis = 210, delayMillis = 55)) +
                     scaleIn(
                         initialScale = 0.92f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f)
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 325f)
                     )).togetherWith(
                     fadeOut(tween(durationMillis = 140)) +
                         scaleOut(
                             targetScale = 0.92f,
                             animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
                         )
-                ).using(SizeTransform(clip = false))
+                ).using(null)
             },
             modifier = Modifier
                 .offset { IntOffset(menuX.toInt(), menuY.toInt()) }
+                .graphicsLayer {
+                    val p = presence.value
+                    val above = menuY < selCenterY
+                    val x = ((selCenterX - menuX) / menuWidthPx.coerceAtLeast(1f)).coerceIn(.08f, .92f)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(x, if (above) 1f else 0f)
+                    scaleX = .48f + .52f * p
+                    scaleY = .36f + .64f * p + .36f * p * (1f - p)
+                    translationY = (if (above) 19.dp else (-19).dp).toPx() * (1f - p)
+                    alpha = (p * 1.55f).coerceIn(0f, 1f)
+                }
+                .then(if (visible) Modifier else Modifier.clearAndSetSemantics { }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                .changes.forEach { it.consume() }
+                        }
+                    })
                 .width(animMenuWidthDp)
                 // 用 heightIn 而不是固定 height：万一实测行高略大于估算值，菜单也能自然撑开
                 .heightIn(min = animMenuHeightDp),
@@ -12582,27 +12677,8 @@ internal fun SelectionMenuOverlay(
                     glassBackdrop = glassBackdrop,
                     forceSolidSurface = forceSolidSurface
                 ) {
-                    // Color picker submenu: six color dots with manual spacing.
-                    Row(
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = SELECTION_MENU_ROW_VERTICAL_PADDING_DP.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        highlightColors.forEachIndexed { index, (_, color) ->
-                            if (index > 0) Spacer(Modifier.width(14.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .clickable(
-                                        indication = null,
-                                        interactionSource = remember { MutableInteractionSource() }
-                                    ) { onColorPicked(index) }
-                            )
-                        }
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+                        HighlightSwatches(null, menuText, onColorPicked, expanded = menuMode == SelectionMenuMode.ColorPicker)
                     }
                 }
 
@@ -12680,7 +12756,7 @@ internal fun SelectionMenuOverlay(
                                         onExcerpt = onExcerpt.takeIf { SelectionMenuAction.EXCERPT in supportedActions && selectionMenuItems.isVisible(SelectionMenuAction.EXCERPT) },
                                         onRemove = onDeleteHighlight
                                     )
-                                    MenuChip(stringResource(R.string.annotation_tags), menuText, onEditHighlightTags)
+                                    MenuChip(stringResource(R.string.annotation_tags), menuText, onClick = onEditHighlightTags)
                                 }
                             }
                             pillIndex++
@@ -12712,7 +12788,7 @@ internal fun SelectionMenuOverlay(
                                         onExcerpt = onExcerpt.takeIf { SelectionMenuAction.EXCERPT in supportedActions && selectionMenuItems.isVisible(SelectionMenuAction.EXCERPT) },
                                         onRemove = onDeleteUnderline
                                     )
-                                    MenuChip(stringResource(R.string.annotation_tags), menuText, onEditUnderlineTags)
+                                    MenuChip(stringResource(R.string.annotation_tags), menuText, onClick = onEditUnderlineTags)
                                 }
                             }
                             pillIndex++
@@ -12737,6 +12813,8 @@ internal fun SelectionMenuOverlay(
                             ) {
                                 SelectionMenuInlineRow(
                                     items = actionItems,
+                                    highlightIndex = visibleMenuActions.indexOf(SelectionMenuAction.HIGHLIGHT),
+                                    onChooseHighlight = onChooseHighlight,
                                     menuText = menuText,
                                     dividerColor = dividerColor,
                                     showGear = hasAnnotationGear,
@@ -12752,6 +12830,7 @@ internal fun SelectionMenuOverlay(
                     }
                 }
             }
+        }
         }
     }
     }
@@ -13029,7 +13108,7 @@ private fun MenuDivider(color: Color) {
 }
 
 @Composable
-private fun MenuChip(label: String, textColor: Color, onClick: () -> Unit) {
+private fun MenuChip(label: String, textColor: Color, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val horizontalPadding = if (LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current) 14.dp else 16.dp
     // 字号与 SelectionMenuMetrics 的行高推算共用同一常量，避免菜单高度与文字脱节
     Text(
@@ -13039,7 +13118,8 @@ private fun MenuChip(label: String, textColor: Color, onClick: () -> Unit) {
         color = textColor,
         modifier = Modifier
             .clip(AppRoundedCornerShape(16.dp))
-            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onClick() }
+            .combinedClickable(indication = null, interactionSource = remember { MutableInteractionSource() },
+                onLongClick = onHold, onClick = onClick)
             .padding(horizontal = horizontalPadding, vertical = SELECTION_MENU_CHIP_VERTICAL_PADDING_DP.dp)
     )
 }
@@ -13062,57 +13142,48 @@ private fun SelectionMenuPill(
     wrapWidth: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    // Entry: the glass condenses in place, fading in and sharpening from a blur while it
-    // swells from 0.82 with a slight overshoot and drifts down a few dp into position.
     val motionEnabled = LocalMotionEnabled.current
-    val blurEntry = !LocalReduceTransparency.current && android.os.Build.VERSION.SDK_INT >= 31
-    val enterAlpha = remember(reappearKey) { Animatable(if (motionEnabled) 0f else 1f) }
-    val enterScale = remember(reappearKey) { Animatable(if (motionEnabled) 0.82f else 1f) }
-    val enterTranslateY = remember(reappearKey) { Animatable(if (motionEnabled) -6f else 0f) }
-    val enterBlur = remember(reappearKey) { Animatable(if (motionEnabled && blurEntry) 8f else 0f) }
+    val enter = remember(reappearKey) { Animatable(if (motionEnabled && enterDelayMillis > 0) 0f else 1f) }
     val pillShape = AppRoundedCornerShape(height / 2)
-    LaunchedEffect(reappearKey) {
-        if (!motionEnabled) return@LaunchedEffect
-        if (enterDelayMillis > 0) delay(delayMillis(enterDelayMillis))
-        launch { enterAlpha.animateTo(1f, tween(140)) }
-        launch { enterScale.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
-        launch { enterTranslateY.animateTo(0f, tween(200, easing = FastOutSlowInEasing)) }
-        launch { enterBlur.animateTo(0f, tween(180, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(reappearKey, motionEnabled) {
+        if (!motionEnabled) enter.snapTo(1f)
+        else if (enter.value == 0f) {
+            delay(delayMillis(enterDelayMillis))
+            enter.animateTo(1f, spring(.80f, 370f))
+        }
     }
     // A frosted veil (white on light pages, black on dark ones) keeps the page text behind
     // the capsule from competing with the menu labels.
     val veilAlpha = if (menuBg.luminance() < 0.5f) 0.5f else 0.6f
-    LiquidGlassSurface(
-        shape = pillShape,
-        fallbackColor = menuBg,
-        backdrop = glassBackdrop,
-        contentScrimColor = menuBg.copy(alpha = veilAlpha),
-        forceFallback = forceSolidSurface,
-        // Blur the capsule separately: blurring the already hollow shadow with it
-        // would spread shadow pixels back into the translucent glass during entry.
-        decorationModifier = Modifier.graphicsLayer {
-            val blurPx = enterBlur.value.dp.toPx()
-            renderEffect = if (blurPx > 0.5f) {
-                androidx.compose.ui.graphics.BlurEffect(blurPx, blurPx, androidx.compose.ui.graphics.TileMode.Decal)
-            } else null
-        },
-        modifier = modifier
-            .then(if (wrapWidth) Modifier.widthIn(max = width) else Modifier.width(width))
-            // 行高按系统字体缩放推导，避免大字体下 chip 文字被固定高度裁掉
-            .heightIn(min = height)
-            .graphicsLayer {
-                scaleX = enterScale.value
-                scaleY = enterScale.value
-                translationY = enterTranslateY.value.dp.toPx()
-                alpha = if (hidden) 0f else enterAlpha.value
-                shape = pillShape
-                clip = false
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
-            }
-            .selectionMenuOuterShadow(pillShape, dark = menuBg.luminance() < 0.5f),
-        contentAlignment = Alignment.Center
+    val lowResolution by remember(reappearKey) { derivedStateOf { enter.value < .99f } }
+    val sampling = com.kyant.backdrop.LocalBackdropSamplingScale
+    androidx.compose.runtime.CompositionLocalProvider(
+        sampling provides if (lowResolution && motionEnabled) VisualMotion.MovingGlassScale else sampling.current
     ) {
-        content()
+        LiquidGlassSurface(
+            shape = pillShape,
+            fallbackColor = menuBg,
+            backdrop = glassBackdrop,
+            contentScrimColor = menuBg.copy(alpha = veilAlpha),
+            forceFallback = forceSolidSurface,
+            modifier = modifier
+                .then(if (wrapWidth) Modifier.widthIn(max = width) else Modifier.width(width))
+                // 行高按系统字体缩放推导，避免大字体下 chip 文字被固定高度裁掉
+                .heightIn(min = height)
+                .graphicsLayer {
+                    scaleX = .86f + .14f * enter.value
+                    scaleY = .74f + .26f * enter.value
+                    translationY = 8.dp.toPx() * (1f - enter.value)
+                    alpha = if (hidden) 0f else enter.value.coerceIn(0f, 1f)
+                    shape = pillShape
+                    clip = false
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                }
+                .selectionMenuOuterShadow(pillShape, dark = menuBg.luminance() < 0.5f),
+            contentAlignment = Alignment.Center
+        ) {
+            content()
+        }
     }
 }
 
@@ -13123,6 +13194,8 @@ private fun SelectionMenuPill(
  */
 @Composable
 private fun SelectionMenuInlineRow(
+    highlightIndex: Int,
+    onChooseHighlight: (() -> Unit)?,
     items: List<Pair<String, () -> Unit>>,
     menuText: Color,
     dividerColor: Color,
@@ -13134,7 +13207,9 @@ private fun SelectionMenuInlineRow(
     Layout(
         modifier = modifier,
         content = {
-            items.forEach { (label, action) -> MenuChip(label, menuText, action) }
+            items.forEachIndexed { index, (label, action) ->
+                MenuChip(label, menuText, if (index == highlightIndex) onChooseHighlight else null, action)
+            }
             repeat((items.size - 1).coerceAtLeast(0)) { MenuDivider(dividerColor) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(SELECTION_MENU_MORE_GAP_DP.dp))
@@ -13245,41 +13320,29 @@ internal fun SelectionAnnotationRow(
             MenuDivider(dividerColor)
             Spacer(Modifier.width(8.dp))
         }
-        ReaderHighlightPalette.forEachIndexed { index, (_, color) ->
-            if (index > 0) Spacer(Modifier.width(10.dp))
-            val isCurrentColor = readerHighlightSlotForColor(currentColor) == index
-            val colorLabel = stringResource(R.string.annotation_tag_color_number, index + 1)
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .semantics { contentDescription = colorLabel; selected = isCurrentColor }
-                    .then(if (isCurrentColor) Modifier.border(2.dp, menuText, CircleShape) else Modifier)
-                    .clip(CircleShape)
-                    .background(color)
-                    .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onColorChange(index) }
-            )
-        }
+        HighlightSwatches(readerHighlightSlotForColor(currentColor), menuText, onColorChange)
         Spacer(Modifier.width(6.dp))
         MenuDivider(dividerColor)
         Spacer(Modifier.width(6.dp))
         onExcerpt?.let { excerpt ->
-            MenuChip(stringResource(R.string.excerpt_title), menuText, excerpt)
+            MenuChip(stringResource(R.string.excerpt_title), menuText, onClick = excerpt)
             MenuDivider(dividerColor)
         }
-        MenuChip(removeLabel, menuText, onRemove)
+        MenuChip(removeLabel, menuText, onClick = onRemove)
     }
 }
 
 @Composable
-private fun UnderlineStyleButton(
+internal fun UnderlineStyleButton(
     mode: Int,
     selected: Boolean,
     color: Color,
+    targetSize: androidx.compose.ui.unit.Dp = 26.dp,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(26.dp)
+            .size(targetSize)
             .then(if (selected) Modifier.border(1.5.dp, color, AppRoundedCornerShape(6.dp)) else Modifier)
             .clip(AppRoundedCornerShape(6.dp))
             .semantics {
@@ -13430,13 +13493,16 @@ internal fun NoteInputSheet(
     title: String? = null,
     placeholder: String? = null,
     footer: String? = null,
-    onCreateTag: (suspend (String) -> Unit)? = null
+    onCreateTag: (suspend (String) -> Unit)? = null,
+    editedNote: com.huangder.lumibooks.domain.model.Note? = null,
+    saveDraft: (suspend (NoteDraft) -> Unit)? = null
 ) {
     if (!visible) return
 
     var windowCloseRequested by remember { mutableStateOf(false) }
     val sheetContent: @Composable () -> Unit = {
         NoteInputSheetContent(
+            editedNote = editedNote, saveDraft = saveDraft,
             requestClose = requestClose || windowCloseRequested,
             glassBackdrop = glassBackdrop,
             forceSolid = keepReaderViewport && glassBackdrop == null,
@@ -13464,6 +13530,8 @@ internal fun NoteInputSheet(
 
 @Composable
 private fun NoteInputSheetContent(
+    editedNote: com.huangder.lumibooks.domain.model.Note?,
+    saveDraft: (suspend (NoteDraft) -> Unit)?,
     requestClose: Boolean,
     glassBackdrop: Backdrop?,
     forceSolid: Boolean,
@@ -13485,7 +13553,13 @@ private fun NoteInputSheetContent(
     val keyboard = LocalSoftwareKeyboardController.current
     var isClosing by remember { mutableStateOf(false) }
     var showTagSheet by remember { mutableStateOf(false) }
-    val predictiveBackProgress = ConfigurableBottomSheetBackHandler { isClosing = true }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val draft = remember { saveDraft?.let { NoteDraft(context.applicationContext, editedNote) } }
+    DisposableEffect(draft) { onDispose { draft?.discard() } }
+    val predictiveBackProgress = ConfigurableBottomSheetBackHandler {
+        if (draft?.expanded == true) draft.expanded = false else if (draft?.busy != true) isClosing = true
+    }
 
     LaunchedEffect(Unit) {
         sheetOffset.snapTo(1f)
@@ -13494,8 +13568,8 @@ private fun NoteInputSheetContent(
         keyboard?.show()
     }
 
-    LaunchedEffect(requestClose) {
-        if (requestClose && !isClosing) isClosing = true
+    LaunchedEffect(requestClose, draft?.busy) {
+        if (requestClose && !isClosing && draft?.busy != true) isClosing = true
     }
 
     LaunchedEffect(isClosing) {
@@ -13514,11 +13588,12 @@ private fun NoteInputSheetContent(
                         alpha = 0.20f * (1f - sheetOffset.value.coerceIn(0f, 1f))
                     )
                 )
-                .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { isClosing = true }
+                .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { if (draft?.busy != true) isClosing = true }
         )
 
         LiquidGlassSheetContainer(
-            modifier = adaptiveSheetFrame(heightFraction = 0.9f, maxHeight = 420.dp, maxWidth = 600.dp)
+            modifier = adaptiveSheetFrame(heightFraction = if (draft == null) 0.9f else null,
+                maxHeight = if (draft != null) 560.dp else 420.dp, maxWidth = 600.dp)
                 .materialBottomSheetMotion(
                     entryOffset = sheetOffset.value,
                     predictiveBackProgress = predictiveBackProgress
@@ -13531,12 +13606,12 @@ private fun NoteInputSheetContent(
             backdrop = glassBackdrop,
             forceFallback = forceSolid
         ) {
-            Column(Modifier.fillMaxSize().padding(top = 2.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     LiquidGlassIconButton(
                         imageVector = AppIcons.X,
                         contentDescription = stringResource(R.string.cancel),
-                        onClick = { isClosing = true },
+                        onClick = { if (draft?.busy != true) isClosing = true },
                         size = 44.dp,
                         iconSize = 20.dp,
                         contentColor = AppColors.TextPrimary,
@@ -13547,8 +13622,16 @@ private fun NoteInputSheetContent(
                         imageVector = AppIcons.Check,
                         contentDescription = stringResource(R.string.confirm),
                         onClick = {
-                            onConfirm()
-                            isClosing = true
+                            if (draft != null && saveDraft != null) {
+                                draft.run(scope) {
+                                    draft.commit(saveDraft)
+                                    onConfirm()
+                                    isClosing = true
+                                }
+                            } else {
+                                onConfirm()
+                                isClosing = true
+                            }
                         },
                         size = 44.dp,
                         iconSize = 20.dp,
@@ -13561,9 +13644,10 @@ private fun NoteInputSheetContent(
 
                 Spacer(Modifier.height(AppSpace.md))
 
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f, fill = draft == null).verticalScroll(rememberScrollState())) {
                     androidx.compose.foundation.text.BasicTextField(
                         value = initialText,
+                        enabled = draft?.busy != true,
                         onValueChange = onTextChange,
                         textStyle = androidx.compose.ui.text.TextStyle(fontSize = AppType.BodySmall, color = AppColors.TextPrimary),
                         cursorBrush = SolidColor(AppColors.Accent),
@@ -13573,14 +13657,20 @@ private fun NoteInputSheetContent(
                         } },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 200.dp)
                             .clip(AppRoundedCornerShape(12.dp)).background(AppColors.BgGray)
-                            .padding(14.dp).focusRequester(focusRequester),
+                            .padding(14.dp).onFocusChanged { if (it.isFocused) draft?.expanded = false }
+                            .focusRequester(focusRequester),
                         maxLines = 10
                     )
-                    AnnotationTagChips(tags, onEdit = { keyboard?.hide(); showTagSheet = true }, modifier = Modifier.padding(top = 8.dp), bleedStart = AppSpace.lg)
+                    if (draft != null) NotePhotoStrip(draft.photos, draft)
+                    AnnotationTagChips(tags, onEdit = if (draft != null) null else { { keyboard?.hide(); showTagSheet = true } }, modifier = Modifier.padding(top = 8.dp), bleedStart = AppSpace.lg)
                     if (footer != null) {
                         Spacer(Modifier.height(12.dp))
                         Text(footer, fontSize = AppType.Caption, color = AppColors.TextSecondary)
                     }
+                }
+                if (draft != null) {
+                    if (draft.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = AppColors.Accent)
+                    NoteTools(draft, forceSolid) { showTagSheet = true }
                 }
             }
         }
@@ -13924,6 +14014,7 @@ internal fun HighlightNoteItem(
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                NotePhotoStrip(item.photos)
                 if (item.note.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -14033,7 +14124,7 @@ private fun SelectionHandle(
  * 阴影保持大羽化但有足够对比度以分辨气泡边缘。
  */
 @Composable
-private fun ReaderFootnoteBubbleOverlay(
+internal fun ReaderFootnoteBubbleOverlay(
     footnote: ReaderFootnoteBubble,
     progress: Float,
     rootWindowPosition: Offset,
@@ -14147,6 +14238,18 @@ private fun FootnoteBubbleText(
 ) {
     // Keep notes readable even when the book uses a small reading font.
     val noteFontSize = (fontSizeSp * 0.92f).coerceAtLeast(16f)
+    if (footnote.entries.isNotEmpty()) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            footnote.entries.forEach { entry ->
+                if (entry.note.isNotBlank()) Text(entry.note, color = contentColor,
+                    fontSize = noteFontSize.sp, lineHeight = (noteFontSize * 1.7f).sp)
+                NotePhotoStrip(entry.photos)
+                AnnotationTagChips(entry.tags)
+            }
+        }
+        return
+    }
     Text(
         text = footnote.text,
         color = contentColor,

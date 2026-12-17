@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.StatFs
 import com.huangder.lumibooks.BuildConfig
+import com.huangder.lumibooks.edition.EditionAppThemeBackup
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -17,6 +18,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FilterOutputStream
 import java.io.OutputStream
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipEntry
@@ -45,7 +47,21 @@ class BackupArchiveManager @Inject constructor(
     }
 
     private suspend fun writeArchive(outputUri: Uri, checksum: MessageDigest?) = withContext(Dispatchers.IO) {
-        val bundle = snapshotManager.capture()
+        val staging = Files.createTempDirectory(context.cacheDir.toPath(), "backup_theme_").toFile()
+        try {
+            val themeFiles = EditionAppThemeBackup.capture(context, staging)
+            val bundle = snapshotManager.capture(includeSpacePhotoLibrary = true, appThemeFiles = themeFiles)
+            writeArchive(outputUri, checksum, bundle)
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    private suspend fun writeArchive(
+        outputUri: Uri,
+        checksum: MessageDigest?,
+        bundle: PortableSnapshotBundle
+    ): BackupArchiveResult {
         val entries = mutableListOf<ArchiveEntryMetadata>()
         val rawOutput = context.contentResolver.openOutputStream(outputUri, "wt")
             ?: error("Unable to open backup destination")
@@ -86,7 +102,7 @@ class BackupArchiveManager @Inject constructor(
             zip.writeBytes(MANIFEST_PATH, manifest)
         }
         com.huangder.lumibooks.reading.journal.ReadingJournalSettings.recordBackup(context)
-        BackupArchiveResult(counting.count, entries.size)
+        return BackupArchiveResult(counting.count, entries.size)
     }
 
     suspend fun restore(inputUri: Uri): BackupArchiveResult = operations.withLock { restoreArchive(inputUri) }
@@ -126,7 +142,14 @@ class BackupArchiveManager @Inject constructor(
             val assetFiles = snapshot.assets.associate { asset ->
                 asset.id to safeTarget(extracted, asset.archivePath)
             }
-            snapshotManager.apply(snapshot, assetFiles, replace = true)
+            val themeFiles = AppThemeBackup.restoreFiles(snapshot.assets, assetFiles)
+            if (themeFiles.isEmpty()) {
+                snapshotManager.apply(snapshot, assetFiles, replace = true)
+            } else {
+                EditionAppThemeBackup.restore(context, themeFiles) {
+                    snapshotManager.apply(snapshot, assetFiles, replace = true, restoreAppThemes = true)
+                }
+            }
             BackupArchiveResult(archive.length(), listed.length())
         } finally {
             workDir.deleteRecursively()

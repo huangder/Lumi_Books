@@ -46,14 +46,14 @@ fun BottomSheetContainer(
                 enter = if (motionEnabled) {
                     slideInVertically(
                         animationSpec = tween(LumiMotion.SheetEnterMillis, easing = AppEasing.Smooth)
-                    ) { it } + fadeIn(animationSpec = tween(300))
+                    ) { it } + fadeIn(animationSpec = tween(LumiMotion.SheetEnterMillis))
                 } else {
                     fadeIn(animationSpec = tween(140))
                 },
                 exit = if (motionEnabled) {
                     slideOutVertically(
                         animationSpec = tween(LumiMotion.SheetExitMillis, easing = AppEasing.Accelerate)
-                    ) { it } + fadeOut(animationSpec = tween(200))
+                    ) { it } + fadeOut(animationSpec = tween(LumiMotion.SheetExitMillis))
                 } else {
                     fadeOut(animationSpec = tween(160))
                 },

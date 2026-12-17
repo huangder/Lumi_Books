@@ -1,0 +1,10 @@
+<resources>
+    <string name="note_tool_frame">圓角框</string>
+    <string name="note_tool_photos">相片</string>
+    <string name="note_tool_tags">標籤</string>
+    <string name="note_tool_count">【相片】%1$d 張</string>
+    <string name="note_tool_missing">相片無法顯示</string>
+    <string name="note_tool_error">儲存失敗，請重試</string>
+    <string name="note_tool_limit">每則筆記最多加入 9 張相片</string>
+    <string name="note_tool_color">顏色 %1$d</string>
+</resources>

@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -127,7 +128,7 @@ internal fun ComposerStickerSheet(
     motion: Boolean,
     onPick: (StickerPayload) -> Unit,
     onLockedPick: (SpaceSticker) -> Unit,
-    onDragOutStart: (StickerPayload, Offset) -> Unit,
+    onDragOutStart: (StickerPayload, Offset, ImageBitmap?) -> Unit,
     onDragOut: (Offset) -> Unit,
     onDragOutEnd: (Offset) -> Unit,
     onDismiss: () -> Unit
@@ -154,6 +155,9 @@ internal fun ComposerStickerSheet(
         }
     }
 
+    val collections = rememberStickerCollections()
+    var target by remember { mutableStateOf(FAVORITES) }
+    var organizing by remember { mutableStateOf(false) }
     val pickState = rememberUpdatedState(onPick)
     val lockedState = rememberUpdatedState(onLockedPick)
     val startState = rememberUpdatedState(onDragOutStart)
@@ -163,15 +167,16 @@ internal fun ComposerStickerSheet(
         TrayActions(
             tap = { cell ->
                 when {
+                    organizing -> collections.toggle(target, cell.key)
                     cell.locked && cell.payload is StickerPayload.Catalog -> lockedState.value(cell.payload.sticker)
                     else -> pickState.value(cell.payload)
                 }
             },
-            dragStart = { cell, at ->
+            dragStart = { cell, at, preview ->
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 draggingKey = cell.key
                 dragPhase = DRAG_ACTIVE
-                startState.value(cell.payload, at)
+                startState.value(cell.payload, at, preview)
             },
             drag = { at -> moveState.value(at) },
             dragEnd = { at ->
@@ -185,6 +190,7 @@ internal fun ComposerStickerSheet(
     val tabs = remember(stickers, showMine) {
         buildList {
             add(TrayTab.Recent)
+            add(TrayTab.Saved)
             if (showMine) add(TrayTab.Mine)
             val firstByCategory = LinkedHashMap<String, SpaceSticker>()
             stickers.forEach { firstByCategory.putIfAbsent(it.category, it) }
@@ -213,8 +219,25 @@ internal fun ComposerStickerSheet(
         colors = colors,
         glass = glass,
         onDismiss = onDismiss,
+        headerActions = {
+            com.huangder.lumibooks.ui.components.LiquidGlassTextButton(
+                stringResource(if (organizing) R.string.space_done else R.string.space_organize),
+                onClick = {
+                    organizing = !organizing
+                    if (!organizing) selectedKey = TrayTab.Saved.key
+                    else if (currentTab == TrayTab.Saved && collections.packs[target].isNullOrEmpty()) {
+                        selectedKey = tabs.firstOrNull { it is TrayTab.Category }?.key
+                    }
+                },
+                modifier = Modifier.height(44.dp)
+            )
+        },
         away = { away.value }
     ) {
+        if (organizing || currentTab == TrayTab.Saved) {
+            PackBar(collections, target) { target = it }
+        }
+        val membership = collections.packs[target].orEmpty()
         // The tray is sized to its rows, so the sheet wraps it with no empty band underneath;
         // when the sheet is capped the tray gives way and scrolls.
         BoxWithConstraints(
@@ -246,9 +269,17 @@ internal fun ComposerStickerSheet(
                     label = "composerStickerTab",
                     modifier = Modifier.fillMaxSize()
                 ) { tab ->
-                    val cells = remember(tab.key, stickers, imported, unlocked, recentCells) {
+                    val cells = remember(tab.key, stickers, imported, unlocked, recentCells, if (tab == TrayTab.Saved) membership else null) {
                         when (tab) {
                             TrayTab.Recent -> recentCells
+                            TrayTab.Saved -> membership.toList().asReversed().mapNotNull { key ->
+                                val id = key.substringAfter(':')
+                                when {
+                                    key.startsWith("c:") -> catalogById[id]?.let { catalogCell(it, unlocked) }
+                                    key.startsWith("i:") && showMine -> importedById[id]?.let { importedCell(it) }
+                                    else -> null
+                                }
+                            }
                             TrayTab.Mine -> imported.map { importedCell(it) }
                             is TrayTab.Category -> stickers.filter { it.category == tab.category }.map { catalogCell(it, unlocked) }
                         }
@@ -257,20 +288,25 @@ internal fun ComposerStickerSheet(
                         Box(Modifier.fillMaxSize().padding(AppSpace.lg), contentAlignment = Alignment.Center) {
                             Text(
                                 stringResource(
-                                    if (tab == TrayTab.Mine) R.string.space_composer_mine_empty else R.string.space_sticker_recent_empty
+                                    when (tab) {
+                                        TrayTab.Saved -> R.string.space_pack_empty
+                                        TrayTab.Mine -> R.string.space_composer_mine_empty
+                                        else -> R.string.space_sticker_recent_empty
+                                    }
                                 ),
                                 color = colors.inkSoft, fontSize = AppType.BodySmall,
                                 lineHeight = 20.sp, textAlign = TextAlign.Center
                             )
                         }
                     } else {
-                        StickerGrid(cells, columns, palette, motion, draggingKey, actions)
+                        StickerGrid(cells, columns, palette, motion, draggingKey, actions, if (organizing) membership else null)
                     }
                 }
             }
         }
         Text(
-            stringResource(R.string.space_sticker_hint),
+            if (organizing) stringResource(R.string.space_pack_hint, target.ifEmpty { stringResource(R.string.filter_favorites) })
+            else stringResource(R.string.space_sticker_hint),
             color = AppColors.TextSecondary, fontSize = AppType.Caption2, lineHeight = 16.sp,
             textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -304,6 +340,10 @@ private sealed interface TrayTab {
 
     object Recent : TrayTab {
         override val key = "recent"
+    }
+
+    object Saved : TrayTab {
+        override val key = "saved"
     }
 
     object Mine : TrayTab {
@@ -341,12 +381,13 @@ private fun importedCell(sticker: ImportedSticker) = TrayCell(
 
 private class TrayActions(
     val tap: (TrayCell) -> Unit,
-    val dragStart: (TrayCell, Offset) -> Unit,
+    val dragStart: (TrayCell, Offset, ImageBitmap?) -> Unit,
     val drag: (Offset) -> Unit,
     val dragEnd: (Offset) -> Unit
 )
 
 private class CoordsHolder {
+    var preview: ImageBitmap? = null
     var coords: LayoutCoordinates? = null
 
     fun toRoot(local: Offset): Offset {
@@ -413,7 +454,8 @@ private fun StickerGrid(
     palette: TrayPalette,
     motion: Boolean,
     draggingKey: String?,
-    actions: TrayActions
+    actions: TrayActions,
+    membership: Set<String>?
 ) {
     val gridState = rememberLazyGridState()
     // An upward flick only becomes a drag-out once the tray cannot scroll any further that way.
@@ -428,6 +470,7 @@ private fun StickerGrid(
             StickerCell(
                 cell = cell,
                 hidden = cell.key == draggingKey,
+                checked = membership?.contains(cell.key),
                 palette = palette,
                 motion = motion,
                 actions = actions,
@@ -441,6 +484,7 @@ private fun StickerGrid(
 private fun StickerCell(
     cell: TrayCell,
     hidden: Boolean,
+    checked: Boolean?,
     palette: TrayPalette,
     motion: Boolean,
     actions: TrayActions,
@@ -466,7 +510,7 @@ private fun StickerCell(
             }
             // Same coordinate space as the gesture below, so positions map to the root exactly.
             .onPlaced { holder.coords = it }
-            .pointerInput(cell.key, cell.locked) {
+            .then(if (checked != null) Modifier.clickable { actions.tap(cell) } else Modifier.pointerInput(cell.key, cell.locked) {
                 stickerGestures(
                     cell = cell,
                     holder = holder,
@@ -474,11 +518,11 @@ private fun StickerCell(
                     onPressed = { pressed = it },
                     actions = actions
                 )
-            }
+            })
             .semantics {
                 role = Role.Button
                 contentDescription = description
-                onClick { actions.tap(cell); true }
+                if (checked != null) selected = checked else onClick { actions.tap(cell); true }
             },
         contentAlignment = Alignment.Center
     ) {
@@ -494,8 +538,15 @@ private fun StickerCell(
                 desaturate = cell.locked,
                 shadowColor = palette.stickerShadow,
                 shadowOffset = 1.dp,
-                decodeSize = 256
+                decodeSize = 256,
+                onRendered = { holder.preview = it }
             )
+            if (checked != null) {
+                Icon(if (checked) AppIcons.CheckCircle else AppIcons.Heart.regular,
+                    contentDescription = null, tint = if (checked) AppColors.Accent else AppColors.TextSecondary,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(20.dp)
+                        .background(AppColors.CardBg, CircleShape))
+            }
             if (cell.locked) {
                 Box(
                     Modifier
@@ -574,7 +625,7 @@ private suspend fun PointerInputScope.stickerGestures(
                     }
                 } else {
                     var last = holder.toRoot(lastLocal)
-                    actions.dragStart(cell, last)
+                    actions.dragStart(cell, last, holder.preview)
                     var ended = false
                     try {
                         while (true) {
@@ -676,6 +727,7 @@ private fun TabCellView(
     onClick: () -> Unit
 ) {
     val label = when (tab) {
+        TrayTab.Saved -> stringResource(R.string.filter_favorites)
         TrayTab.Recent -> stringResource(R.string.space_sticker_recent)
         TrayTab.Mine -> stringResource(R.string.space_sticker_mine)
         is TrayTab.Category -> categoryName(tab.category)
@@ -705,6 +757,7 @@ private fun TabCellView(
         val iconAlpha = if (selected || colors.eInk) 1f else 0.78f
         Box(Modifier.size(TabIcon).graphicsLayer { alpha = iconAlpha }, contentAlignment = Alignment.Center) {
             when (tab) {
+                TrayTab.Saved -> Icon(AppIcons.Heart.resolve(selected), null, tint = ink, modifier = Modifier.size(20.dp))
                 TrayTab.Recent -> ClockGlyph(ink, Modifier.size(20.dp))
                 TrayTab.Mine -> {
                     val first = imported.firstOrNull()

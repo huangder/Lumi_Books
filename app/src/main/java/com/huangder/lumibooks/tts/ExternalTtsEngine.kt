@@ -6,20 +6,24 @@ import android.os.HandlerThread
 import com.huangder.lumibooks.data.local.DataStoreManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
+import android.os.SystemClock
+import com.huangder.lumibooks.BuildConfig
+import com.huangder.lumibooks.util.diagnostics.DiagnosticLoggerRegistry
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -78,15 +82,23 @@ class ExternalTtsEngine @Inject constructor(
     @Volatile
     private var listener: TtsPlaybackListener? = null
     private var sessionJob: Job? = null
-    private var progressJob: Job? = null
-    private var activityJob: Job? = null
     private var renderActivity: RenderedAudioActivity? = null
     private var currentSessionId = 0L
-
-    // Prefetch state is only touched on engineDispatcher (a single audio HandlerThread).
-    private val prefetchQueue = ArrayDeque<PrefetchItem>()
-    private var prefetchWorker: Job? = null
-    private var inFlightPrefetch: InFlightPrefetch? = null
+    private val upcoming = ArrayDeque<ExternalPcmSentence>()
+    private val output = Mutex()
+    private var writer: Job? = null
+    private var lastBoundaryMs: Long? = null
+    @Volatile private var current: ExternalPcmSentence? = null
+    private val requests by lazy {
+        ExternalPcmQueue(scope, audioCache::contains) { key, text, settings ->
+            flow {
+                val start = SystemClock.elapsedRealtime()
+                val pcm = httpClient.synthesizeAsPcm(settings, text)
+                emitAll(audioCache.writeThrough(key, pcm, cacheLimitBytes()))
+                diagnostic("external_synthesis", SystemClock.elapsedRealtime() - start)
+            }.flowOn(Dispatchers.IO)
+        }
+    }
 
     @Volatile
     private var activeUtteranceId: String? = null
@@ -96,9 +108,6 @@ class ExternalTtsEngine @Inject constructor(
 
     @Volatile
     private var lastReportedFrame = -1L
-
-    @Volatile
-    private var completedPcmFrameCount = 0L
 
     @Volatile
     private var pauseRequested = false
@@ -140,47 +149,36 @@ class ExternalTtsEngine @Inject constructor(
         ensureAudioInitialized()
         withContext(engineDispatcher) {
             try {
-                cancelCurrentSession()
-                val sessionId = ++currentSessionId
                 val settings = effectiveSettings()
-                val resolvedCacheKey = audioCache.createKey(settings, text)
-                val cachedFrames = audioCache.frameCount(resolvedCacheKey)
-                val resumeFrame = if (cacheKey == resolvedCacheKey && cachedFrames > 0L) {
-                    startFrame.coerceIn(0L, cachedFrames - 1L)
+                val key = audioCache.createKey(settings, text)
+                val next = upcoming.firstOrNull()
+                val sentence = if (next != null && next.id == utteranceId && next.key == key &&
+                    startFrame == 0L && current?.done == true) {
+                    upcoming.removeFirst()
                 } else {
-                    0L
-                }
-
-                audioPlayer.setOnFocusLost {
-                    reportActiveProgressAsync()
-                    renderActivity?.pause()
-                    activeUtteranceId?.let { listener?.onPlaybackActivity(it, false) }
-                    scope.launch { listener?.onPlaybackInterrupted() }
-                }
-                if (cachedFrames == 0L) claimPrefetch(resolvedCacheKey)
-                activeUtteranceId = utteranceId
-                activeCacheKey = resolvedCacheKey
-                lastReportedFrame = -1L
-                completedPcmFrameCount = 0L
-                pauseRequested = false
-
-                sessionJob = scope.launch {
-                    playSession(
-                        sessionId = sessionId,
-                        text = text,
-                        utteranceId = utteranceId,
-                        settings = settings,
-                        cacheKey = resolvedCacheKey,
-                        startFrame = resumeFrame,
-                        useCachedAudio = cachedFrames > 0L
-                    )
-                }
-                progressJob = scope.launch {
-                    while (isActive && currentSessionId == sessionId) {
-                        delay(PROGRESS_INTERVAL_MS)
-                        reportActiveProgress(sessionId)
+                    val keepPrepared = current?.done == true && upcoming.isEmpty() && current?.settings == settings
+                    cancelCurrentSession()
+                    if (!keepPrepared) clearPrefetch()
+                    val frames = audioCache.frameCount(key)
+                    val resume = if (key == cacheKey && frames > 0) startFrame.coerceIn(0L, frames - 1) else 0L
+                    audioPlayer.setOnFocusLost {
+                        pauseRequested = true
+                        reportActiveProgressAsync()
+                        renderActivity?.pause()
+                        activeUtteranceId?.let { listener?.onPlaybackActivity(it, false) }
+                        listener?.onPlaybackInterrupted()
                     }
+                    audioPlayer.setAllowConcurrentPlayback(dataStoreManager.ttsAllowConcurrentPlayback.first())
+                    if (!audioPlayer.prepare()) throw ExternalTtsException.Network(
+                        IllegalStateException("Audio focus is unavailable")
+                    )
+                    ExternalPcmSentence(utteranceId, key, text, settings, resume).also { enqueue(it) }
                 }
+                current = sentence
+                activeUtteranceId = utteranceId
+                activeCacheKey = key
+                lastReportedFrame = -1L
+                sessionJob = scope.launch { observe(sentence, currentSessionId) }
                 Result.success(Unit)
             } catch (error: CancellationException) {
                 throw error
@@ -200,86 +198,46 @@ class ExternalTtsEngine @Inject constructor(
 
     override fun currentPcmFrameOffset(): Long {
         if (!audioInit) return 0L
-        return audioPlayer.renderedFrameOffset()
+        return current?.offset(audioPlayer.renderedFrameOffset()) ?: 0L
     }
 
     override fun currentPcmFrameCount(): Long {
-        if (!audioInit) return 0L
-        val key = activeCacheKey ?: return 0L
-        return maxOf(audioCache.frameCount(key), completedPcmFrameCount)
+        val sentence = current ?: return 0L
+        return sentence.end?.let { sentence.offset(it) } ?: audioCache.frameCount(sentence.key)
     }
 
-    override val prefetchDepth: Int = PREFETCH_DEPTH
+    override val supportsQueuedPlayback = true
+    override val maxQueuedUtterances = PREFETCH_DEPTH
+    override val prefetchDepth = PREFETCH_DEPTH
+
+    override suspend fun queueNext(text: String, utteranceId: String): Result<Unit> =
+        withContext(engineDispatcher) {
+            val settings = current?.settings
+            if (settings == null || upcoming.size >= PREFETCH_DEPTH) {
+                return@withContext Result.failure(IllegalStateException("No queue slot"))
+            }
+            val sentence = ExternalPcmSentence(utteranceId, audioCache.createKey(settings, text), text, settings)
+            upcoming.addLast(sentence)
+            enqueue(sentence)
+            Result.success(Unit)
+        }
+
+    // A visual page turn must not flush the PCM already written for the next page.
+    override suspend fun stopForPageTurn() = Unit
 
     override suspend fun prefetch(text: String) = prefetchAll(listOf(text))
 
-    /**
-     * Synthesizes the following sentences one at a time, nearest first. A request that is
-     * already running for a still-wanted sentence keeps going instead of being restarted.
-     */
+    // Explicit pauses use synthesis lookahead only. Do not write across the requested gap.
     override suspend fun prefetchAll(texts: List<String>) {
-        if (texts.none { it.isNotBlank() }) return
         ensureAudioInitialized()
         withContext(engineDispatcher) {
-            val settings = effectiveSettings()
-            val wanted = texts.asSequence()
-                .filter { it.isNotBlank() }
-                .map { PrefetchItem(audioCache.createKey(settings, it), it, settings) }
-                .distinctBy { it.key }
-                .filterNot { audioCache.contains(it.key) }
-                .toList()
-            val inFlight = inFlightPrefetch
-            if (inFlight != null && !inFlight.claimed && wanted.none { it.key == inFlight.key }) {
-                // The running request is for a sentence that is no longer upcoming.
-                prefetchWorker?.cancel()
-                prefetchWorker = null
-                inFlightPrefetch = null
-            }
-            prefetchQueue.clear()
-            prefetchQueue.addAll(wanted.filter { it.key != inFlightPrefetch?.key })
-            if (prefetchWorker?.isActive != true && prefetchQueue.isNotEmpty()) {
-                val worker = scope.launch(start = CoroutineStart.LAZY) { runPrefetchQueue() }
-                prefetchWorker = worker
-                worker.invokeOnCompletion {
-                    audioHandler.post { if (prefetchWorker === worker) prefetchWorker = null }
-                }
-                worker.start()
+            val settings = current?.settings ?: return@withContext
+            val wanted = texts.take(PREFETCH_DEPTH).associateBy { audioCache.createKey(settings, it) }
+            requests.retain(wanted.keys)
+            for ((key, text) in wanted) {
+                if (key != current?.key) requests.prepare(key, text, settings)
             }
         }
-    }
-
-    private suspend fun runPrefetchQueue() {
-        while (true) {
-            val item = prefetchQueue.removeFirstOrNull() ?: return
-            if (audioCache.contains(item.key)) continue
-            val stream = InFlightTtsPcm(
-                CoroutineScope(currentCoroutineContext()),
-                audioCache.writeThrough(item.key,
-                    httpClient.synthesizeAsPcm(item.settings, item.text), cacheLimitBytes())
-            )
-            val inFlight = InFlightPrefetch(item.key, stream)
-            inFlightPrefetch = inFlight
-            try {
-                stream.awaitCompletion()
-            } finally {
-                if (inFlightPrefetch === inFlight) inFlightPrefetch = null
-                if (!currentCoroutineContext().isActive) stream.cancel()
-            }
-        }
-    }
-
-    /** Keeps a running request alive for playback; drops a queued one playback will fetch. */
-    private fun claimPrefetch(cacheKey: String) {
-        prefetchQueue.removeAll { it.key == cacheKey }
-        inFlightPrefetch?.takeIf { it.key == cacheKey }?.claimed = true
-    }
-
-    /** Claims already-received PCM and the rest of the same request without waiting for EOF. */
-    private fun awaitPrefetchedAudio(cacheKey: String): Flow<PcmChunk>? {
-        val inFlight = inFlightPrefetch?.takeIf { it.key == cacheKey } ?: return null
-        inFlight.claimed = true
-        inFlightPrefetch = null // A later session must not claim this single-consumer stream again.
-        return inFlight.stream.chunks
     }
 
     override suspend fun pause() {
@@ -351,103 +309,106 @@ class ExternalTtsEngine @Inject constructor(
         httpClient.testConnection(dataStoreManager.externalTtsSettings.first())
     }
 
-    private suspend fun playSession(
-        sessionId: Long,
-        text: String,
-        utteranceId: String,
-        settings: ExternalTtsSettings,
-        cacheKey: String,
-        startFrame: Long,
-        useCachedAudio: Boolean
-    ) {
-        var completed = false
-        var failure: Throwable? = null
-        var readHandle: ExternalTtsAudioCache.ReadHandle? = null
-        try {
-            val cachedRead = audioCache.open(cacheKey, if (useCachedAudio) startFrame else 0L)
-            readHandle = cachedRead
-            val playbackStartFrame = if (cachedRead != null && useCachedAudio) startFrame else 0L
-            val pcmFlow = cachedRead?.chunks ?: awaitPrefetchedAudio(cacheKey)
-                ?: audioCache.writeThrough(cacheKey, httpClient.synthesizeAsPcm(settings, text), cacheLimitBytes())
-            audioPlayer.setAllowConcurrentPlayback(dataStoreManager.ttsAllowConcurrentPlayback.first())
-            if (!audioPlayer.prepare(playbackStartFrame)) {
-                throw ExternalTtsException.Network(
-                    IllegalStateException("Audio focus is unavailable")
-                )
-            }
-            if (pauseRequested) audioPlayer.pause()
-            val activity = RenderedAudioActivity(android.os.SystemClock::elapsedRealtime, audioPlayer.renderedFrameOffset())
-            renderActivity = activity
-            var startReported = false
-            activityJob = scope.launch {
-                while (currentSessionId == sessionId) {
-                    activity.update(audioPlayer.renderedFrameOffset(), pauseRequested)?.let { active ->
-                        withContext(Dispatchers.Main) {
-                            if (currentSessionId == sessionId) {
-                                if (active && !pauseRequested && !startReported) {
-                                    startReported = true
-                                    listener?.onStart(utteranceId)
-                                }
-                                listener?.onPlaybackActivity(utteranceId, active)
-                            }
+    // Serialize writes, never network requests. An unadopted sentence cannot publish callbacks.
+    private fun enqueue(sentence: ExternalPcmSentence) {
+        val previous = writer
+        val key = sentence.key
+        if (current?.key != key && upcoming.none { it !== sentence && it.key == key }) {
+            requests.prepare(key, sentence.text, sentence.settings)
+        }
+        val job = scope.launch {
+            previous?.join()
+            if (current?.failure != null || upcoming.takeWhile { it !== sentence }.any { it.failure != null }) return@launch
+            try {
+                val read = audioCache.open(key, sentence.resume)
+                val pending = requests.claim(key)
+                diagnostic("external_pcm", cacheHit = read != null)
+                read.use {
+                    val chunks = if (read != null) {
+                        pending?.cancel()
+                        read.chunks
+                    } else {
+                        if (pending == null) requests.prepare(key, sentence.text, sentence.settings)
+                        (pending ?: requests.claim(key) ?: throw ExternalTtsException.InvalidAudio).chunks
+                    }
+                    chunks.collect { chunk ->
+                        output.withLock {
+                            if (sentence.start == null) sentence.start = audioPlayer.writtenFrameCount()
+                            if (!audioPlayer.write(chunk)) throw ExternalTtsException.InvalidAudio
                         }
                     }
-                    delay(10)
                 }
+                if (sentence.start == null) throw ExternalTtsException.InvalidAudio
+                sentence.end = audioPlayer.writtenFrameCount()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                sentence.failure = error
             }
-            var chunkCount = 0
-            pcmFlow.collect { chunk ->
-                if (currentSessionId != sessionId) throw CancellationException("TTS session superseded")
-                if (chunk.isEmpty()) return@collect
-                if (!audioPlayer.write(chunk)) throw ExternalTtsException.InvalidAudio
-                chunkCount++
-            }
-            if (currentSessionId != sessionId) throw CancellationException("TTS session superseded")
-            if (chunkCount == 0) throw ExternalTtsException.InvalidAudio
-            completedPcmFrameCount = audioPlayer.writtenFrameCount()
-            if (!audioPlayer.drain()) throw ExternalTtsException.InvalidAudio
-            withContext(Dispatchers.Main) {
-                if (currentSessionId == sessionId && !pauseRequested && !startReported &&
-                    audioPlayer.renderedFrameOffset() > playbackStartFrame) {
-                    startReported = true
-                    listener?.onStart(utteranceId)
-                }
-            }
-            reportActiveProgress(sessionId, force = true)
-            completed = currentSessionId == sessionId && currentCoroutineContext().isActive
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            if (currentSessionId == sessionId && currentCoroutineContext().isActive) {
-                failure = error
-            }
-        } finally {
-            readHandle?.close()
-            finishSession(sessionId)
         }
+        writer = job
+        sentence.job = job
+    }
 
-        when {
-            completed -> withContext(Dispatchers.Main) {
-                if (currentSessionId == sessionId) listener?.onDone(utteranceId)
+    private suspend fun observe(sentence: ExternalPcmSentence, sessionId: Long) {
+        val activity = RenderedAudioActivity(SystemClock::elapsedRealtime, sentence.resume)
+        renderActivity = activity
+        var started = false
+        var lastHead = audioPlayer.renderedFrameOffset()
+        var advancedAt = SystemClock.elapsedRealtime()
+        var progressAt = advancedAt
+        try {
+            while (current === sentence) {
+                val head = audioPlayer.renderedFrameOffset()
+                val now = SystemClock.elapsedRealtime()
+                if (head != lastHead || pauseRequested) {
+                    lastHead = head
+                    advancedAt = now
+                }
+                if (!pauseRequested) {
+                    sentence.failure?.let { throw it }
+                    val frame = sentence.offset(head)
+                    activity.update(frame, false)?.let { active ->
+                        if (active && !started) {
+                            started = true
+                            lastBoundaryMs?.let { diagnostic("external_boundary_observed", now - it) }
+                            listener?.onStart(sentence.id)
+                        }
+                        listener?.onPlaybackActivity(sentence.id, active)
+                    }
+                    if (sentence.finished(head)) {
+                        lastBoundaryMs = now
+                        reportActiveProgress(sessionId, force = true)
+                        if (pauseRequested) continue
+                        sentence.done = true
+                        listener?.onPlaybackActivity(sentence.id, false)
+                        listener?.onDone(sentence.id)
+                        return
+                    }
+                    if (started && now - progressAt >= PROGRESS_INTERVAL_MS) {
+                        reportActiveProgress(sessionId)
+                        progressAt = now
+                    }
+                    if (sentence.end != null && now - advancedAt >= 80L && output.tryLock()) {
+                        try { audioPlayer.primeIfStalled(head) } finally { output.unlock() }
+                        advancedAt = now
+                    }
+                }
+                delay(5)
             }
-            failure != null && currentCoroutineContext().isActive -> withContext(Dispatchers.Main) {
-                if (currentSessionId == sessionId) listener?.onError(utteranceId, failure)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            if (current === sentence) {
+                listener?.onError(sentence.id, error)
             }
         }
     }
 
-    private fun finishSession(sessionId: Long) {
-        if (currentSessionId != sessionId) return
-        activityJob?.cancel()
-        activityJob = null
-        renderActivity = null
-        activeUtteranceId?.let { listener?.onPlaybackActivity(it, false) }
-        progressJob?.cancel()
-        progressJob = null
-        sessionJob = null
-        audioPlayer.stop()
-        activeUtteranceId = null
-        activeCacheKey = null
+    private fun diagnostic(event: String, duration: Long? = null, cacheHit: Boolean? = null) {
+        if (!BuildConfig.DIAGNOSTIC_BUILD) return
+        DiagnosticLoggerRegistry.logger?.log("tts", event, durationMs = duration,
+            attributes = if (cacheHit == null) emptyMap() else mapOf("cacheHit" to cacheHit))
     }
 
     private data class ProgressSnapshot(
@@ -462,7 +423,7 @@ class ExternalTtsEngine @Inject constructor(
         return ProgressSnapshot(
             utteranceId = utteranceId,
             cacheKey = cacheKey,
-            frameOffset = audioPlayer.renderedFrameOffset().coerceAtLeast(0L)
+            frameOffset = currentPcmFrameOffset()
         )
     }
 
@@ -470,7 +431,7 @@ class ExternalTtsEngine @Inject constructor(
         if (sessionId != null && sessionId != currentSessionId) return
         val utteranceId = activeUtteranceId ?: return
         val cacheKey = activeCacheKey ?: return
-        val frame = audioPlayer.renderedFrameOffset().coerceAtLeast(0L)
+        val frame = currentPcmFrameOffset()
         if (!force && frame == lastReportedFrame) return
         lastReportedFrame = frame
         withContext(Dispatchers.Main) {
@@ -493,12 +454,14 @@ class ExternalTtsEngine @Inject constructor(
         dataStoreManager.externalTtsCacheLimitMb.first().toLong() * BYTES_PER_MEBIBYTE
 
     private fun cancelCurrentSession() {
-        activityJob?.cancel()
-        activityJob = null
+        current?.job?.cancel()
+        upcoming.forEach { it.job?.cancel() }
+        upcoming.clear()
+        current = null
+        writer = null
+        lastBoundaryMs = null
         renderActivity = null
         activeUtteranceId?.let { listener?.onPlaybackActivity(it, false) }
-        progressJob?.cancel()
-        progressJob = null
         sessionJob?.cancel()
         sessionJob = null
         currentSessionId++
@@ -509,27 +472,7 @@ class ExternalTtsEngine @Inject constructor(
         lastReportedFrame = -1L
     }
 
-    private fun clearPrefetch() {
-        prefetchQueue.clear()
-        prefetchWorker?.cancel()
-        prefetchWorker = null
-        inFlightPrefetch?.stream?.cancel()
-        inFlightPrefetch = null
-    }
-
-    private class PrefetchItem(
-        val key: String,
-        val text: String,
-        val settings: ExternalTtsSettings
-    )
-
-    private class InFlightPrefetch(
-        val key: String,
-        val stream: InFlightTtsPcm
-    ) {
-        /** Set when playback waits for this audio, so a newer lookahead must not cancel it. */
-        var claimed = false
-    }
+    private fun clearPrefetch() = requests.retain(emptySet())
 
     private companion object {
         const val PROGRESS_INTERVAL_MS = 500L

@@ -264,9 +264,7 @@ class DetailActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        RuleManagement.REPLACEMENT -> DetailPage(stringResource(R.string.rules_replacement), onBack) {
-                            ReplacementRulesManagementDetail(viewModel)
-                        }
+                        RuleManagement.REPLACEMENT -> ReplacementRulesManagementDetail(viewModel, onBack)
                         RuleManagement.TOC -> DetailPage(stringResource(R.string.rules_toc), onBack) {
                             TxtTocRulesManagementDetail(viewModel)
                         }

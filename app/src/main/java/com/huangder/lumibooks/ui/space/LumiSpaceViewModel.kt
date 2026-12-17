@@ -317,9 +317,8 @@ class LumiSpaceViewModel @Inject constructor(
             }
             is com.huangder.lumibooks.ui.space.stickers.StickerPayload.Imported -> {
                 val file = payload.sticker.file
-                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
-                val (w, h) = com.huangder.lumibooks.ui.space.wall.WallPlacement.stickerFootprint(opts.outWidth, opts.outHeight)
+                val (w, h) = com.huangder.lumibooks.ui.space.wall.WallPlacement.stickerFootprint(
+                    payload.sticker.widthPx, payload.sticker.heightPx)
                 rememberRecent(payload.sticker.id)
                 // Photos get a little more room than die-cut art.
                 val style = org.json.JSONObject().put("w", w * 1.25).put("h", h * 1.25).put("file", "$IMPORT_DIR/${file.name}")
@@ -452,10 +451,11 @@ class LumiSpaceViewModel @Inject constructor(
             if (!canImportMore()) return@withLock null
             val id = (if (cutout) "cut-" else "") + UUID.randomUUID()
             val file = java.io.File(importDir, "$id.webp")
+            val pending = java.io.File(importDir, ".$id.tmp")
             try {
                 importDir.mkdirs()
                 val image = if (cutout) photo else cropToRatio(photo, ratio)
-                file.outputStream().use { out ->
+                pending.outputStream().use { out ->
                     @Suppress("DEPRECATION")
                     val format = when {
                         android.os.Build.VERSION.SDK_INT < 30 -> android.graphics.Bitmap.CompressFormat.WEBP
@@ -464,10 +464,11 @@ class LumiSpaceViewModel @Inject constructor(
                     }
                     check(image.compress(format, 88, out))
                 }
+                check(pending.renameTo(file))
                 refreshImported()
-                com.huangder.lumibooks.ui.space.stickers.ImportedSticker(id, file)
+                com.huangder.lumibooks.ui.space.stickers.ImportedSticker(id, file, image.width, image.height)
             } catch (error: Exception) {
-                file.delete()
+                pending.delete()
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 null
             }
@@ -489,10 +490,22 @@ class LumiSpaceViewModel @Inject constructor(
         }
     }
 
+    fun reloadPhotoLibrary() {
+        viewModelScope.launch(Dispatchers.IO) { importMutex.withLock { refreshImported() } }
+    }
+
     private fun refreshImported() {
+        val known = _imported.value.associateBy { it.file }
         _imported.value = importDir.listFiles { f -> f.extension == "webp" }.orEmpty()
             .sortedByDescending { it.lastModified() }
-            .map { com.huangder.lumibooks.ui.space.stickers.ImportedSticker(it.nameWithoutExtension, it) }
+            .map { file ->
+                known[file] ?: run {
+                    val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
+                    com.huangder.lumibooks.ui.space.stickers.ImportedSticker(
+                        file.nameWithoutExtension, file, opts.outWidth.coerceAtLeast(1), opts.outHeight.coerceAtLeast(1))
+                }
+            }
     }
 
     /** Null until the stored choice is known, so the wrong home never flashes. */
@@ -711,7 +724,7 @@ class LumiSpaceViewModel @Inject constructor(
         const val MAX_REFLECTION_LENGTH = 500
         private const val INITIAL_COVERS = 6
         const val FREE_IMPORT_LIMIT = 3
-        private const val IMPORT_DIR = "space_stickers_imported"
+        private const val IMPORT_DIR = com.huangder.lumibooks.data.backup.SPACE_PHOTO_DIR
         private const val RECENT_STICKER_LIMIT = 24
         private const val KEY_RECENT_STICKERS = "recent_stickers"
         private const val KEY_WALL_PAPER = "wall_paper"

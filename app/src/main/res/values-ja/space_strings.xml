@@ -102,5 +102,25 @@
     <string name="space_font_wenkai">霞鶩文楷</string>
     <string name="space_auto_cutout">背景を自動で削除</string>
     <string name="space_cutout_fallback">被写体を識別できなかったため、元の写真を表示しています。</string>
-    <string name="space_export">書き出す</string>
+    <string name="space_share">共有</string>
+    <string name="space_backup_photos">手帳とステッカーに取り込んだすべての写真</string>
+    <string name="space_open_wall">手帳を開く</string>
+    <string name="space_locked_state">ロック中</string>
+    <string name="space_previous_card">前のカード</string>
+    <string name="space_next_card">次のカード</string>
+    <string name="space_wall_entry">%1$s、%2$d 番目</string>
+    <string name="space_weekly_progress">今週の読書日数は %1$d 日</string>
+    <string name="space_year_review">手帳の一年</string>
+    <string name="space_year_review_hint">今も壁にあるアイテムを、その年に追加した順に現在の位置で振り返ります。</string>
+    <string name="space_year_earlier">記録のある前の年</string>
+    <string name="space_year_later">記録のある次の年</string>
+    <string name="space_year_replay">もう一度再生</string>
+    <string name="space_year_seek">再生位置</string>
+    <string name="space_organize">整理</string>
+    <string name="space_new_pack">分類を作成</string>
+    <string name="space_pack_name">分類名</string>
+    <string name="space_pack_remove">「%1$s」を削除しますか？ステッカーと壁は残ります。</string>
+    <string name="space_pack_empty">「整理」をタップし、下のタブからステッカーを選んでください。</string>
+    <string name="space_pack_hint">タップして「%1$s」に追加・解除</string>
+    <string name="space_pack_invalid">20文字以内で異なる名前を入力してください</string>
 </resources>

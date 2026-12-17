@@ -4,6 +4,7 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
   var readerAlignmentMode = 'natural';
   var readerAlignmentOverrides = [];
   var readerLineSpacing = [];
+  var readerShiftedOrnaments = [];
   var readerSpacingSplits = [];
   var readerProseSelector = 'p,div,section,article,aside,blockquote,li,dt,dd,figcaption,td,th';
   var readerHeadingSelector = 'h1,h2,h3,h4,h5,h6,[role="heading"],[epub\\:type~="title"],' +
@@ -16,6 +17,75 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
       if (block.closest(readerHeadingSelector + ',pre,math,svg') ||
           block.querySelector(readerProseSelector + ',' + readerHeadingSelector + ',pre,math,svg')) return false;
       return block.textContent.trim().length > 0;
+    });
+  }
+
+  // Identify prose once per document when the reader first takes over spacing.
+  // Subsequent slider ticks change one CSS variable, without another chapter walk.
+  var paragraphOverrides = null;
+  function setReaderParagraphSpacing(enabled) {
+    if (enabled === !!paragraphOverrides) return;
+    if (!enabled) {
+      paragraphOverrides.forEach(function (item) {
+        if (item.value) item.node.style.setProperty(item.name, item.value, item.priority);
+        else item.node.style.removeProperty(item.name);
+      });
+      paragraphOverrides = null;
+      return;
+    }
+    var targets = [];
+    var excluded = readerHeadingSelector + ',figure,figcaption,pre,table,svg,math,nav,[data-lumi-media-wrapper]';
+    var media = 'img,svg,video,audio,picture,canvas,object,iframe,math,hr,input';
+    function blank(node) { return !/[^\s\u200b\ufeff]/.test(node.textContent); }
+    function adjacent(br, direction) {
+      var node = br[direction];
+      while (node && (node.nodeType === 8 || node.nodeType === 3 && blank(node))) node = node[direction];
+      return node;
+    }
+    // Read styles before writing them. Preserve images, decorated separators and
+    // hard line breaks inside a paragraph, including poetry and addresses.
+    document.body.querySelectorAll('p,div,br').forEach(function (node) {
+      if (node.closest(excluded)) return;
+      if (node.localName === 'br') {
+        var prev = adjacent(node, 'previousSibling');
+        var next = adjacent(node, 'nextSibling');
+        if (prev && prev.localName === 'br' ||
+            prev && /^(p|div)$/.test(prev.localName) || next && /^(p|div)$/.test(next.localName)) {
+          targets.push([node, 'blank']);
+        }
+        return;
+      }
+      var wrapper = node.localName === 'div' && node.firstElementChild &&
+        node.firstElementChild === node.lastElementChild && node.firstElementChild.localName === 'p' &&
+        Array.prototype.every.call(node.childNodes, function (child) { return child.nodeType !== 3 || blank(child); });
+      if (!wrapper && node.querySelector(readerProseSelector + ',' + excluded)) return;
+      var empty = blank(node);
+      if (empty && node.querySelector(media)) return;
+      var style = getComputedStyle(node);
+      if (style.display !== 'block' || style.position === 'absolute' || style.position === 'fixed' ||
+          style.cssFloat !== 'none' || style.whiteSpace.indexOf('pre') === 0) return;
+      if (empty && (style.backgroundImage !== 'none' || parseFloat(style.borderBlockStartWidth) ||
+          parseFloat(style.borderBlockEndWidth) || node.querySelector('[style*="background"]') ||
+          getComputedStyle(node, '::before').content !== 'none' ||
+          getComputedStyle(node, '::after').content !== 'none')) return;
+      targets.push([node, empty ? 'blank' : wrapper ? 'wrapper' : 'paragraph']);
+    });
+    paragraphOverrides = [];
+    targets.forEach(function (item) {
+      var node = item[0], kind = item[1];
+      function override(name, value) {
+        paragraphOverrides.push({ node: node, name: name, value: node.style.getPropertyValue(name),
+          priority: node.style.getPropertyPriority(name) });
+        node.style.setProperty(name, value, 'important');
+      }
+      if (kind === 'blank') {
+        override('display', 'none');
+        return;
+      }
+      override('margin-block-start', '0px');
+      override('margin-block-end', kind === 'paragraph' ? 'var(--lumi-paragraph-gap)' : '0px');
+      override('padding-block-start', '0px');
+      override('padding-block-end', '0px');
     });
   }
 
@@ -56,6 +126,8 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
   }
 
   function clearReaderLineSpacing() {
+    readerShiftedOrnaments.forEach(function (image) { image.style.removeProperty('translate'); });
+    readerShiftedOrnaments = [];
     removeReaderLineSpacing(readerLineSpacing);
     // Undo only our splits, in reverse order, so publisher text nodes and
     // their saved source strings for Chinese conversion stay paired.
@@ -262,7 +334,10 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
     var media = 'img,svg,video,audio,canvas,math,table,pre,hr,ruby';
     document.body.querySelectorAll(media).forEach(function (element) {
       Array.from(element.getClientRects()).forEach(function (rect) {
-        if (rect.width > 0 && rect.height > 0) pageFor(rect).blocked = true;
+        if (rect.width <= 0 || rect.height <= 0) return;
+        var page = pageFor(rect);
+        if (element.localName === 'img') (page.images || (page.images = [])).push({ element: element, rect: rect });
+        else page.blocked = true;
       });
     });
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -280,8 +355,28 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
       var last = lines[lines.length - 1];
       var gaps = lines.length - 1;
       var typicalLine = (last.top - lines[0].top) / gaps;
-      var slack = bottom - last.bottom;
-      if (slack < 0.5 || slack > typicalLine * 2 || slack / gaps > typicalLine * 0.5) return;
+      var contentBottom = last.bottom;
+      // Leave chapter banners anchored. A standalone divider can sit in a
+      // gap or be the final visible content, but must never overlap text.
+      if (page.images && !page.images.every(function (image) {
+        var rect = image.rect, element = image.element;
+        if (rect.bottom <= lines[0].top) return true;
+        var next = lines.findIndex(function (line) { return line.top >= rect.bottom; });
+        if (rect.height > typicalLine * 2 ||
+            element.style.translate || getComputedStyle(element).translate !== 'none' ||
+            element.parentElement.textContent.trim() || element.parentElement.childElementCount !== 1) return false;
+        if (next === -1 && rect.top >= last.bottom) {
+          contentBottom = Math.max(contentBottom, rect.bottom);
+          image.index = gaps;
+        } else if (next > 0 && lines[next - 1].bottom <= rect.top) image.index = next - 0.5;
+        else return false;
+        return true;
+      })) { page.blocked = true; return; }
+      var slack = bottom - contentBottom;
+      // A paragraph margin plus widow control can leave more than two lines.
+      // Limit the visible change per gap and keep deliberate short pages short.
+      if (slack < 0.5 || slack > Math.max(typicalLine * 2, (bottom - lines[0].top) * 0.15) ||
+          slack / gaps > typicalLine * 0.5) return;
       lines.forEach(function (line, index) { line.shift = slack * index / gaps; });
     });
 
@@ -312,7 +407,15 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
     });
     pages.forEach(function (page) {
       if (page.blocked) removeReaderLineSpacing(page.spans);
-      else page.spans.forEach(function (span) { readerLineSpacing.push(span); });
+      else {
+        page.spans.forEach(function (span) { readerLineSpacing.push(span); });
+        if (page.images) page.images.forEach(function (image) {
+          if (!image.index || !page.spans.length) return;
+          var shift = page.lines[1].shift * image.index;
+          image.element.style.setProperty('translate', '0 ' + shift + 'px', 'important');
+          readerShiftedOrnaments.push(image.element);
+        });
+      }
     });
   }
 """

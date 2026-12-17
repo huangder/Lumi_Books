@@ -84,6 +84,32 @@ async function verifyAlignment() {
         configure(flow, { textAlignment });
         original(flow + ' unspecified or invalid alignment');
       }
+      const first = document.getElementById('spaced-first');
+      const second = document.getElementById('spaced-next');
+      const last = document.getElementById('spaced-last');
+      const fixture = document.getElementById('spacing-check');
+      const originalText = fixture.textContent;
+      const publisherGap = getComputedStyle(first).marginBottom;
+      for (const gap of [0, 9, 2, 0]) {
+        configure(flow, { paragraphSpacingDp: gap });
+        const label = flow + ' override ' + gap;
+        const distance = (a, b) => Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
+        equal(distance(first, second), gap, label + ' nested paragraph actual gap');
+        equal(distance(second, last), gap, label + ' div actual gap');
+        equal(getComputedStyle(first).paddingLeft, '9px', label + ' preserve horizontal padding');
+        equal(getComputedStyle(first).marginRight, '6px', label + ' preserve horizontal margins');
+        equal(getComputedStyle(first).lineHeight, '24px', label + ' retain line height');
+        equal(last.offsetHeight, 72, label + ' consecutive hard breaks');
+        equal(fixture.querySelector('pre').offsetHeight, 72, label + ' preserve pre');
+        equal(getComputedStyle(document.getElementById('picture')).marginBottom, '13px', label + ' picture');
+        equal(document.getElementById('poster').offsetHeight, 28, label + ' preserve artwork');
+        equal(fixture.textContent, originalText, label + ' preserve nodes');
+      }
+      configure(flow, {});
+      equal(getComputedStyle(first).marginBottom, publisherGap, flow + ' restore important physical margin');
+      equal(getComputedStyle(second).paddingTop, '7px', flow + ' restore div padding');
+      equal(document.getElementById('spacer').offsetHeight, 31, flow + ' restore blank paragraph');
+      equal(last.offsetHeight, 96, flow + ' restore line breaks');
       configure(flow, { lineHeight: 1.8, paragraphSpacingDp: 0, firstLineIndent: 0 });
       const zero = getComputedStyle(paragraph);
       equal(zero.lineHeight, (parseFloat(zero.fontSize) * 1.8) + 'px', flow + ' spacing without other overrides');
@@ -158,6 +184,44 @@ async function verifyAlignment() {
     applyBottomAlignment(true);
     equal(Math.abs(pageGeometry(0).bottom - target) < 1, true, 'Returning to page turns restores alignment');
     equal(copy.textContent, originalText, 'Toggles preserve all publisher text');
+    applyBottomAlignment(false);
+    const lines = n => Array(n).fill('正文').join('<br>');
+    copy.style.lineHeight = '30px';
+    copy.innerHTML = '<img style="display:block;width:42px;height:42px" ' +
+      'src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">' +
+      '<p style="margin:0">' + lines(14) + '</p><p style="margin:0">' + lines(10) + '</p>';
+    await copy.firstElementChild.decode();
+    applyBottomAlignment(false);
+    const tail = copy.lastElementChild;
+    equal(getComputedStyle(tail).orphans, '1', 'Allow a single line before a page break');
+    equal(getComputedStyle(tail).widows, '1', 'Allow a single line after a page break');
+    equal(target - pageGeometry(0).bottom < 30, true, 'Natural pagination fills available lines');
+    applyBottomAlignment(false, 'scrolled');
+    tail.style.orphans = '4';
+    applyBottomAlignment(false);
+    equal(target - pageGeometry(0).bottom > 60, true, 'Publisher break rule leaves over two lines');
+    const breaks = pageContents(2);
+    applyBottomAlignment(true);
+    equal(Math.abs(pageGeometry(0).bottom - target) < 1, true, 'Align prose below a chapter ornament');
+    equal(JSON.stringify(pageContents(2)), JSON.stringify(breaks), 'Keep authored page breaks');
+    applyBottomAlignment(false);
+    copy.insertBefore(copy.firstElementChild, tail);
+    applyBottomAlignment(true);
+    equal(copy.querySelector('[data-lumi-page-bottom-spacing]'), null, 'Do not move text through an illustration');
+    applyBottomAlignment(false, 'scrolled');
+    const divider = document.createElement('div');
+    const image = copy.querySelector('img');
+    divider.append(image);
+    copy.insertBefore(divider, tail);
+    applyBottomAlignment(true);
+    equal(Math.abs(image.getBoundingClientRect().bottom - target) < 1, true, 'Align a trailing divider');
+    applyBottomAlignment(false);
+    equal(image.style.translate, '', 'Restore the original divider position');
+    applyBottomAlignment(false, 'scrolled');
+    copy.firstElementChild.innerHTML = lines(8);
+    applyBottomAlignment(true);
+    equal(Math.abs(pageGeometry(0).bottom - target) < 1, true, 'Align text below a standalone divider');
+    equal(parseFloat(image.style.translate.split(' ')[1]) > 0, true, 'Divider follows the surrounding lines');
     document.getElementById('alignment-result').textContent = JSON.stringify({ passed: true, checks });
   } catch (error) {
     document.getElementById('alignment-result').textContent = JSON.stringify({ passed: false, checks, error: error.message });
@@ -185,6 +249,16 @@ try {
     <p id="signature" class="signature" data-alignment-fixture>右对齐署名</p>
     <p id="left-paragraph" class="left-copy" data-alignment-fixture>左对齐正文</p>
     <p id="body-paragraph" data-alignment-fixture>继承原书两端对齐的正文。</p>
+    <section data-alignment-fixture id="spacing-check" style="font:16px/24px sans-serif;text-align:left">
+      <div style="margin-block:25px;padding-block:8px"><p id="spaced-first"
+        style="margin:19px 6px 23px!important;padding:14px 9px!important">第一段</p></div>
+      <p id="spacer" style="height:31px!important"><span>&nbsp;　&#x200b;</span><br></p>
+      <div id="spaced-next" style="margin-block:20px!important;padding-block:7px">第二段</div>
+      <div id="spaced-last">第三段<br>第四行<br> <br>第五行</div>
+      <p id="picture" style="margin-block:13px"><img width="22" height="23" alt="图"></p>
+      <div id="poster" style="height:28px;background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"></div>
+      <pre><span>保留</span><br><br><span>空行</span></pre>
+    </section>
     <section id="bottom-alignment-copy" hidden style="font:18px/31px monospace;text-align:left">
       <p>${'The same line of words continues across the chapter. '.repeat(42)}
         <em>${'Italic text remains in the same place on the page. '.repeat(10)}</em>

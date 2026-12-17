@@ -15,6 +15,24 @@ import org.junit.Test
 import org.json.JSONObject
 
 class PortableSnapshotTest {
+    @Test fun notePhotosRoundTripAndOnlyReferencedPhotosTravel() {
+        val first = "a".repeat(64)
+        val second = "b".repeat(64)
+        val assets = listOf(first, second, "c".repeat(64)).map {
+            PortableAsset("asset-$it", "note_photo", it, "$it.jpg", it, 42)
+        }
+        val photo = note("n").copy(type = "frame", isNote = true, note = "", photoIds = "$second,$first")
+        val source = snapshot("device-a", notes = listOf(photo)).copy(assets = assets)
+        val restored = PortableSnapshot.fromJson(source.toJson())
+        assertEquals(photo, restored.notes.single())
+        assertEquals(setOf("asset-$first", "asset-$second"), restored.referencedAssetIds())
+        assertEquals(listOf(second, first), com.huangder.lumibooks.domain.model.NotePhotos.decode(
+            "$second,../bad,$first,$second"))
+        val old = JSONObject(source.toJson())
+        old.getJSONArray("notes").getJSONObject(0).remove("photoIds")
+        assertEquals("", PortableSnapshot.fromJson(old.toString()).notes.single().photoIds)
+    }
+
     @Test fun kindleFormatsAndOriginalAssetsRoundTrip() {
         for (format in listOf("AZW", "AZW3")) {
             val book = PortableBook("kindle", "Title", "Author", format, 0L, 0.25f, null,

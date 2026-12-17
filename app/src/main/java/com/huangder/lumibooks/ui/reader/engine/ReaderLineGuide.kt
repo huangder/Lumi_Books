@@ -189,16 +189,23 @@ internal fun addListeningGuideBounds(
     }
 }
 
-internal data class TtsHighlightAppearance(val style: TtsHighlightStyle, val color: Int) {
+internal data class TtsHighlightAppearance(val style: TtsHighlightStyle, val color: Int, val shade: Int = 0) {
     companion object {
         fun onPaper(paper: Int, style: TtsHighlightStyle = TtsHighlightStyle.TEXT): TtsHighlightAppearance {
-            val color = when (style) {
-                TtsHighlightStyle.TEXT -> TtsSentenceHighlightSpan.computeHighlightColor(paper)
-                TtsHighlightStyle.LINE_BAND -> if (ColorUtils.calculateLuminance(paper) < 0.42) {
-                    0x14FFFFFF
-                } else 0x14000000
-            }
-            return TtsHighlightAppearance(style, color)
+            val color = if (!style.lineBand) TtsSentenceHighlightSpan.computeHighlightColor(paper)
+                else if (ColorUtils.calculateLuminance(paper) < 0.42) 0x14FFFFFF else 0x14000000
+            return TtsHighlightAppearance(style, color, readerGuideShadeColor(paper, style.depth))
         }
     }
+}
+
+/** Clip to the visible viewport even when the canvas is a translated chapter. */
+internal fun drawListeningFocus(canvas: Canvas, bounds: RectF, color: Int, vertical: Boolean = false) {
+    if (bounds.isEmpty) return
+    val clip = canvas.clipBounds
+    val save = canvas.save()
+    if (vertical) canvas.clipOutRect(bounds.left, clip.top.toFloat(), bounds.right, clip.bottom.toFloat())
+    else canvas.clipOutRect(clip.left.toFloat(), bounds.top, clip.right.toFloat(), bounds.bottom)
+    canvas.drawColor(color)
+    canvas.restoreToCount(save)
 }

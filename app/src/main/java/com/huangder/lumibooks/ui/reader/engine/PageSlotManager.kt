@@ -252,6 +252,7 @@ class PageSlotManager(
         preserveCurrentContent: Boolean = false
     ) {
         cancelActiveJump()
+        prefetchJob?.cancel()
         previousPrefetchJob?.cancel()
         previousPrefetchJob = null
         nextPrefetchJob?.cancel()
@@ -674,18 +675,18 @@ class PageSlotManager(
         }
     }
 
-    /**
-     * 后台静默预加载当前章节之后的 2 章 layout，使翻章时几乎无等待。
-     * 低优先级 fire-and-forget，不阻塞主流程，失败静默忽略。
-     */
-    private fun eagerPreloadUpcoming(currentChapter: Int) {
+    // Rotate the look-ahead window on a chapter change, not on every page. A slot
+    // rotation promotes NEXT directly and never visits populateSlot(SLOT_CUR).
+    private fun eagerPreloadUpcoming(currentChapter: Int, direction: Int = 1) {
         if (!backgroundPreparationEnabled || contentProvider == null || typographyPreviewBasePage != null) return
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
             for (ahead in 1..2) {
-                val target = currentChapter + ahead
-                if (target >= chapterCount) break
-                if (layoutEngine.getChapterLayout(target) != null) continue
+                val target = currentChapter + direction * ahead
+                if (target !in 0 until chapterCount) break
+                // A layout can outlive its source text (different LRUs, viewport changes).
+                // Both must be resident for a synchronous load of the next page.
+                if (chapterTextCache[target] != null && readingLayout(target) != null) continue
                 getOrStartChapterLoad(target).await()
             }
         }
@@ -974,12 +975,14 @@ class PageSlotManager(
         moveSlot(SLOT_NEXT, SLOT_CUR)
 
         val curSlot = slots[SLOT_CUR]
+        val chapterChanged = currentChapterIndex != curSlot.chapterIndex
         currentChapterIndex = curSlot.chapterIndex
         currentGlobalPage = curSlot.globalPageIndex
 
         val (nextCh, nextPg) = resolveNextPage()
         if (nextCh >= 0 && nextPg >= 0) loadSlot(SLOT_NEXT, nextCh, nextPg)
         else ensureNextSlotLoaded()
+        if (chapterChanged) eagerPreloadUpcoming(currentChapterIndex)
 
         notifyPageChanged()
     }
@@ -1024,6 +1027,7 @@ class PageSlotManager(
         moveSlot(SLOT_PREV, SLOT_CUR)
 
         val curSlot = slots[SLOT_CUR]
+        val chapterChanged = currentChapterIndex != curSlot.chapterIndex
         currentChapterIndex = curSlot.chapterIndex
         currentGlobalPage = curSlot.globalPageIndex
 
@@ -1033,6 +1037,7 @@ class PageSlotManager(
         } else {
             ensurePreviousSlotLoaded()
         }
+        if (chapterChanged) eagerPreloadUpcoming(currentChapterIndex, direction = -1)
 
         notifyPageChanged()
     }
@@ -1046,6 +1051,7 @@ class PageSlotManager(
         clearTypographyLayout()
         openingPageResolver = null
         cancelActiveJump()
+        prefetchJob?.cancel()
         previousPrefetchJob?.cancel()
         previousPrefetchJob = null
         nextPrefetchJob?.cancel()
@@ -1401,6 +1407,7 @@ class PageSlotManager(
     fun cachedChapterText(chapterIndex: Int): CharSequence? = chapterTextCache[chapterIndex]
 
     fun clearContentCache() {
+        prefetchJob?.cancel()
         clearTypographyLayout()
         val loadingChapters = chapterLoadJobs.values.toList()
         chapterLoadJobs.clear()
@@ -1416,8 +1423,8 @@ class PageSlotManager(
     fun destroy() {
         clearTypographyLayout()
         refreshJob?.cancel()
-        prefetchJob?.cancel()
         cancelActiveJump()
+        prefetchJob?.cancel()
         previousPrefetchJob?.cancel()
         previousPrefetchJob = null
         nextPrefetchJob?.cancel()

@@ -117,6 +117,7 @@ class TxtParser(private val context: Context? = null) : BookParser {
      * Compatible (third-party dialect) rules. They are only consulted when native detection finds
      * fewer than two headings, so importing them never re-splits books that already worked.
      */
+    var customTocRules: List<TxtTocRule> = emptyList()
     var thirdPartyTocRules: List<TxtTocRule> = emptyList()
     /**
      * Salt folded into the automatic index namespace. It changes when the installed compatible
@@ -217,6 +218,7 @@ class TxtParser(private val context: Context? = null) : BookParser {
         val worker = TxtParser(context).apply {
             selectedEncoding = this@TxtParser.selectedEncoding
             selectedTocRule = this@TxtParser.selectedTocRule
+            customTocRules = this@TxtParser.customTocRules
             thirdPartyTocRules = this@TxtParser.thirdPartyTocRules
             autoRuleSalt = this@TxtParser.autoRuleSalt
         }
@@ -540,6 +542,10 @@ class TxtParser(private val context: Context? = null) : BookParser {
             if (payload.optString("localeTag") != ctx.resources.configuration.locales[0].toLanguageTag()) {
                 return null
             }
+            payload.optJSONObject("matchedRule")?.let {
+                lastTocDiagnostics = listOf(TxtTocRuleDiagnostics(it.getString("id"), it.getString("name"),
+                    it.getInt("chapters"), it.getInt("volumes"), it.getInt("lines"), 0, true))
+            }
             val charset = Charset.forName(payload.getString("charset"))
             val contentStart = payload.getLong("contentStart")
             val encoding = EncodingInfo(charset, contentStart)
@@ -594,6 +600,10 @@ class TxtParser(private val context: Context? = null) : BookParser {
             .put("charset", encoding.charset.name())
             .put("contentStart", encoding.contentStart)
             .put("chapters", chapterArray)
+            .put("matchedRule", lastTocDiagnostics.singleOrNull { it.accepted }?.let {
+                JSONObject().put("id", it.ruleId).put("name", it.ruleName).put("chapters", it.chapterMatches)
+                    .put("volumes", it.volumeMatches).put("lines", it.nonBlankLines)
+            })
         runCatching {
             ReaderCacheStore.get(ctx).writeMetadata(txtIndexNamespace(), fingerprint, payload)
         }
@@ -702,10 +712,21 @@ class TxtParser(private val context: Context? = null) : BookParser {
     private fun findChapterHeadings(file: File, encoding: EncodingInfo): List<Heading> {
         selectedTocRule?.let { rule -> return scanWithFixedRule(file, encoding, rule) }
 
-        val native = findNativeChapterHeadings(file, encoding)
-        if (native.size >= 2) return native
+        val candidates = customTocRules.filter { it.enabled }.sortedBy { it.order }
+        if (candidates.isNotEmpty()) {
+            val sample = ArrayList<String>()
+            forEachLinePrefix(file, encoding, encoding.contentStart, file.length()) { _, _, prefix ->
+                if (sample.size < THIRD_PARTY_SAMPLE_LINES && prefix.isNotBlank()) sample += normalizeTxtHeadingLine(prefix)
+            }
+            for (candidate in candidates) {
+                if (TxtTocRuleSelector.choose(listOf(candidate), sample.asSequence()).first == null) continue
+                val matches = scanWithFixedRule(file, encoding, candidate)
+                if (matches.size >= 2) return applyEmbeddedTocDetection(file, encoding, matches)
+            }
+        }
         val compatible = findThirdPartyChapterHeadings(file, encoding)
-        return if (compatible != null && compatible.size >= 2) compatible else native
+        if (compatible != null && compatible.size >= 2) return compatible
+        return findNativeChapterHeadings(file, encoding)
     }
 
     /** Native detection: Lumi's own heuristics and built-in rules. */

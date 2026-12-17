@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,7 +49,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -58,7 +56,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huangder.lumibooks.R
@@ -73,7 +70,6 @@ import com.huangder.lumibooks.ui.theme.AppSpace
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.AppType
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
-import kotlin.math.roundToInt
 
 /** A message with a way back, shown for a few seconds at the bottom of the handbook. */
 internal data class SpaceUndo(val message: String, val token: Long, val undo: () -> Unit)
@@ -405,30 +401,43 @@ private fun ToolbarPill(label: String, colors: SpaceColors, glass: com.kyant.bac
  * already at the size it will have once it lands.
  */
 @Composable
-internal fun StickerGhost(payload: StickerPayload?, position: () -> Offset, pixelsPerUnit: Float, colors: SpaceColors) {
+internal fun StickerGhost(payload: StickerPayload?, position: () -> Offset, pixelsPerUnit: Float, colors: SpaceColors,
+    preview: androidx.compose.ui.graphics.ImageBitmap?, bend: () -> Float) {
     payload ?: return
-    val density = LocalDensity.current
     val (model, wUnits, hUnits) = when (payload) {
         is StickerPayload.Catalog -> {
             val (w, h) = WallPlacement.stickerFootprint(payload.sticker.widthPx, payload.sticker.heightPx)
             Triple<Any, Float, Float>(stickerAssetModel(payload.sticker.assetPath), w, h)
         }
-        is StickerPayload.Imported -> Triple<Any, Float, Float>(payload.sticker.file, WallPlacement.STICKER_SIZE * 1.25f, WallPlacement.STICKER_SIZE * 1.25f)
+        is StickerPayload.Imported -> {
+            val (w, h) = WallPlacement.stickerFootprint(payload.sticker.widthPx, payload.sticker.heightPx)
+            Triple<Any, Float, Float>(payload.sticker.file, w * 1.25f, h * 1.25f)
+        }
     }
-    val wPx = wUnits * pixelsPerUnit * 1.18f
-    val hPx = hUnits * pixelsPerUnit * 1.18f
+    val motion = LocalMotionEnabled.current && !colors.eInk
+    // Use exactly the wall's raster size and border. Zoom and lift only transform its layer.
     Box(
-        Modifier
-            .offset { position().let { IntOffset((it.x - wPx / 2f).roundToInt(), (it.y - hPx / 2f).roundToInt()) } }
-            .size(with(density) { wPx.toDp() }, with(density) { hPx.toDp() })
+        Modifier.size(wUnits.coerceAtLeast(16f).dp, hUnits.coerceAtLeast(16f).dp)
+            .graphicsLayer {
+                val at = position()
+                translationX = at.x - size.width / 2f
+                translationY = at.y - size.height / 2f
+                scaleX = pixelsPerUnit / density * 1.18f
+                scaleY = scaleX
+            }
     ) {
         DieCutSticker(
             model = model,
             modifier = Modifier.fillMaxSize(),
             edgeColor = colors.stickerEdge,
             dim = if (colors.wallDark) 0.08f else 0f,
-            shadowColor = Color.Black.copy(alpha = if (colors.eInk) 0f else 0.22f),
-            shadowOffset = 8.dp
+            preview = preview,
+            decodeSize = if (payload is StickerPayload.Imported) 1024 else 512,
+            shadowColor = if (colors.eInk) Color.Transparent else Color.Black.copy(alpha = .18f),
+            photoVeil = if (payload is StickerPayload.Imported && !payload.sticker.id.startsWith("cut-")) colors.artworkVeil else null,
+            edgeWidth = if (payload is StickerPayload.Imported) 5.dp else 3.dp,
+            peelAmount = if (motion) bend else null,
+            shadowOffset = 1.5.dp
         )
     }
 }

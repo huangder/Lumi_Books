@@ -51,10 +51,12 @@ fun LiquidGlassButton(
     val verticalPadding = if (compact) 4.dp else 6.dp
 
     if (!isLiquidGlass) {
+        val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         TextButton(
+            interactionSource = press,
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier.heightIn(min = minHeight).widthIn(min = minWidth),
+            modifier = modifier.lumiPress(press).heightIn(min = minHeight).widthIn(min = minWidth),
             contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = verticalPadding),
             shape = shape,
             colors = ButtonDefaults.textButtonColors(
@@ -117,7 +119,7 @@ fun LiquidGlassTextButton(
         prominentShadow = prominentShadow,
         contentColor = contentColor
     ) {
-        Text(
+        LumiMorphText(
             text = text,
             color = contentColor,
             fontSize = AppType.BodySmall,

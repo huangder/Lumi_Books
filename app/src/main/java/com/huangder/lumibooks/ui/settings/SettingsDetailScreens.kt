@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.settings
 
+import com.huangder.lumibooks.ui.components.LumiMorphText
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
 import com.huangder.lumibooks.ui.components.lumiRowClickable
@@ -209,6 +210,8 @@ fun DetailPage(
     targetSection: String? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     overlay: (@Composable () -> Unit)? = null,
+    lazyState: androidx.compose.foundation.lazy.LazyListState? = null,
+    lazyBody: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass"
@@ -248,6 +251,7 @@ fun DetailPage(
                             title = title,
                             onBack = onBack,
                             actions = actions,
+                            lazyListState = lazyState, lazyContent = lazyBody,
                             modifier = Modifier.fillMaxSize()
                         ) {
                             content()
@@ -433,12 +437,22 @@ fun ReadingSettingsDetail(viewModel: SettingsViewModel) {
 
     SettingsSectionTitle(stringResource(R.string.rules_section), "reading_toc")
     DetailCard {
-        SettingsNavigationRow(label = stringResource(R.string.rules_replacement)) {
-            context.startActivity(RuleManagement.intent(context, RuleManagement.REPLACEMENT))
+        androidx.compose.foundation.layout.Box {
+            SettingsNavigationRow(label = stringResource(R.string.rules_replacement)) {
+                context.startActivity(RuleManagement.intent(context, RuleManagement.REPLACEMENT))
+            }
+            androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 38.dp)) {
+                com.huangder.lumibooks.ui.FeatureMark("cleanup")
+            }
         }
         SettingsDivider()
-        SettingsNavigationRow(label = stringResource(R.string.rules_toc)) {
-            context.startActivity(RuleManagement.intent(context, RuleManagement.TOC))
+        androidx.compose.foundation.layout.Box {
+            SettingsNavigationRow(label = stringResource(R.string.rules_toc)) {
+                context.startActivity(RuleManagement.intent(context, RuleManagement.TOC))
+            }
+            androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 38.dp)) {
+                com.huangder.lumibooks.ui.FeatureMark("toc")
+            }
         }
         SettingsDivider()
         SettingsNavigationRow(label = stringResource(R.string.rules_highlight)) {
@@ -2351,14 +2365,14 @@ fun BackupRestoreDetail(viewModel: SettingsViewModel) {
         ActionRow(AppIcons.DownloadSimple, stringResource(R.string.restore_data_action), searchLabel = R.string.restore_data_action) {
             showRestoreConfirmation = true
         }
-        if (uiState.backupStatus.isNotEmpty()) {
+        com.huangder.lumibooks.ui.components.LumiReveal(uiState.backupStatus.isNotEmpty()) {
             SettingsDivider()
             Row(Modifier.fillMaxWidth().padding(AppSpace.md), verticalAlignment = Alignment.CenterVertically) {
                 if (uiState.isProcessing) {
                     androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = AppColors.Accent)
                     Spacer(Modifier.width(AppSpace.md))
                 }
-                Text(uiState.backupStatus, fontSize = AppType.BodySmall, color = if (uiState.backupFailed) AppColors.Destructive else AppColors.TextSecondary)
+                LumiMorphText(uiState.backupStatus, maxLines = Int.MAX_VALUE, softWrap = true, fontSize = AppType.BodySmall, color = if (uiState.backupFailed) AppColors.Destructive else AppColors.TextSecondary)
             }
         }
     }
@@ -2378,6 +2392,7 @@ fun BackupRestoreDetail(viewModel: SettingsViewModel) {
                 R.string.backup_content_library,
                 R.string.backup_content_reading,
                 R.string.backup_content_resources,
+                R.string.space_backup_photos,
                 R.string.backup_content_books
             ).forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
@@ -3230,7 +3245,7 @@ internal fun SettingsSliderItem(
                 Spacer(Modifier.width(AppSpace.md))
             }
             Text(label, fontSize = AppType.Body, color = AppColors.TextPrimary, modifier = Modifier.weight(1f))
-            Text(
+            LumiMorphText(
                 text = valueText,
                 modifier = if (onValueClick != null) {
                     Modifier
