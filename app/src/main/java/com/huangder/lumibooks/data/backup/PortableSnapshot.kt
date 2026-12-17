@@ -307,6 +307,7 @@ private fun noteToJson(item: NoteEntity) = JSONObject().apply {
     putNullable("startLocatorJson", item.startLocatorJson); putNullable("endLocatorJson", item.endLocatorJson)
     put("selectedText", item.selectedText); put("note", item.note); put("color", item.color)
     put("isNote", item.isNote)
+    if (item.photoIds.isNotEmpty()) put("photoIds", item.photoIds)
     put("createdAt", item.createdAt); put("type", item.type); put("syncId", item.syncId)
     put("updatedAt", item.updatedAt)
     put("origin", item.origin)
@@ -325,6 +326,7 @@ private fun noteFromJson(json: JSONObject) = NoteEntity(
     endLocatorJson = json.nullableString("endLocatorJson"), selectedText = json.optString("selectedText"),
     note = json.optString("note"), color = json.optString("color"), createdAt = json.optLong("createdAt"),
     type = json.optString("type", "highlight"), syncId = json.optString("syncId"),
+    photoIds = json.optString("photoIds"),
     isNote = json.optBoolean("isNote", json.optString("note").isNotBlank() || json.optString("type") == "note"),
     updatedAt = json.optLong("updatedAt", json.optLong("createdAt")),
     origin = json.optString("origin", "manual"),

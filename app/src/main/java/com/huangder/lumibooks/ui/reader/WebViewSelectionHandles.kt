@@ -46,6 +46,10 @@ internal class WebViewSelectionHandles(
     fun draw(canvas: Canvas) {
         if (!isVisible) return
         for (anchor in anchors) {
+            if (magnifier.isShowing) {
+                canvas.drawRect(anchor.x - density, anchor.top, anchor.x + density, anchor.bottom, paint)
+                continue
+            }
             canvas.drawRect(anchor.x - density, anchor.bottom, anchor.x + density,
                 anchor.bottom + radius, paint)
             canvas.drawCircle(anchor.x, anchor.bottom + radius, radius, paint)

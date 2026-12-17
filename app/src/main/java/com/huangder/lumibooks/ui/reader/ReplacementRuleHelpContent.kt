@@ -159,7 +159,7 @@ private fun ReplacementAiGuide() {
         tintedColor = AppColors.Accent,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(stringResource(if (copied) R.string.replacement_help_ai_copied else R.string.replacement_help_ai_copy),
+        com.huangder.lumibooks.ui.components.LumiMorphText(stringResource(if (copied) R.string.replacement_help_ai_copied else R.string.replacement_help_ai_copy),
             color = AppColors.OnAccent, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold)
     }
     Surface(shape = AppRoundedCornerShape(AppRadius.lg), color = AppColors.BgGray) {

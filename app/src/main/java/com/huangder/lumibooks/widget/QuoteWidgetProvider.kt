@@ -57,7 +57,7 @@ class QuoteWidgetProvider : AppWidgetProvider() {
             )
             val typeface = ResourcesCompat.getFont(
                 appContext,
-                R.font.gen_ryu_min2_light
+                R.font.lxgw_wenkai
             ) ?: Typeface.SERIF
 
             appWidgetIds.forEach { appWidgetId ->

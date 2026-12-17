@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.components.LumiMorphText
 import com.huangder.lumibooks.util.readerLetterSpacingEm
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
@@ -319,6 +320,11 @@ fun ThemeSettingsSheet(
     var isClosing by remember { mutableStateOf(false) }
     var showExportConfirm by remember { mutableStateOf(false) }
     var activeSlider by remember { mutableStateOf<String?>(null) }
+    val suiteSelectorLayout = if (supportsBookLayout && currentRenderMode == EpubRenderMode.BOOK_LAYOUT) {
+        ReaderLayoutTarget.BOOK_LAYOUT
+    } else {
+        ReaderLayoutTarget.READER_LAYOUT
+    }
     val typographyDragActive = activeSlider == "font-size" || activeSlider == "font-weight"
     SideEffect { onLayoutPreviewActiveChange(typographyDragActive) }
     DisposableEffect(Unit) { onDispose { onLayoutPreviewActiveChange(false) } }
@@ -452,7 +458,7 @@ fun ThemeSettingsSheet(
                                     interactionSource = remember { MutableInteractionSource() }
                                 ) { showFontSizeDialog = true }.padding(start = 6.dp, top = 4.dp, bottom = 4.dp)
                             ) {
-                                Text(String.format(Locale.getDefault(), "%.1f sp", currentFontSize),
+                                LumiMorphText(String.format(Locale.getDefault(), "%.1f sp", currentFontSize),
                                     fontSize = AppType.BodySmall, color = LightTextSecondary,
                                     fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
@@ -472,7 +478,7 @@ fun ThemeSettingsSheet(
                         },
                         value = currentFontSize,
                         onValueChange = { onFontSizeChange((it * 10f).roundToInt() / 10f) },
-                        valueRange = ReaderThemeSettings.FONT_SIZE_RANGE,
+                        valueRange = suiteSelectorLayout.fontSizeRange,
                         step = 0.1f,
                         onDragValueChange = { value ->
                             val precise = (value * 10f).roundToInt() / 10f
@@ -484,7 +490,7 @@ fun ThemeSettingsSheet(
                         SliderValueInputDialog(
                             label = stringResource(R.string.label_font_size),
                             value = currentFontSize,
-                            range = ReaderThemeSettings.FONT_SIZE_RANGE,
+                            range = suiteSelectorLayout.fontSizeRange,
                             step = 0.1f,
                             format = { String.format(Locale.getDefault(), "%.1f sp", it) },
                             onConfirm = { onFontSizeChange((it * 10f).roundToInt() / 10f) },
@@ -516,7 +522,7 @@ fun ThemeSettingsSheet(
                                     .padding(start = 6.dp, top = 4.dp, bottom = 4.dp)
                                     .testTag("reader-body-font-weight-value")
                             ) {
-                                Text(String.format(Locale.getDefault(), "%.1f", previewWeight.coerceIn(weightRange)),
+                                LumiMorphText(String.format(Locale.getDefault(), "%.1f", previewWeight.coerceIn(weightRange)),
                                     fontSize = AppType.BodySmall, color = LightTextSecondary, maxLines = 1)
                             }
                         }
@@ -578,7 +584,7 @@ fun ThemeSettingsSheet(
                     ) {
                         Text(stringResource(R.string.brightness), Modifier.weight(1f),
                             fontSize = AppType.BodySmall, color = LightTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (!compressed) Text(if (currentBrightness < 0f) stringResource(R.string.brightness_auto)
+                        if (!compressed) LumiMorphText(if (currentBrightness < 0f) stringResource(R.string.brightness_auto)
                             else "${(currentBrightness * 100).toInt()}%",
                             fontSize = AppType.BodySmall, color = LightTextSecondary, maxLines = 1)
                     }
@@ -651,7 +657,7 @@ fun ThemeSettingsSheet(
                     ) {
                         Text(stringResource(R.string.reader_dark_mask), Modifier.weight(1f),
                             fontSize = AppType.BodySmall, color = LightTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (!compressed) Text("${(currentDarkMaskOpacity * 100f).roundToInt()}%",
+                        if (!compressed) LumiMorphText("${(currentDarkMaskOpacity * 100f).roundToInt()}%",
                             fontSize = AppType.BodySmall, color = LightTextSecondary, maxLines = 1)
                     }
                     Spacer(Modifier.height(2.dp))
@@ -763,12 +769,6 @@ fun ThemeSettingsSheet(
                     modifier = Modifier.padding(horizontal = 24.dp)
                 )
             } else {
-                val suiteSelectorLayout =
-                    if (supportsBookLayout && currentRenderMode == EpubRenderMode.BOOK_LAYOUT) {
-                        ReaderLayoutTarget.BOOK_LAYOUT
-                    } else {
-                        ReaderLayoutTarget.READER_LAYOUT
-                    }
                 ReaderThemeSuiteSelector(
                     // 「原排版」只属于书籍原排版，阅读器排版不展示。
                     suites = readerThemeSuites.filter {
@@ -2042,7 +2042,7 @@ private fun BackgroundColorSlider(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = AppType.Footnote, color = LightTextSecondary)
         Spacer(Modifier.weight(1f))
-        Text(value.toInt().toString(), fontSize = AppType.Caption, color = LightTextSecondary)
+        LumiMorphText(value.toInt().toString(), fontSize = AppType.Caption, color = LightTextSecondary)
     }
     Spacer(Modifier.height(3.dp))
     com.huangder.lumibooks.ui.components.PillSlider(
@@ -4821,7 +4821,7 @@ internal fun SettingSlider(
                 ) { showInputDialog = true }
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
-            Text(
+            LumiMorphText(
                 text = format(sliderValue),
                 fontSize = AppType.BodySmall,
                 color = AppColors.TextPrimary,

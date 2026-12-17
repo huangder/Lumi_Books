@@ -1,0 +1,20 @@
+<resources>
+    <string name="focus_mask">聚焦遮罩</string>
+    <string name="focus_depth">遮罩浓度</string>
+    <string name="pur_default_rule">默认开启此规则</string>
+    <string name="pur_follow">跟随默认设置</string>
+    <string name="pur_reset">恢复默认</string>
+    <string name="pur_group">移动到分组</string>
+    <string name="pur_none">未分组</string>
+    <string name="pur_add">新建分组</string>
+    <string name="pur_quotes">嵌套引号规范化</string>
+    <string name="pur_first">置顶</string>
+    <string name="pur_last">置底</string>
+    <string name="pur_invert">反选</string>
+    <string name="pur_undo">撤销</string>
+    <string name="pur_sort">管理</string>
+    <string name="pur_confirm">所选规则将从所有书籍中删除。</string>
+    <string name="pur_drag">拖动排序</string>
+    <string name="learn_new">新</string>
+    <string name="pur_local">本书已单独设置</string>
+</resources>

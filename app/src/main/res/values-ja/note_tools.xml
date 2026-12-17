@@ -1,0 +1,10 @@
+<resources>
+    <string name="note_tool_frame">囲み枠</string>
+    <string name="note_tool_photos">写真</string>
+    <string name="note_tool_tags">タグ</string>
+    <string name="note_tool_count">写真 %1$d 枚</string>
+    <string name="note_tool_missing">写真がありません</string>
+    <string name="note_tool_error">保存できません。再試行してください</string>
+    <string name="note_tool_limit">写真は9枚までです</string>
+    <string name="note_tool_color">色 %1$d</string>
+</resources>

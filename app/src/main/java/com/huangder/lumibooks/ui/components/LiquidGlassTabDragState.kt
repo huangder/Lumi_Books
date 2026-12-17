@@ -46,6 +46,7 @@ import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.huangder.lumibooks.ui.animation.VisualMotion
 import kotlin.math.abs
 
 internal class LiquidGlassTabMotionState(
@@ -97,6 +98,7 @@ internal class LiquidGlassTabMotionState(
         snap()
     }
 
+    private val trailingEdge = Animatable(initialValue.coerceIn(valueRange), visibilityThreshold)
     private val valueAnimation = Animatable(initialValue.coerceIn(valueRange), visibilityThreshold)
     private val velocityAnimation = Animatable(0f, 5f)
     private val pressProgressAnimation = Animatable(0f, 0.001f)
@@ -112,6 +114,7 @@ internal class LiquidGlassTabMotionState(
     private val velocityTracker = VelocityTracker()
 
     val value: Float get() = valueAnimation.value
+    val edgeGap: Float get() = (value - trailingEdge.value).coerceIn(-.42f, .42f)
     val targetValue: Float get() = requestedValue
     val pressProgress: Float get() = pressProgressAnimation.value
     val scaleX: Float get() = scaleXAnimation.value
@@ -198,7 +201,13 @@ internal class LiquidGlassTabMotionState(
             }
             // Let Animatable replace its own running mutation: cancelling it first
             // would discard the current velocity/frame time on every drag sample.
-            valueAnimation.animateTo(target, valueAnimationSpec) {
+            // Two edges follow the same target. While dragging keep both on the finger.
+            launch {
+                trailingEdge.animateTo(target, if (trackVelocity) valueAnimationSpec
+                    else VisualMotion.physical(VisualMotion.Feel.Trail, motionEnabled))
+            }
+            valueAnimation.animateTo(target, if (resetDeformation)
+                VisualMotion.physical(VisualMotion.Feel.Lead, motionEnabled) else valueAnimationSpec) {
                 if (generation == moveGeneration && trackVelocity && pressed && motionEnabled) updateVelocity()
             }
             if (generation == moveGeneration && pressed) relaxVelocity()

@@ -114,7 +114,8 @@ class ReaderLayoutCorpusTest {
         val parser = sample()
         try {
             for ((w, h, font) in listOf(Triple(568, 1184, 32f), Triple(488, 1184, 32f),
-                Triple(568, 1184, 48f), Triple(1200, 464, 32f), Triple(510, 920, 32f))) {
+                Triple(568, 1184, 48f), Triple(1200, 464, 32f), Triple(510, 920, 32f),
+                Triple(954, 2220, 65f))) {
                 val text = applyReaderTextAlignment(parser.getChapterContent(36, w, h, font),
                     ReaderTextAlignment.JUSTIFY) as Spanned
                 val engine = engine(w, h, font, parser.getChapterCount())
@@ -146,7 +147,7 @@ class ReaderLayoutCorpusTest {
                 if (w == 568 && font == 32f) assertEquals(w, images.first().drawable.bounds.width())
                 assertEquals(text.toString(), body.toString())
                 assertEquals(text.toString(), continuous.toString())
-                val expected = if (w == 568 && font == 32f) 1 else 0
+                val expected = if (w == 1200 || font == 48f) 0 else 1
                 assertEquals(expected, floats.size)
                 assertEquals(expected, continuous.spans<ReaderFloat>().size)
                 if (expected == 1) {
@@ -158,7 +159,10 @@ class ReaderLayoutCorpusTest {
                     assertEquals(image.source, hit?.source)
                     assertTrue(chapter.pages.first().endCharOffset > offset + 5)
                     val geo = ReaderLineGeometry(layout, body, Layout.JUSTIFICATION_MODE_INTER_CHARACTER)
-                    val bottom = top + image.drawable.bounds.height()
+                    val rect = body.floatBounds(layout, floats.single())!!.second
+                    val bottom = rect.bottom
+                    if (w == 954) assertTrue(rect.width() < image.drawable.bounds.width())
+                    assertEquals(w.toFloat(), rect.right, 0.1f)
                     for (line in first until layout.lineCount) {
                         if (layout.getLineTop(line) >= bottom) break
                         val a = layout.getLineStart(line)
@@ -195,7 +199,8 @@ class ReaderLayoutCorpusTest {
                 var overlays = 0
                 val originals = mutableSetOf<String>()
                 for ((w, h, font) in listOf(Triple(568, 1184, 32f), Triple(488, 1184, 32f),
-                    Triple(568, 1184, 48f), Triple(1200, 464, 32f), Triple(510, 920, 32f))) {
+                    Triple(568, 1184, 48f), Triple(1200, 464, 32f), Triple(510, 920, 32f),
+                    Triple(954, 2220, 65f))) {
                     val alignment = ReaderTextAlignment.NATURAL
                     val engine = PageLayoutEngine().apply {
                         configure(w, h, font, 5f, 1.5f, marginLeftPx = 0f, marginRightPx = 0f,

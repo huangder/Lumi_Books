@@ -247,7 +247,10 @@ internal fun LumiCheckbox(
         Box(Modifier.matchParentSize().clip(CircleShape).border(1.5.dp, AppColors.TextSecondary.copy(alpha = .45f), CircleShape))
         Box(Modifier.matchParentSize().graphicsLayer { scaleX = fill; scaleY = fill; alpha = fill }.clip(CircleShape).background(accent),
             contentAlignment = Alignment.Center) {
-            Icon(AppIcons.Check, null, tint = if (eInk) Color.White else AppColors.OnAccent, modifier = Modifier.size(size * .62f))
+            val mark = if (eInk) Color.White else AppColors.OnAccent
+            if (role == Role.RadioButton) {
+                Box(Modifier.size(size * .42f).background(mark, CircleShape))
+            } else DrawnCheck(mark, size * .62f, ((fill - .16f) / .84f).coerceIn(0f, 1f))
         }
     }
 }

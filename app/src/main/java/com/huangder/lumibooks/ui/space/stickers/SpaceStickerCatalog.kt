@@ -15,7 +15,7 @@ data class SpaceSticker(
 )
 
 /** A sticker the reader cut out of one of their own pictures. */
-data class ImportedSticker(val id: String, val file: File)
+data class ImportedSticker(val id: String, val file: File, val widthPx: Int, val heightPx: Int)
 
 /** What a pick or a drag out of the sticker drawer carries. */
 sealed interface StickerPayload {

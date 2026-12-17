@@ -10,7 +10,7 @@ import com.huangder.lumibooks.ui.animation.VisualMotion.spring
  */
 object AppEasing {
     /** 快启动 + 长尾减速（翻页、滑入） */
-    val Smooth = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    val Smooth = CubicBezierEasing(0.23f, 0.48f, 0.26f, 1f)
 
     /** 柔和弹性（回弹、弹性效果） */
     val Bounce = CubicBezierEasing(0.25f, 0.9f, 0.25f, 1f)
@@ -19,7 +19,7 @@ object AppEasing {
     val Decelerate = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 
     /** 加速退出（元素退出） */
-    val Accelerate = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+    val Accelerate = CubicBezierEasing(0.34f, 0f, 0.68f, 0.82f)
 
     /** 标准缓入缓出 */
     val Standard = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
@@ -32,11 +32,11 @@ object AppEasing {
  * the under-damped spec, while programmatic state changes stay calm. */
 object LumiMotion {
     const val PressMillis = 120
-    const val MenuEnterMillis = 180
-    const val MenuExitMillis = 140
-    const val SheetEnterMillis = 260
-    const val SheetExitMillis = 200
-    const val PageEnterMillis = 240
+    const val MenuEnterMillis = 255
+    const val MenuExitMillis = 205
+    const val SheetEnterMillis = 340
+    const val SheetExitMillis = 265
+    const val PageEnterMillis = 305
 
     val ProgrammaticSpring: SpringSpec<Float>
         get() = spring(

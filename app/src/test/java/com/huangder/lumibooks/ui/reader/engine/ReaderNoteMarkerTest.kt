@@ -23,6 +23,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ReaderNoteMarkerTest {
+    @Test fun photoOnlyNotesUseStableKeysAndFrames() {
+        val entry = note(0, 3, "", "frame").copy(syncId = "stable", photos = listOf("a".repeat(64)))
+        assertTrue(entry.hasReaderNoteMarker())
+        assertEquals(listOf(entry), com.huangder.lumibooks.ui.reader.markerEntries("stable", listOf(entry)))
+        assertTrue(entry.copy(type = "underline").hasReaderNoteMarker())
+    }
+
     private fun note(start: Int, end: Int, text: String, type: String = "highlight") = Note(
         bookId = "book", chapterIndex = 0, startPosition = start, endPosition = end,
         selectedText = "x", note = text, color = "#40FFEB3B", createdAt = 1, type = type

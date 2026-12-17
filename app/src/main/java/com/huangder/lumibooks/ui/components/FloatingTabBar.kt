@@ -308,7 +308,7 @@ fun FloatingTabBar(
     val adaptiveBackgroundIsDark = isDark
     val toneProgress by animateFloatAsState(
         targetValue = if (adaptiveBackgroundIsDark) 1f else 0f,
-        animationSpec = if (motionEnabled) tween(180) else snap(),
+        animationSpec = if (motionEnabled) tween(245) else snap(),
         label = "adaptiveTabBarTone"
     )
     val glassShape: Shape = if (vertical) CircleShape else RoundedCornerShape(barHeight / 2)
@@ -982,7 +982,10 @@ fun FloatingTabBar(
                         layerBlock = {
                             scaleX = dragState.scaleX
                             scaleY = dragState.scaleY
-                            val velocity = dragState.velocity / 10f
+                            val gap = if (vertical || !motionEnabled) 0f else dragState.edgeGap
+                            translationX = gap * indicatorWidthPx * (if (isLtr) -.5f else .5f)
+                            scaleX *= 1f + abs(gap) * indicatorWidthPx / size.width.coerceAtLeast(1f)
+                            val velocity = abs(dragState.velocity) / 10f
                             // Stretch along the direction of travel, squash across it.
                             if (vertical) {
                                 scaleY /= 1f - (velocity * 0.75f).coerceIn(-0.2f, 0.2f)
@@ -1002,9 +1005,14 @@ fun FloatingTabBar(
                         }
                     )
                 } else Modifier
-                val prismSamplingScale = if (LocalReduceMainTabGlassSampling.current) {
-                    LiquidGlassSamplingQuality.PERFORMANCE.tabPrismScale
-                } else LocalSelectedLiquidGlassSamplingQuality.current?.tabPrismScale ?: 1f
+                val movingPrism by remember(dragState) {
+                    derivedStateOf { dragState.pressProgress > .01f || abs(dragState.edgeGap) > .002f }
+                }
+                val prismSamplingScale = tabPrismSamplingScale(
+                    vertical, LocalSelectedLiquidGlassSamplingQuality.current,
+                    vertical && (LocalReduceMainTabGlassSampling.current ||
+                        (movingPrism && motionEnabled && !reduceTransparency))
+                )
                 CompositionLocalProvider(LocalBackdropSamplingScale provides prismSamplingScale) {
                     Box(modifier = prismGestureModifier.then(prismVisualModifier))
                 }
@@ -1015,7 +1023,7 @@ fun FloatingTabBar(
                 val chevronShown = currentIndex == tabs.lastIndex && !collapsed && !menuOpen
                 val chevronAlpha = animateFloatAsState(
                     targetValue = if (chevronShown) 1f else 0f,
-                    animationSpec = if (motionEnabled) tween(if (chevronShown) 260 else 140) else snap(),
+                    animationSpec = if (motionEnabled) tween(if (chevronShown) 310 else 205) else snap(),
                     label = "statisticsChevron"
                 )
                 val chevronColor = tabContentColor.copy(alpha = 0.3f)
@@ -1151,7 +1159,7 @@ fun FloatingImportButton(
     val motionEnabled = LocalMotionEnabled.current
     val press by animateFloatAsState(
         targetValue = if (expressive && pressed) 1f else 0f,
-        animationSpec = if (expressive && motionEnabled) spring(dampingRatio = 0.68f, stiffness = 680f) else snap(),
+        animationSpec = if (expressive && motionEnabled) spring(dampingRatio = 0.76f, stiffness = if (pressed) 680f else 390f) else snap(),
         label = "importButtonShape"
     )
     val pressFraction = press.coerceIn(0f, 1f)
@@ -1414,4 +1422,15 @@ private fun NavigationTabIcon(tab: TabItem, selected: Boolean, contentDescriptio
     } else {
         ControlIcon(custom?.vector ?: tab.icons.resolve(selected), contentDescription, tint = tint, modifier = modifier)
     }
+}
+
+/** Keep refraction of the bottom tab icons sharp independently of the frosted tray. */
+internal fun tabPrismSamplingScale(
+    vertical: Boolean,
+    quality: LiquidGlassSamplingQuality?,
+    reduceSampling: Boolean
+): Float = when {
+    !vertical -> LiquidGlassSamplingQuality.ORIGINAL.scale
+    reduceSampling -> com.huangder.lumibooks.ui.animation.VisualMotion.MovingGlassScale
+    else -> quality?.tabPrismScale ?: 1f
 }

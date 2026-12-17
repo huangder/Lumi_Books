@@ -120,6 +120,28 @@ class ReaderPunctuationLayoutTest {
         }
     }
 
+    @Test fun longChapterKeepsCrossingLinksInclusiveMarginsAndImages() {
+        val source = SpannableStringBuilder("走，".repeat(2048) + "天。".repeat(5000))
+        val link = URLSpan("#walk")
+        val margin = LeadingMarginSpan.Standard(30, 0)
+        val image = ImageSpan(ColorDrawable(Color.BLUE))
+        source.setSpan(link, 12, source.length - 12, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        source.setSpan(margin, 0, 4096, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        source.setSpan(image, 8191, 8193, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        var text: Spanned = source
+        repeat(2) {
+            text = applyReaderPunctuationCompression(text) as Spanned
+            assertEquals(source.toString(), text.toString())
+            for (span in listOf(link, margin, image)) {
+                assertEquals(source.getSpanStart(span), text.getSpanStart(span))
+                assertEquals(source.getSpanEnd(span), text.getSpanEnd(span))
+                assertEquals(source.getSpanFlags(span), text.getSpanFlags(span))
+            }
+            assertEquals(2048 + 5000 - 1,
+                text.getSpans(0, text.length, ReaderPunctuationCompressionSpan::class.java).size)
+        }
+    }
+
     @Test fun bothModesPreserveCharactersStylesAndPunctuationClasses() {
         val source = SpannableString(sample).apply {
             setSpan(URLSpan("https://example.test"), 0, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

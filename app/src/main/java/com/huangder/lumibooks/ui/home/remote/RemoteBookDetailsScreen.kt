@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.home.remote
 
+import com.huangder.lumibooks.ui.components.LumiMorphText
 import com.huangder.lumibooks.ui.components.AppLoadingIndicator
 import com.huangder.lumibooks.ui.components.progressiveBlurEnabled
 import com.huangder.lumibooks.ui.theme.LocalEInkMode
@@ -265,7 +266,7 @@ private fun DownloadBar(
         when {
             download is RemoteDownloadState.Queued || download is RemoteDownloadState.Downloading -> {
                 val progress = (download as? RemoteDownloadState.Downloading)?.progress
-                Text(
+                LumiMorphText(
                     text = remoteDownloadLabel(download).orEmpty(),
                     color = AppColors.TextSecondary,
                     fontSize = AppType.Caption
@@ -311,7 +312,10 @@ private fun DownloadBar(
                     text = stringResource(R.string.remote_book_open),
                     enabled = true,
                     floating = false,
-                    onClick = { onOpen(state.importedBookId) }
+                    onClick = { onOpen(state.importedBookId) },
+                    leading = if (download is RemoteDownloadState.Completed) {
+                        { com.huangder.lumibooks.ui.components.SuccessTick(AppColors.OnAccent) }
+                    } else null
                 )
             }
             !hasFormat -> RemotePrimaryButton(

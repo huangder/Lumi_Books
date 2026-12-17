@@ -7,6 +7,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.stringResource
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity
@@ -51,7 +52,7 @@ internal fun SpaceComposerSheet(
     glass: com.kyant.backdrop.Backdrop?,
     onPickSticker: (StickerPayload) -> Unit,
     onLockedPick: (SpaceSticker) -> Unit,
-    onDragOutStart: (StickerPayload, Offset) -> Unit,
+    onDragOutStart: (StickerPayload, Offset, ImageBitmap?) -> Unit,
     onDragOut: (Offset) -> Unit,
     onDragOutEnd: (Offset) -> Unit,
     onAddText: (text: String, styleJson: String) -> Unit,

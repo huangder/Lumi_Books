@@ -138,7 +138,7 @@ internal class ReaderHighlightPainter(
         end: Int,
         appearance: TtsHighlightAppearance
     ) {
-        if (appearance.style == TtsHighlightStyle.TEXT) {
+        if (!appearance.style.lineBand) {
             drawRange(canvas, layout, text, geometry, start, end, appearance.color, singleBlock = true)
             return
         }
@@ -157,7 +157,8 @@ internal class ReaderHighlightPainter(
         color: Int,
         outline: Boolean = false,
         style: ReaderAnnotationStyle = ReaderAnnotationStyle.DEFAULT,
-        singleBlock: Boolean = false
+        singleBlock: Boolean = false,
+        frame: Boolean = false
     ) {
         if (color ushr 24 == 0) return
         val safeStart = start.coerceIn(0, text.length)
@@ -195,7 +196,9 @@ internal class ReaderHighlightPainter(
                 line = line,
                 style = style
             )) continue
-            if (singleBlock) blockBounds.union(bounds) else drawBlock(canvas, bounds)
+            if (frame) {
+                drawNoteFrame(canvas, bounds, color, density)
+            } else if (singleBlock) blockBounds.union(bounds) else drawBlock(canvas, bounds)
         }
         if (singleBlock && !blockBounds.isEmpty) drawBlock(canvas, blockBounds)
         paint.style = previousStyle
@@ -264,4 +267,19 @@ internal class ReaderHighlightPainter(
         )
         return !bounds.isEmpty
     }
+}
+
+private val framePaint = ThreadLocal.withInitial { Paint(Paint.ANTI_ALIAS_FLAG) }
+
+internal fun drawNoteFrame(canvas: Canvas, bounds: RectF, color: Int, density: Float) {
+    val paint = requireNotNull(framePaint.get())
+    val radius = minOf(5f * density, bounds.height() / 3, bounds.width() / 3)
+    paint.color = color
+    paint.style = Paint.Style.FILL
+    paint.alpha = 25
+    canvas.drawRoundRect(bounds, radius, radius, paint)
+    paint.style = Paint.Style.STROKE
+    paint.alpha = 210
+    paint.strokeWidth = density
+    canvas.drawRoundRect(bounds, radius, radius, paint)
 }

@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BookNotesExportFormatterTest {
+    @Test fun photosOnlyRemainInNoteSectionWithoutLeakingFileNames() {
+        val entry = note("正文", "", 0).copy(type = "frame", photos = listOf("privateA", "privateB"))
+        val text = BookNotesExportFormatter.format("书", listOf(entry), emptyList(), emptyMap(), labels)
+        assertTrue(text.contains("【照片】2 张"))
+        assertTrue(!text.contains("privateA"))
+    }
+
     @Test fun exportsTagsForAllFourMarkKinds() {
         val notes = listOf("highlight", "underline", "note").map {
             note("正文", if (it == "note") "笔记" else "", 0).copy(type = it, tags = listOf("人物", "复习"))

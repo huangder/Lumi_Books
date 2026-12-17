@@ -503,10 +503,8 @@ private fun ListeningSettings(
                         surfaceColor = menuSurface,
                         contentColor = foreground, forceSolid = solid))
                 }) {
-                Crossfade(labels[index], animationSpec = if (animated) tween(120) else snap(), label = "setting value") { value ->
-                    Text(value, color = foreground, fontSize = AppType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 5.dp))
-                }
+                com.huangder.lumibooks.ui.components.LumiMorphText(labels[index], color = foreground,
+                    fontSize = AppType.Caption, modifier = Modifier.padding(horizontal = 5.dp))
             }
         }
     }

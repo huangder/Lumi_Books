@@ -106,8 +106,8 @@ internal fun StatisticsScreen(
             Box(Modifier.fillMaxSize()
                 .then(if (isLiquidGlass) Modifier.layerBackdrop(controlsBackdrop) else Modifier)
                 .background(AppColors.PageBg)) {
-                val accent = AppColors.Accent
-                AmbientGlow(remember(accent) { listOf(accent, InsightsHue.Indigo, InsightsHue.Teal) }, intensity = .8f,
+                val glow = listOf(insightsAccent(), hue(InsightsHue.Indigo), hue(InsightsHue.Teal))
+                AmbientGlow(glow, intensity = .8f,
                     scrollOffset = { if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat() })
             }
         }
@@ -233,6 +233,7 @@ internal fun StatisticsShortcutCard(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val iconTint = hue(tint)
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed && LocalMotionEnabled.current) 0.97f else 1f,
@@ -256,10 +257,10 @@ internal fun StatisticsShortcutCard(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)),
+                Modifier.size(40.dp).clip(CircleShape).background(iconTint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                ControlIcon(icon, null, Modifier.size(22.dp), tint = tint)
+                ControlIcon(icon, null, Modifier.size(22.dp), tint = iconTint)
             }
             Spacer(Modifier.weight(1f))
             ControlIcon(AppIcons.CaretRight, null, Modifier.size(16.dp), tint = AppColors.TextSecondary.copy(alpha = 0.55f))

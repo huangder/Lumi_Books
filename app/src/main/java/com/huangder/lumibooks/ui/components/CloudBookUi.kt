@@ -202,7 +202,7 @@ fun BookProgressStatus(
     val downloading = downloadState as? BookDownloadState.Downloading
     if (LocalCoverReadingProgressEnabled.current && !book.isCloudOnly && downloading == null) return
     when {
-        downloading != null -> Text(
+        downloading != null -> LumiMorphText(
             text = stringResource(
                 R.string.book_download_progress,
                 (downloading.progress * 100f).toInt().coerceIn(0, 100)

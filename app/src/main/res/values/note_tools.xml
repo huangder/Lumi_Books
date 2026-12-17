@@ -1,0 +1,10 @@
+<resources>
+    <string name="note_tool_frame">圆角框</string>
+    <string name="note_tool_photos">照片</string>
+    <string name="note_tool_tags">标签</string>
+    <string name="note_tool_count">【照片】%1$d 张</string>
+    <string name="note_tool_missing">照片不可用</string>
+    <string name="note_tool_error">未能保存，请重试</string>
+    <string name="note_tool_limit">每条笔记最多添加 9 张照片</string>
+    <string name="note_tool_color">颜色 %1$d</string>
+</resources>

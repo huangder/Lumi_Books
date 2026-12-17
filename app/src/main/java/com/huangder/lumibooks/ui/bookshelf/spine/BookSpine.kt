@@ -61,7 +61,7 @@ private val LightInk = Color(0xFFF8F3EA)
 private val DarkInk = Color(0xFF2B2118)
 
 /** Spines are always set in serif type, whatever the app's interface font is. */
-private val SpineMing = FontFamily(Font(R.font.gen_ryu_min2_light, FontWeight.Normal))
+private val SpineWenKai = FontFamily(Font(R.font.lxgw_wenkai, FontWeight.Normal))
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private val SpineSerif = FontFamily(
@@ -135,7 +135,7 @@ private class SpineType(
 )
 
 /**
- * Printed like a real spine: Ming type set vertically for CJK, serif turned on its side for
+ * Printed like a real spine: WenKai set vertically for CJK, serif turned on its side for
  * Latin, sized to the spine, with the author at the foot when the spine is long enough.
  */
 @Composable
@@ -160,7 +160,7 @@ private fun SpineTitle(title: String, author: String, ink: Color, horizontal: Bo
             SpineType(true, units.take(count).joinToString("\n"), size,
                 authorUnits.joinToString("\n").takeIf { showAuthor }, authorSize, margin, true)
         } else {
-            val family = if (cjk) SpineMing else SpineSerif
+            val family = if (cjk) SpineWenKai else SpineSerif
             val spacing = if (cjk) 0.04f else 0.05f
             val authorWidth = if (showAuthor) {
                 measurer.measure(shortAuthor, TextStyle(fontFamily = family, fontSize = sp(authorSize)))
@@ -177,13 +177,13 @@ private fun SpineTitle(title: String, author: String, ink: Color, horizontal: Bo
     }
     val shadow = if (ink == LightInk) Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 2f) else null
     fun sp(value: Float) = with(density) { value.dp.toSp() }
-    val family = if (type.cjk) SpineMing else SpineSerif
+    val family = if (type.cjk) SpineWenKai else SpineSerif
     Box(Modifier.fillMaxSize()) {
         if (type.vertical) {
             Text(
                 text = type.title,
                 color = ink,
-                fontFamily = SpineMing,
+                fontFamily = SpineWenKai,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = sp(type.titleSize),
                 lineHeight = sp(type.titleSize * CJK_LINE),
@@ -195,7 +195,7 @@ private fun SpineTitle(title: String, author: String, ink: Color, horizontal: Bo
                 Text(
                     text = text,
                     color = ink.copy(alpha = 0.78f),
-                    fontFamily = SpineMing,
+                    fontFamily = SpineWenKai,
                     fontSize = sp(type.authorSize),
                     lineHeight = sp(type.authorSize * CJK_LINE),
                     textAlign = TextAlign.Center,
@@ -272,7 +272,7 @@ internal fun BookCoverFace(book: Book, modifier: Modifier = Modifier) {
             Text(
                 text = SpineText.mainTitle(book.title),
                 color = LightInk,
-                fontFamily = if (isMostlyCjk(book.title)) SpineMing else SpineSerif,
+                fontFamily = if (isMostlyCjk(book.title)) SpineWenKai else SpineSerif,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 maxLines = 4,
@@ -415,7 +415,7 @@ internal fun FolderSpineFace(folder: LibraryFolder, countLabel: String, width: D
                 Text(
                     text = folder.name,
                     color = DarkInk,
-                    fontFamily = if (isMostlyCjk(folder.name)) SpineMing else SpineSerif,
+                    fontFamily = if (isMostlyCjk(folder.name)) SpineWenKai else SpineSerif,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = with(density) { 12.dp.toSp() },
                     maxLines = 1,
@@ -444,7 +444,7 @@ internal fun FolderSpineFace(folder: LibraryFolder, countLabel: String, width: D
 }
 
 /** Serif type for text that belongs to the shelf (the book menu's title). */
-internal fun spineFontFor(text: String): FontFamily = if (isMostlyCjk(text)) SpineMing else SpineSerif
+internal fun spineFontFor(text: String): FontFamily = if (isMostlyCjk(text)) SpineWenKai else SpineSerif
 
 private fun spineShade(horizontal: Boolean): Brush {
     val stops = arrayOf(

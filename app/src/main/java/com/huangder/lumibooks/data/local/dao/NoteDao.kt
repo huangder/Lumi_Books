@@ -23,6 +23,9 @@ interface NoteDao {
     @Query("SELECT * FROM notes")
     suspend fun getAllNotes(): List<NoteEntity>
 
+    @Query("SELECT photoIds FROM notes WHERE photoIds != ''")
+    fun observePhotoReferences(): Flow<List<String>>
+
     /** Highlights, underlines and notes of every visible book; ink strokes share this table and are skipped. */
     @Query(
         "SELECT * FROM notes WHERE type NOT LIKE 'pdf_ink_%' AND type NOT LIKE 'epub_comic_ink_%' " +

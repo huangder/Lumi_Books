@@ -174,7 +174,37 @@ internal fun applyReaderPunctuationCompression(
     }
     if (!hasPunctuation) return text
 
-    val result = SpannableStringBuilder(text)
+    // Each setSpan reindexes Android's span tree. Keep it bounded for long chapters
+    // with thousands of punctuation marks, then append the styled blocks in order.
+    if (text.length <= PUNCTUATION_BATCH_SIZE) return compressPunctuationBatch(text, 0, text.length)
+    val result = SpannableStringBuilder()
+    val boundaries = java.util.IdentityHashMap<Any, Unit>()
+    var start = 0
+    while (start < text.length) {
+        var end = minOf(start + PUNCTUATION_BATCH_SIZE, text.length)
+        if (end < text.length && text[end].isLowSurrogate()) end++
+        if (end < text.length && text is Spanned) {
+            for (span in text.getSpans(end, end, Any::class.java)) {
+                if (span !is android.text.NoCopySpan && span !is ReaderPunctuationCompressionSpan) {
+                    boundaries[span] = Unit
+                }
+            }
+        }
+        result.append(compressPunctuationBatch(text, start, end))
+        start = end
+    }
+    // append clips crossing spans and can extend an inclusive end at a boundary.
+    // Restore their exact ranges once, including chapter-wide alignment and links.
+    if (text is Spanned) for (span in boundaries.keys) {
+        result.setSpan(span, text.getSpanStart(span), text.getSpanEnd(span), text.getSpanFlags(span))
+    }
+    return result
+}
+
+private const val PUNCTUATION_BATCH_SIZE = 4096
+
+private fun compressPunctuationBatch(text: CharSequence, start: Int, end: Int): SpannableStringBuilder {
+    val result = SpannableStringBuilder(text, start, end)
     // Reapplication and mode switches keep exactly one measuring span per mark.
     result.getSpans(0, result.length, ReaderPunctuationCompressionSpan::class.java)
         .forEach(result::removeSpan)

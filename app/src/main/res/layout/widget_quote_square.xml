@@ -23,7 +23,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:ellipsize="end"
-                android:fontFamily="@font/gen_ryu_min2_light"
+                android:fontFamily="@font/lxgw_wenkai"
                 android:includeFontPadding="true"
                 android:letterSpacing="0"
                 android:lineSpacingMultiplier="1.24"

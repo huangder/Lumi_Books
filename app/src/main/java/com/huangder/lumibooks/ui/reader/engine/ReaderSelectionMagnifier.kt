@@ -1,16 +1,13 @@
 package com.huangder.lumibooks.ui.reader.engine
 
 import android.os.Build
+import com.huangder.lumibooks.ui.reader.readerActivity
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.Magnifier
 import androidx.annotation.RequiresApi
 
-/**
- * Test seam for the platform magnifier. Production always uses
- * [PlatformReaderMagnifierSink]; reader instrumented tests inject a fake sink so the
- * trigger/geometry state machine can be observed without a real popup window.
- */
+/** Selection geometry and rendering are independently testable. */
 internal interface ReaderMagnifierSink {
     val windowHeightPx: Int
 
@@ -21,15 +18,14 @@ internal interface ReaderMagnifierSink {
     fun dismiss()
 }
 
-/**
- * Drives the system text magnifier for reader selections.
- *
- * The ColorOS toolbar workaround in [RoundedHighlightTextView] detaches the framework
- * selection controller, which also removes the magnifier owned by that controller.
- * This helper calls the same public platform widget ([Magnifier]) again, so no magnified
- * content is drawn by the app itself: the system copies the window surface around the
- * anchor and renders its own floating window.
- */
+// Line bottom includes paragraph and inter-line spacing. Use the typeface's baseline instead.
+internal fun lensTextCenter(layout: android.text.Layout, line: Int): Float {
+    val paint = layout.paint
+    return (layout.getLineBaseline(line) + (paint.ascent() + paint.descent()) * .5f)
+        .coerceIn(layout.getLineTop(line).toFloat(), layout.getLineBottom(line).toFloat())
+}
+
+/** Tracks the source window while a selection gesture owns the lens. */
 internal class ReaderSelectionMagnifier(
     private val host: View,
     private val sinkFactory: (View) -> ReaderMagnifierSink? = { view -> createPlatformSink(view) }
@@ -71,6 +67,7 @@ internal class ReaderSelectionMagnifier(
         val shown = runCatching {
             activeSink.show(anchorX, anchorY, windowCenterX, windowCenterY)
         }.isSuccess
+        if (isShowing != shown) host.invalidate()
         isShowing = shown
         if (shown) {
             rememberHostLocation()
@@ -87,6 +84,7 @@ internal class ReaderSelectionMagnifier(
         detachDrawListener()
         host.removeCallbacks(updateRunnable)
         runCatching { activeSink()?.dismiss() }
+        if (isShowing) host.invalidate()
         isShowing = false
         shownHostLocationValid = false
     }
@@ -166,11 +164,14 @@ internal fun readerMagnifierWindowCenterY(
 private const val READER_MAGNIFIER_CORNER_RADIUS_DP = 22f
 
 private fun createPlatformSink(view: View): ReaderMagnifierSink? =
+    view.context.readerActivity()?.window?.takeIf { it.decorView === view.rootView }?.let { window ->
+        GlassSelectionLens(view, window) { fallbackSink(view) }
+    } ?: fallbackSink(view)
+
+private fun fallbackSink(view: View): ReaderMagnifierSink? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         runCatching { PlatformReaderMagnifierSink(view) }.getOrNull()
-    } else {
-        null
-    }
+    } else null
 
 /**
  * Public-API wrapper around the system magnifier. Size, zoom, elevation and overlay keep

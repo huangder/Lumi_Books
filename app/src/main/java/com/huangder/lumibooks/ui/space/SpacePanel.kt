@@ -46,6 +46,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -121,6 +124,27 @@ internal fun SpacePanelHeader(
 }
 
 @Composable
+internal fun SpacePanelPair(
+    first: @Composable (Modifier) -> Unit,
+    second: @Composable (Modifier) -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val spacing = Arrangement.spacedBy(AppSpace.md)
+        if (maxWidth < 280.dp || LocalDensity.current.fontScale > 1.25f) {
+            Column(verticalArrangement = spacing) {
+                first(Modifier.fillMaxWidth())
+                second(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
+                first(Modifier.weight(1f))
+                second(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
 internal fun SpaceTodayRow(
     colors: SpaceColors,
     /** Recently read books, newest first; the first is the one to continue. */
@@ -132,21 +156,22 @@ internal fun SpaceTodayRow(
     onImportClick: () -> Unit,
     onGoalClick: () -> Unit
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpace.md)) {
+    SpacePanelPair(first = { slot ->
         if (books.isEmpty()) {
-            ContinueCard(colors, null, onOpenBook, onImportClick, Modifier.weight(1f))
+            ContinueCard(colors, null, onOpenBook, onImportClick, slot)
         } else {
             // A pile of the recent books: swipe sideways to bring an earlier one to the front.
             SpaceCardStack(
                 count = books.size,
                 colors = colors,
                 corner = 24.dp,
-                modifier = Modifier.weight(1f).aspectRatio(1f)
+                modifier = slot.aspectRatio(1f)
             ) { index, isFront ->
                 ContinueCard(colors, books[index], onOpenBook, onImportClick, Modifier.fillMaxSize(), interactive = isFront)
             }
         }
-        TodayCard(colors, todayMs, goalMinutes, streakDays, onGoalClick, Modifier.weight(1f))
+    }) { slot ->
+        TodayCard(colors, todayMs, goalMinutes, streakDays, onGoalClick, slot)
     }
 }
 
@@ -205,11 +230,11 @@ private fun ContinueCard(
             )
             Text(
                 left, style = ghostStyle, textAlign = TextAlign.End, softWrap = false,
-                modifier = Modifier.align(Alignment.CenterStart).width(coverLeft + em * 0.5f)
+                modifier = Modifier.align(Alignment.CenterStart).width(coverLeft + em * 0.5f).clearAndSetSemantics {}
             )
             Text(
                 right, style = ghostStyle, textAlign = TextAlign.Start, softWrap = false,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = coverRight - em * 0.5f).fillMaxWidth()
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = coverRight - em * 0.5f).fillMaxWidth().clearAndSetSemantics {}
             )
         }
         if (book != null) {
@@ -288,10 +313,15 @@ private fun TodayCard(
                 )
             }
         }
-        Column(Modifier.padding(18.dp)) {
+        val summary = stringResource(R.string.goal_minutes, minutes) +
+            if (goalMinutes > 0) ", " + stringResource(R.string.goal_minutes_label, goalMinutes) else ""
+        Column(Modifier.padding(18.dp).clearAndSetSemantics { contentDescription = summary }) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("$minutes", color = colors.accent, fontSize = 38.sp, fontWeight = FontWeight.Black, lineHeight = 40.sp)
-                Text("MIN", color = colors.cardInkSoft.copy(alpha = 0.6f), fontSize = 30.sp, fontWeight = FontWeight.Black, lineHeight = 40.sp)
+                val small = minutes >= 100 || LocalDensity.current.fontScale > 1.05f
+                Text("$minutes", color = colors.accent, fontSize = if (small) 28.sp else 38.sp,
+                    fontWeight = FontWeight.Black, lineHeight = 40.sp, maxLines = 1)
+                Text("MIN", color = colors.cardInkSoft.copy(alpha = 0.6f), fontSize = if (small) 16.sp else 30.sp,
+                    fontWeight = FontWeight.Black, lineHeight = 40.sp, maxLines = 1)
             }
             if (goalMinutes > 0) {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -311,8 +341,10 @@ private fun TodayCard(
 /** Seven rings for this week; read days get the orange tick. */
 @Composable
 internal fun WeekRings(colors: SpaceColors, readDays: List<Boolean>, todayIndex: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val summary = stringResource(R.string.space_weekly_progress, readDays.count { it })
     Row(
         modifier
+            .semantics { contentDescription = summary }
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(4.dp),

@@ -1,10 +1,22 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.domain.model.ReaderControl
+import com.huangder.lumibooks.domain.model.ReaderLayoutTarget
 import com.huangder.lumibooks.util.epub.EpubRenditionLayout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class EpubDisplayFontSizeTest {
+    @Test
+    fun bookLayoutSliderReachesHalfSizeWithoutChangingFixedPages() {
+        val slider = ReaderControl.FONT_SIZE_SLIDER
+        val min = slider.sliderSpec(ReaderLayoutTarget.BOOK_LAYOUT)!!.fromFraction(0f)
+        assertEquals(8f, min, 0f)
+        assertEquals(12f, slider.sliderSpec(ReaderLayoutTarget.READER_LAYOUT)!!.fromFraction(0f), 0f)
+        assertEquals(50, epubTextZoom(min, EpubRenditionLayout.REFLOWABLE))
+        assertEquals(100, epubTextZoom(min, EpubRenditionLayout.PRE_PAGINATED))
+    }
+
     @Test
     fun reflowableTextKeepsItsPixelSizeWhenDisplayDensityChanges() {
         val coverDensity = 560

@@ -722,7 +722,7 @@ internal fun RemotePrimaryButton(
             it()
             Spacer(Modifier.width(AppSpace.sm))
         }
-        Text(
+        com.huangder.lumibooks.ui.components.LumiMorphText(
             text = text,
             color = if (enabled) AppColors.OnAccent else AppColors.TextSecondary,
             fontSize = AppType.Body,

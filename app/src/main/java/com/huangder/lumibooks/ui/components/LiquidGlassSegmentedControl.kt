@@ -266,7 +266,7 @@ fun LiquidGlassSegmentedControl(
                 visibilityThreshold = 0.001f
             )
         } else {
-            tween(durationMillis = 100)
+            androidx.compose.animation.core.snap()
         }
     }
     var trackWidthPx by remember { mutableIntStateOf(0) }
@@ -319,8 +319,16 @@ fun LiquidGlassSegmentedControl(
     } else {
         safeSelectedIndex
     }
-    val indicatorStartPx = liquidGlassSegmentStartPx(geometry, visualValue, isLtr)
-    val indicatorWidthPx = segmentMetricAtValue(geometry.widthsPx, visualValue)
+    // During a tap the leading edge arrives first. Dragging keeps the original hit geometry.
+    val baseStart = liquidGlassSegmentStartPx(geometry, visualValue, isLtr)
+    val baseWidth = segmentMetricAtValue(geometry.widthsPx, visualValue)
+    val delta = animationTarget - animationOrigin
+    val travel = if (motionEnabled && !motionState.isInteracting && abs(delta) > .001f)
+        ((visualValue - animationOrigin) / delta).coerceIn(0f, 1f) else 0f
+    val extension = baseWidth * .15f * 4f * travel * (1f - travel)
+    val indicatorStartPx = baseStart - minOf(extension / 2f, baseStart.coerceAtLeast(0f))
+    val indicatorWidthPx = baseWidth + minOf(extension / 2f, baseStart.coerceAtLeast(0f)) +
+        minOf(extension / 2f, (geometry.totalWidthPx - baseStart - baseWidth).coerceAtLeast(0f))
     val indicatorHeight = (trackHeight - trackPadding * 2).coerceAtLeast(1.dp)
     val controlHeight = maxOf(trackHeight, SegmentMinimumTouchHeight)
     val trackShape = AppRoundedCornerShape(trackHeight / 2)

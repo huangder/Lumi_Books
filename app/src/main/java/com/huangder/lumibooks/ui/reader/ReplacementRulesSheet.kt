@@ -235,15 +235,12 @@ internal fun ReplacementRulesPane(
                     ) {
                         val rule = if (id == null) null else draft?.takeIf { it.id == id } ?: lastDraft?.takeIf { it.id == id }
                         if (rule == null) {
-                            ReplacementRuleList(
-                                settings = settings,
-                                enabled = !saving && draft == null,
-                                onBookToggle = { checked -> update({ it.copy(enabled = checked) }) },
-                                onRuleToggle = { item, checked -> update({ it.upsert(item.copy(enabled = checked)) }) },
-                                onEdit = { draft = it },
-                                onMove = { item, delta -> update({ it.move(item.id, delta) }) },
-                                onDelete = { pendingDelete = it }
-                            )
+                            val export = com.huangder.lumibooks.ui.settings.rememberRuleExporter("application/json")
+                            PurificationList(settings, { action -> update(action) }, { draft = it }) { ids ->
+                                val json = com.huangder.lumibooks.replacement.ReplacementRuleTransfer.encode(
+                                    settings.rules.filter { it.id in ids })
+                                export("Lumi-rules.json", json.toByteArray())
+                            }
                         } else {
                             val active = draft?.id == id
                             val ruleError = remember(rule) { ReplacementProgram.validate(rule) }
@@ -470,7 +467,7 @@ private fun ReplacementRuleCard(
 }
 
 @Composable
-private fun mappingDescription(rule: ReplacementRule): String =
+internal fun mappingDescription(rule: ReplacementRule): String =
     if (rule.replacement.isEmpty()) stringResource(R.string.replacement_mapping_delete, rule.find)
     else stringResource(R.string.replacement_mapping_replace, rule.find, rule.replacement)
 
@@ -579,6 +576,14 @@ internal fun ReplacementRuleFields(
     onChange: (ReplacementRule) -> Unit,
     preview: (@Composable () -> Unit)? = null
 ) {
+    if (draft.nestedQuotes) {
+        Text(stringResource(R.string.pur_quotes), fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
+        val sample = "他说“我可不是“坏”人”"
+        PreviewComparison(ReplacementProgram(listOf(draft.copy(enabled = true))).apply(sample, previewRule = draft.id).preview)
+        preview?.invoke()
+        DefaultRuleSwitch(draft, enabled, onChange)
+        return
+    }
     val codeStyle = TextStyle(fontSize = AppType.BodySmall, fontFamily = RegexFont)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val modes = listOf(stringResource(R.string.replacement_plain), stringResource(R.string.replacement_regex))
@@ -644,6 +649,15 @@ internal fun ReplacementRuleFields(
         label = { Text(stringResource(R.string.replacement_name)) },
         singleLine = true, enabled = enabled
     )
+    DefaultRuleSwitch(draft, enabled, onChange)
+}
+
+@Composable
+private fun DefaultRuleSwitch(draft: ReplacementRule, enabled: Boolean, onChange: (ReplacementRule) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.pur_default_rule), Modifier.weight(1f), color = AppColors.TextPrimary)
+        LiquidGlassSwitch(draft.defaultOn, { onChange(draft.copy(defaultOn = it)) }, enabled = enabled)
+    }
 }
 
 @Composable

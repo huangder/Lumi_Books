@@ -33,6 +33,7 @@ internal fun textReaderControlBinding(
     val supportsText = readerFormatSupportsText(formatName)
     return ReaderControlBinding(
         kind = ReaderKind.TEXT,
+        layoutTarget = uiState.readerLayoutTarget(),
         isAvailable = { control ->
             when {
                 !control.supports(ReaderKind.TEXT) -> false

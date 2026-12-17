@@ -140,7 +140,7 @@ internal fun EpubSpreadContent(
     val context = LocalContext.current
     val metrics = context.resources.displayMetrics
     val webVersion = remember { WebViewCompat.getCurrentWebViewPackage(context)?.versionName.orEmpty() }
-    val signature = listOf("original-spread-v1", paginationContentIdentity, viewport,
+    val signature = listOf("original-spread-v2", paginationContentIdentity, viewport,
         metrics.density, metrics.scaledDensity, webVersion, appearance,
         appearance.fontPath?.let { java.io.File(it).let { file -> file.length() to file.lastModified() } }
     ).joinToString("|")

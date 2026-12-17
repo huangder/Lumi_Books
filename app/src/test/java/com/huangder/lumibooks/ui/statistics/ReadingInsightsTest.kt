@@ -6,6 +6,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReadingInsightsTest {
+    @Test fun durationAxisRoundsUpWithoutClippingPartialMinutes() {
+        val minute = 60_000L
+        assertEquals(ActivityAxis(15, 3), activityAxis(45 * minute))
+        assertEquals(ActivityAxis(15, 4), activityAxis(45 * minute + 1))
+        assertEquals(ActivityAxis(30, 3), activityAxis(60 * minute + 1))
+        for (peak in listOf(0L, 1L, 7 * minute, 240 * minute, 31 * 1440 * minute)) {
+            val axis = activityAxis(peak)
+            assertTrue(axis.maximumMillis > 0 && axis.maximumMillis >= peak)
+            assertTrue(axis.intervals in 3..4)
+        }
+    }
+
     @Test fun currentPeriodComparesCompletedDaysOnly() {
         val today = LocalDate.of(2026, 11, 4)
         val (current, previous) = comparisonPeriods(StatisticsSelection(StatisticsScope.MONTH, 2026, 10), today)!!

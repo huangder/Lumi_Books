@@ -52,6 +52,48 @@ class ReaderOpeningPreloadTest {
         }
     }
 
+    @Test fun preloadFollowsSlotRotationAndReusesTheInFlightChapter() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val views = List(6) { PageContentView(context).apply { configure(24f, Color.BLACK) } }
+        val engine = PageLayoutEngine().apply { configure(400, 800, 24f, chapterCount = 7) }
+        val manager = PageSlotManager(engine, views[0], views[1], views[2], views[3], views[4], views[5])
+        val calls = java.util.concurrent.atomic.AtomicIntegerArray(7)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        manager.setChapterCount(7)
+        manager.contentProvider = { index ->
+            calls.incrementAndGet(index)
+            if (index == 3) gate.await()
+            if (index == 3) "A long chapter.\n".repeat(500) else "Chapter $index"
+        }
+        try {
+            manager.initialize(0, 0)
+            awaitMain { manager.getNextSlot().isLoaded && engine.getChapterLayout(2) != null }
+            manager.shiftForward()
+            assertEquals(1, manager.getCurSlot().chapterIndex)
+            awaitMain { calls[3] == 1 }
+            manager.shiftForward()
+            assertEquals(2, manager.getCurSlot().chapterIndex)
+            assertFalse(manager.getNextSlot().isLoaded)
+            gate.complete(Unit)
+            awaitMain { manager.getNextSlot().isLoaded && engine.getChapterLayout(4) != null }
+            assertEquals(1, calls[3])
+            manager.shiftForward()
+            assertEquals(3, manager.getCurSlot().chapterIndex)
+            assertTrue(manager.getCurSlot().chapterTotalPages > 10)
+            assertTrue(manager.getNextSlot().isLoaded)
+            assertEquals(1, manager.getNextSlot().pageIndex)
+            awaitMain { engine.getChapterLayout(5) != null }
+            manager.shiftBackward()
+            assertEquals(2, manager.getCurSlot().chapterIndex)
+            awaitMain { manager.cachedChapterText(0) != null && manager.cachedChapterText(1) != null }
+            assertEquals(3, manager.getNextSlot().chapterIndex)
+            assertEquals(1, calls[3])
+        } finally {
+            gate.cancel()
+            manager.destroy()
+        }
+    }
+
     @Test fun `first visible single page uses the saved character anchor`() {
         assertFirstPageAtSavedPosition(spread = false)
     }

@@ -1996,9 +1996,9 @@ fun MainNavGraph(
                 showImportActions = true
                 showImportConfirmation = false
             }
-            val reduceSampling = scrollActivity != null && !statisticsMenu.isOpen &&
-                (scrollActivity.scrolling || mainPagerState.isScrollInProgress || mainTabSelection.running)
-            val samplingScale = if (reduceSampling) LiquidGlassSamplingQuality.PERFORMANCE.frostedSurfaceScale
+            val reduceSampling = isLiquidGlass && !reduceTransparency && !statisticsMenu.isOpen &&
+                (scrollActivity?.scrolling == true || mainPagerState.isScrollInProgress || mainTabSelection.running)
+            val samplingScale = if (reduceSampling) com.huangder.lumibooks.ui.animation.VisualMotion.MovingGlassScale
                 else LocalBackdropSamplingScale.current
             CompositionLocalProvider(
                 LocalReduceMainTabGlassSampling provides reduceSampling,

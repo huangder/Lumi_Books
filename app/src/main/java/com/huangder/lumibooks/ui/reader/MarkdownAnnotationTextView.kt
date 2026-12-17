@@ -100,7 +100,7 @@ internal open class MarkdownAnnotationTextView(context: Context) : TextView(cont
                 val lineGeometry = geometryFor(layout, text)
                 spans.forEach { span ->
                     highlightPainter.drawRange(canvas, layout, text, lineGeometry,
-                        text.getSpanStart(span), text.getSpanEnd(span), span.color, style = annotationStyle)
+                        text.getSpanStart(span), text.getSpanEnd(span), span.color, frame = span.frame, style = annotationStyle)
                 }
                 speech.forEach { span ->
                     highlightPainter.drawRange(canvas, layout, text, lineGeometry,
@@ -166,7 +166,7 @@ internal fun applyMarkdownAnnotationSpans(
                     ?: note.endPosition
                 val local = visibleEnd - offset
                 if (local in 1..text.length && local > start) {
-                    text.setSpan(ReaderNoteMarkerSpan(note.note, note.endPosition), local - 1, local,
+                    text.setSpan(ReaderNoteMarkerSpan(note.syncId.ifBlank { if (note.id == 0L) note.note else note.id.toString() }, note.endPosition), local - 1, local,
                         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
@@ -178,7 +178,7 @@ internal fun applyMarkdownAnnotationSpans(
                 val mode = RuleStyleJson.decode(note.styleSnapshotJson)?.underlineMode
                     ?.takeIf { it in 1..4 } ?: HighlightRule.UNDERLINE_WAVE
                 WaveUnderlineSpan(color, mode, fromSavedAnnotation = true)
-            } else ReaderHighlightSpan(color)
+            } else ReaderHighlightSpan(color, frame = note.type == "frame")
             text.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 }

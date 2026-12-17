@@ -21,6 +21,51 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SpacePhotoSnapshotTest {
+    @Test fun localZipRestoresUnusedCutoutsWithoutPublishingThemToSync() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
+        val directory = File(app.filesDir, SPACE_PHOTO_DIR).apply { mkdirs() }
+        val archive = File(app.cacheDir, "tray.zip")
+        val pinned = File(directory, "pinned.webp").apply { writeText("wall") }
+        val unused = File(directory, "cut-loose.webp").apply { writeText("tray") }
+        val sameBytes = File(directory, "copy.webp").apply { writeText("tray") }
+        File(directory, ".pending.tmp").writeText("partial")
+        try {
+            val settings = DataStoreManager(app)
+            val identity = SyncIdentityStore(db.syncStateDao())
+            val manager = PortableSnapshotManager(app, db, settings, identity,
+                MineruTokenStore(app), ExternalTtsTokenStore(app), TranslationTokenStore(app))
+            val photo = Item("p", Item.TYPE_STICKER, x = 0f, y = 0f, rotation = 0f, z = 0, createdAt = 1L,
+                styleJson = """{"file":"$SPACE_PHOTO_DIR/pinned.webp"}""")
+            db.spaceWallDao().upsertAll(listOf(photo))
+            val sync = manager.capture(includeBookFiles = false)
+            assertEquals(listOf("pinned"), sync.snapshot.assets.filter { it.kind == SPACE_PHOTO_ASSET_KIND }.map { it.ownerId })
+            val backups = BackupArchiveManager(app, manager, LegacyBackupImporter(settings, identity))
+            val uri = android.net.Uri.fromFile(archive)
+            backups.create(uri)
+            java.util.zip.ZipFile(archive).use { zip ->
+                val snapshot = zip.getInputStream(zip.getEntry("state.json")).bufferedReader().use {
+                    PortableSnapshot.fromJson(it.readText())
+                }
+                val paths = snapshot.assets.filter { it.kind == SPACE_PHOTO_ASSET_KIND }.map { it.archivePath }.toSet()
+                assertEquals(2, paths.size)
+                assertTrue(paths.all { zip.getEntry(it) != null })
+            }
+            listOf(pinned, unused, sameBytes).forEach { assertTrue(it.delete()) }
+            org.robolectric.shadows.ShadowStatFs.registerStats(app.cacheDir.absolutePath, 1_000_000, 900_000, 800_000)
+            backups.restore(uri)
+            assertEquals("wall", pinned.readText())
+            assertEquals("tray", unused.readText())
+            assertEquals("tray", sameBytes.readText())
+            assertEquals("$SPACE_PHOTO_DIR/pinned.webp",
+                org.json.JSONObject(db.spaceWallDao().getAll().single().styleJson).getString("file"))
+            assertFalse(File(directory, ".pending.tmp").exists())
+        } finally {
+            db.close()
+            archive.delete()
+        }
+    }
+
     @Test fun wallPhotosAreInTheManifestEvenWhenPreferenceSyncIsOff() = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()

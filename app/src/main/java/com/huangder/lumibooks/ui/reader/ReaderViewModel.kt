@@ -1291,10 +1291,10 @@ class ReaderViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            // 正文跟随需要覆盖完整的语音句子；currentClause 只用于悬浮字幕的短小句，
-            // 长句换行时如果复用它，高亮会在第一行结束。字幕仍然继续使用 clause。
-            combine(ttsController.listeningFrame, ttsController.fullscreenVisible) { frame, fullscreen ->
-                frame.readerHighlightPosition(fullscreen)
+            combine(ttsController.listeningFrame, ttsController.readerFrame, ttsController.fullscreenVisible,
+                ttsReaderHighlightStyle) { frame, spoken, fullscreen, style ->
+                val follow = spoken?.takeIf { style.focus || it.page?.location != frame.page?.location }
+                (follow ?: frame).readerHighlightPosition(fullscreen)
             }.collectLatest { position ->
                 _ttsSentencePosition.value = position
                 if (position != null && position != _ttsManualResumeSentence.value) {
@@ -1559,7 +1559,8 @@ class ReaderViewModel @Inject constructor(
         )
         syncParserParagraphFormatting(
             paragraphSpacing = parserThemeSettings?.paragraphSpacing ?: nextState.paragraphSpacing,
-            firstLineIndent = parserThemeSettings?.firstLineIndent ?: nextState.firstLineIndent
+            firstLineIndent = parserThemeSettings?.firstLineIndent ?: nextState.firstLineIndent,
+            spacingEdited = parserThemeSettings?.paragraphSpacingEdited == true
         )
         updateHighlightPalettes(
             preferences.customHighlightPalettes,
@@ -1923,7 +1924,8 @@ class ReaderViewModel @Inject constructor(
 
     fun adjustFontSizeBy(delta: Int) {
         if (delta == 0) return
-        saveFontSize((_uiState.value.fontSize + delta).coerceIn(ReaderThemeSettings.FONT_SIZE_RANGE))
+        val state = _uiState.value
+        saveFontSize((state.fontSize + delta).coerceIn(state.readerLayoutTarget().fontSizeRange))
     }
 
     fun previewFontSize(size: Float) {
@@ -2045,7 +2047,7 @@ class ReaderViewModel @Inject constructor(
         val next = state.withUpdatedActiveThemeSettings(layout) { updated }
         val renderSettings = next.activeThemeSuite()?.settingsFor(layout, activeReaderThemeDark) ?: updated
         // The preview starts repagination as soon as its state is published.
-        syncParserParagraphFormatting(renderSettings.paragraphSpacing, renderSettings.firstLineIndent)
+        syncParserParagraphFormatting(renderSettings.paragraphSpacing, renderSettings.firstLineIndent, renderSettings.paragraphSpacingEdited)
         _uiState.value = next.withReaderThemeSettings(renderSettings)
         return updated
     }
@@ -2144,6 +2146,7 @@ class ReaderViewModel @Inject constructor(
 
         val selectedSettings = suite.settingsFor(layout, state.themeEditingDark)
         parser?.paragraphSpacingDp = selectedSettings.paragraphSpacing
+        (parser as? EpubParser)?.paragraphSpacingEdited = selectedSettings.paragraphSpacingEdited
         parser?.firstLineIndentChars = selectedSettings.firstLineIndent
         parser?.clearHtmlCache()
         _uiState.value = state.withReaderThemeSettings(
@@ -2214,6 +2217,7 @@ class ReaderViewModel @Inject constructor(
         val suite = state.readerThemeSuites.firstOrNull { it.id == nextActiveId } ?: return
         val selectedSettings = suite.settingsFor(layout, state.themeEditingDark)
         parser?.paragraphSpacingDp = selectedSettings.paragraphSpacing
+        (parser as? EpubParser)?.paragraphSpacingEdited = selectedSettings.paragraphSpacingEdited
         parser?.firstLineIndentChars = selectedSettings.firstLineIndent
         parser?.clearHtmlCache()
         _uiState.value = state
@@ -2270,6 +2274,7 @@ class ReaderViewModel @Inject constructor(
         val layout = state.readerLayoutTarget()
         val selectedSettings = suite.settingsFor(layout, state.themeEditingDark)
         parser?.paragraphSpacingDp = selectedSettings.paragraphSpacing
+        (parser as? EpubParser)?.paragraphSpacingEdited = selectedSettings.paragraphSpacingEdited
         parser?.firstLineIndentChars = selectedSettings.firstLineIndent
         parser?.clearHtmlCache()
         _uiState.value = state.withReaderThemeSettings(
@@ -2381,6 +2386,7 @@ class ReaderViewModel @Inject constructor(
             remaining.firstOrNull { it.id == nextEffectiveId }?.let { replacement ->
                 val replacementSettings = replacement.settingsFor(layout, state.themeEditingDark)
                 parser?.paragraphSpacingDp = replacementSettings.paragraphSpacing
+                (parser as? EpubParser)?.paragraphSpacingEdited = replacementSettings.paragraphSpacingEdited
                 parser?.firstLineIndentChars = replacementSettings.firstLineIndent
                 parser?.clearHtmlCache()
                 next = next.withReaderThemeSettings(replacement.settingsFor(layout, state.themeEditingDark))
@@ -2526,12 +2532,15 @@ class ReaderViewModel @Inject constructor(
 
     private fun syncParserParagraphFormatting(
         paragraphSpacing: Float,
-        firstLineIndent: Float
+        firstLineIndent: Float,
+        spacingEdited: Boolean
     ) {
         val activeParser = parser ?: return
         val spacingChanged = kotlin.math.abs(activeParser.paragraphSpacingDp - paragraphSpacing) > 0.01f
         val indentChanged = kotlin.math.abs(activeParser.firstLineIndentChars - firstLineIndent) > 0.01f
-        if (!spacingChanged && !indentChanged) return
+        val epub = activeParser as? EpubParser
+        if (!spacingChanged && !indentChanged && (epub == null || epub.paragraphSpacingEdited == spacingEdited)) return
+        epub?.paragraphSpacingEdited = spacingEdited
 
         activeParser.paragraphSpacingDp = paragraphSpacing
         activeParser.firstLineIndentChars = firstLineIndent
@@ -2573,7 +2582,8 @@ class ReaderViewModel @Inject constructor(
         ).copy(activeReaderThemeSuiteId = activeSuiteId)
         syncParserParagraphFormatting(
             paragraphSpacing = parserSettings.paragraphSpacing,
-            firstLineIndent = parserSettings.firstLineIndent
+            firstLineIndent = parserSettings.firstLineIndent,
+            spacingEdited = parserSettings.paragraphSpacingEdited
         )
     }
 
@@ -2613,7 +2623,8 @@ class ReaderViewModel @Inject constructor(
         _uiState.value = state.withReaderThemeSettings(settings)
         syncParserParagraphFormatting(
             paragraphSpacing = settings.paragraphSpacing,
-            firstLineIndent = settings.firstLineIndent
+            firstLineIndent = settings.firstLineIndent,
+            spacingEdited = settings.paragraphSpacingEdited
         )
     }
 
@@ -2999,8 +3010,8 @@ class ReaderViewModel @Inject constructor(
     /** Caller holds replacementWrites, including updates observed from another reader. */
     private suspend fun applyReplacementRules(after: BookReplacementRules) {
         val before = _replacementRules.value
-        val oldRules = before.rules.filter { before.enabled && it.enabled }.map { it.copy(name = "") }
-        val newRules = after.rules.filter { after.enabled && it.enabled }.map { it.copy(name = "") }
+        val oldRules = before.rules.filter { before.enabled && it.enabled }.map { it.copy(name = "", group = "", defaultOn = false) }
+        val newRules = after.rules.filter { after.enabled && it.enabled }.map { it.copy(name = "", group = "", defaultOn = false) }
         if (oldRules == newRules) {
             _replacementRules.value = after
             return
@@ -4204,6 +4215,7 @@ class ReaderViewModel @Inject constructor(
         val suiteId = _uiState.value.activeThemeSuiteIdFor(ReaderLayoutTarget.READER_LAYOUT)
         val editingDark = _uiState.value.themeEditingDark
         parser?.paragraphSpacingDp = 2f
+        (parser as? EpubParser)?.paragraphSpacingEdited = false
         parser?.firstLineIndentChars = 2f
         parser?.clearHtmlCache()
         val resetSettings = _uiState.value.currentThemeSettings(
@@ -4595,11 +4607,13 @@ class ReaderViewModel @Inject constructor(
 
                     // 应用段间距和首行缩进到 parser
                     activeParser.paragraphSpacingDp = paragraphSpacing
+                    (activeParser as? EpubParser)?.paragraphSpacingEdited = effectiveThemeSettings?.paragraphSpacingEdited == true
                     activeParser.firstLineIndentChars = firstLineIndent
                     activeParser.useEpubCss = useEpubCss
                     activeParser.preserveEpubBackground = preferences.preserveEpubBackground && !preferences.eInkModeEnabled
                     (activeParser as? TxtParser)?.selectedEncoding = txtEncoding
                     (activeParser as? TxtParser)?.selectedTocRule = txtTocRule
+                    (activeParser as? TxtParser)?.customTocRules = txtTocCustomRules
                     (activeParser as? TxtParser)?.thirdPartyTocRules = txtTocThirdPartyRules
                     (activeParser as? TxtParser)?.autoRuleSalt = txtTocSalt
 
@@ -5919,7 +5933,8 @@ class ReaderViewModel @Inject constructor(
             }
         }
         val replacementKey = replacementProgram.cacheKey
-        return paginationHash(state.paginationContentKey() + "|" + styles +
+        val spacingOverride = state.activeThemeSettingsForMode(activeReaderThemeDark).publisherParagraphSpacingOverride
+        return paginationHash(state.paginationContentKey() + "|gap=$spacingOverride|" + styles +
             if (replacementKey.isEmpty()) "" else "|replacement:$replacementKey")
     }
 
@@ -6021,6 +6036,7 @@ class ReaderViewModel @Inject constructor(
         val state = _uiState.value
         val program = replacementProgram
         val epubTextSizePx = state.fontSize * context.resources.displayMetrics.density
+        val spacingOverride = state.activeThemeSettingsForMode(activeReaderThemeDark).publisherParagraphSpacingOverride
         val continuousEpub = activeParser.epubParserOrNull?.takeIf {
             frameworkDrawsText && contentWidthPx != null
         }
@@ -6036,21 +6052,21 @@ class ReaderViewModel @Inject constructor(
                 val epub = activeParser.epubParserOrNull!!
                 epub.getChapterContentForPagination(index,
                     contentWidthPx ?: epub.contentWidth, contentHeightPx ?: epub.contentHeight,
-                    textSizePx = epubTextSizePx)
+                    textSizePx = epubTextSizePx, spacingOverride = spacingOverride)
             } else if (continuousEpub != null) {
                 if (previewChars != null && !program.active) {
                     continuousEpub.getChapterContentPreview(index, contentWidthPx!!, 0, previewChars,
-                        textSizePx = epubTextSizePx).also {
+                        textSizePx = epubTextSizePx, spacingOverride = spacingOverride).also {
                         onPreviewCompleteness?.invoke(it.isComplete)
                     }.text
                 } else {
                     onPreviewCompleteness?.invoke(true)
-                    continuousEpub.getChapterContent(index, contentWidthPx!!, 0, textSizePx = epubTextSizePx)
+                    continuousEpub.getChapterContent(index, contentWidthPx!!, 0, textSizePx = epubTextSizePx, spacingOverride = spacingOverride)
                 }
             }
             else if (activeParser.epubParserOrNull != null) {
                 val epub = activeParser.epubParserOrNull!!
-                epub.getChapterContent(index, epub.contentWidth, epub.contentHeight, textSizePx = epubTextSizePx)
+                epub.getChapterContent(index, epub.contentWidth, epub.contentHeight, textSizePx = epubTextSizePx, spacingOverride = spacingOverride)
             }
             else activeParser?.getChapterContent(index)
         } catch (_: Exception) { null }
@@ -6984,7 +7000,28 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun updateNote(note: Note) {
-        viewModelScope.launch {
+        viewModelScope.launch { saveEditedNote(note, false) }
+    }
+
+    suspend fun saveEditedNote(note: Note, create: Boolean) {
+        if (create) {
+            val state = _uiState.value
+            val book = checkNotNull(state.book)
+            val draft = note.copy(bookId = book.id, syncId = java.util.UUID.randomUUID().toString())
+            val stored = withContext(Dispatchers.IO) {
+                when {
+                    replacementProgram.active -> noteInOriginalText(draft, state.renderMode == EpubRenderMode.BOOK_LAYOUT)
+                    book.format.supportsEpubFeatures && draft.startLocatorJson == null && draft.endLocatorJson == null -> {
+                        getChapterText(draft.chapterIndex)?.let { text ->
+                            val pair = createHighlightLocatorPair(text, draft.startPosition, draft.endPosition, draft.selectedText)
+                            draft.copy(startLocatorJson = pair.first, endLocatorJson = pair.second)
+                        } ?: draft
+                    }
+                    else -> draft
+                }
+            }
+            readingRepository.insertNote(stored)
+        } else {
             val stored = _notes.value.firstOrNull { it.id == note.id && it.syncId == note.syncId }
             val updated = if (stored != null && replacementProgram.active) note.copy(
                 startPosition = stored.startPosition, endPosition = stored.endPosition,

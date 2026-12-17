@@ -1,0 +1,20 @@
+<resources>
+    <string name="focus_mask">Reading focus</string>
+    <string name="focus_depth">Dim surrounding text</string>
+    <string name="pur_default_rule">Enable this rule by default</string>
+    <string name="pur_follow">Use defaults</string>
+    <string name="pur_reset">Restore defaults</string>
+    <string name="pur_group">Move to group</string>
+    <string name="pur_none">Ungrouped</string>
+    <string name="pur_add">New group</string>
+    <string name="pur_quotes">Normalize nested Chinese quotes</string>
+    <string name="pur_first">Top</string>
+    <string name="pur_last">Bottom</string>
+    <string name="pur_invert">Invert</string>
+    <string name="pur_undo">Undo</string>
+    <string name="pur_sort">Manage</string>
+    <string name="pur_confirm">Remove selected rules from all books?</string>
+    <string name="pur_drag">Drag to reorder</string>
+    <string name="learn_new">New</string>
+    <string name="pur_local">Customized for this book</string>
+</resources>

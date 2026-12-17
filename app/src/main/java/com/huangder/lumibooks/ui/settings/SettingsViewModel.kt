@@ -134,6 +134,10 @@ class SettingsViewModel @Inject constructor(
 
     // ---- Rule management pages ----------------------------------------------------------
 
+    internal val replacementDefaults = dataStoreManager.replacementDefaults()
+    internal suspend fun changeDefaults(change: (com.huangder.lumibooks.replacement.BookReplacementRules) ->
+        com.huangder.lumibooks.replacement.BookReplacementRules) = dataStoreManager.changeReplacementDefaults(change)
+
     internal val replacementLibrary = dataStoreManager.replacementLibrary()
     internal val ruleEditorFonts = dataStoreManager.customFonts
 

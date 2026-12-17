@@ -13,6 +13,17 @@ import kotlin.math.roundToLong
 
 /** Runtime timing policy for all user-visible Compose motion. */
 object VisualMotion {
+    enum class Feel(val damping: Float, val stiffness: Float) {
+        Follow(.98f, 1050f), Settle(.84f, 335f), Soft(.91f, 265f),
+        Lead(.89f, 545f), Trail(.86f, 260f), Pop(.74f, 405f),
+        Press(.92f, 950f), Release(.80f, 365f)
+    }
+
+    fun <T> physical(feel: Feel, enabled: Boolean): androidx.compose.animation.core.FiniteAnimationSpec<T> =
+        if (enabled) spring(feel.damping, feel.stiffness) else androidx.compose.animation.core.snap()
+
+    const val MovingGlassScale = .25f
+
     private const val FAST_FACTOR = 2f / 3f
     private const val FAST_STIFFNESS_FACTOR = 2.25f
 
@@ -20,7 +31,12 @@ object VisualMotion {
     var durationScale = 1f
         private set
 
-    fun setPreference(preference: MotionPreference) {
+    @Volatile
+    var readerMotionEnabled = true
+        private set
+
+    fun setPreference(preference: MotionPreference, eInk: Boolean = false) {
+        readerMotionEnabled = preference.motionEnabled && !eInk
         durationScale = preference.visualDurationScale
     }
 

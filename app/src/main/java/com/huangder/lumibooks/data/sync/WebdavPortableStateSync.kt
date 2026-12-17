@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.data.sync
 
+import com.huangder.lumibooks.domain.model.NotePhotos
 import android.content.Context
 import com.huangder.lumibooks.data.backup.PortableAsset
 import com.huangder.lumibooks.data.backup.PortableAssetSource
@@ -288,6 +289,7 @@ class WebdavPortableStateSync @Inject constructor(
 
     private fun PortableSnapshotBundle.forWebdav(config: WebdavConfig): PortableSnapshotBundle {
         val allowedKinds = buildSet {
+            if (config.syncReadingDetails) add(NotePhotos.KIND)
             // Wall items always sync, so the photos they show have to come along.
             add(com.huangder.lumibooks.data.backup.SPACE_PHOTO_ASSET_KIND)
             if (config.syncProfileAndSettings) addAll(listOf("avatar", "font", "reader_background"))

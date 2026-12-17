@@ -100,6 +100,7 @@ class PageContentView(context: Context) : FrameLayout(context) {
         internal const val UNDERLINE_FLAG = 0xFE
         internal const val STRAIGHT_UNDERLINE_FLAG = 0xFD
         internal const val DOUBLE_UNDERLINE_FLAG = 0xFC
+        internal const val FRAME_FLAG = 0xFA
         internal const val DASHED_UNDERLINE_FLAG = 0xFB
         /** buildHighlights 用 alpha 字节标记「ReadView 自持的瞬态选区」。 */
         internal const val READER_SELECTION_FLAG = 0xFD
@@ -398,6 +399,7 @@ class PageContentView(context: Context) : FrameLayout(context) {
     private var verticalGeometry: VerticalPageGeometry? = null
     /** User switch: stretch full pages to the bottom margin. */
     private var bottomAligned = false
+    private var glossBandPx = 0f
     // Vertical placement is defined solely by the configured padding. The page
     // itself may still move during a page-turn animation, but its text layers
     // must not receive a page-specific offset.
@@ -569,7 +571,7 @@ class PageContentView(context: Context) : FrameLayout(context) {
                     )
                 } else {
                     spannable.setSpan(
-                        ReaderHighlightSpan(hColor),
+                        ReaderHighlightSpan(hColor, frame = hColor ushr 24 == FRAME_FLAG),
                         localStart, localEnd,
                         Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                     )
@@ -602,17 +604,19 @@ class PageContentView(context: Context) : FrameLayout(context) {
         configureTextBreaking(adjusted)
         // Full pages end on the same bottom edge; the chapter's last page keeps
         // its natural length.
-        if (bottomAligned && !writingMode.isVertical && verticalGeometry == null && endChar < fullText.length) {
+        if ((bottomAligned || glossBandPx > 0f) && !writingMode.isVertical &&
+            verticalGeometry == null && endChar < fullText.length
+        ) {
             applyReaderPageBottomAlignment(adjusted, ReaderPageTextMetrics(
                 paint = textView.paint,
                 width = textView.width - textView.paddingLeft - textView.paddingRight,
-                height = textView.height - textView.paddingTop - textView.paddingBottom,
+                height = textView.height - textView.paddingTop - textView.paddingBottom - kotlin.math.ceil(glossBandPx).toInt(),
                 lineSpacingExtra = textView.lineSpacingExtra,
                 lineSpacingMultiplier = textView.lineSpacingMultiplier,
                 breakStrategy = textView.breakStrategy,
                 hyphenationFrequency = textView.hyphenationFrequency,
                 justificationMode = textView.justificationMode
-            ))
+            ), onlyExcessGap = !bottomAligned)
         }
         textView.text = adjusted
         textView.scrollTo(0, 0)
@@ -647,6 +651,8 @@ class PageContentView(context: Context) : FrameLayout(context) {
         val sourceSpannable = originalSpannable
         val targets = buildList {
             actualSpannable?.let(::add)
+            val visible = justifiedView.text as? Spannable
+            if (visible != null && visible !== actualSpannable && visible !== sourceSpannable) add(visible)
             if (sourceSpannable != null && sourceSpannable !== actualSpannable) add(sourceSpannable)
         }
         targets.forEach { text ->
@@ -692,6 +698,8 @@ class PageContentView(context: Context) : FrameLayout(context) {
         val sourceSpannable = originalSpannable
         val targets = buildList {
             actualSpannable?.let(::add)
+            val visible = justifiedView.text as? Spannable
+            if (visible != null && visible !== actualSpannable && visible !== sourceSpannable) add(visible)
             if (sourceSpannable != null && sourceSpannable !== actualSpannable) add(sourceSpannable)
         }
         targets.forEach { text ->
@@ -867,10 +875,12 @@ class PageContentView(context: Context) : FrameLayout(context) {
         textAlignment: ReaderTextAlignment = ReaderTextAlignment.NATURAL,
         writingMode: ReaderWritingMode = ReaderWritingMode.HORIZONTAL,
         boldText: Boolean = false,
-        bottomAligned: Boolean = false
+        bottomAligned: Boolean = false,
+        glossBandPx: Float = 0f
     ) {
         this.writingMode = writingMode
         this.bottomAligned = bottomAligned
+        this.glossBandPx = glossBandPx
         configuredTextAlignment = textAlignment
         val spacingRatio = readerLetterSpacingEm(letterSpacingPx, fontSizePx)
 

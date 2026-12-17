@@ -23,6 +23,36 @@ import org.robolectric.annotation.Config
 class SpaceWallStressTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun trayKeepsItsStickerUntilTheMatchingWallBitmapIsReady() {
+        val interaction = WallInteraction()
+        var handedOff = false
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                interaction.land("sticker-new", fromLift = true, motion = true, bend = .36f) { handedOff = true }
+            }
+        }
+        compose.mainClock.advanceTimeBy(60)
+        compose.runOnIdle { interaction.stickerReady("old") }
+        compose.mainClock.advanceTimeBy(200)
+        compose.runOnIdle {
+            assertFalse(handedOff)
+            assertEquals(0f, interaction.pop.value, 0f)
+            assertEquals(.36f, interaction.initialBend, 0f)
+            interaction.stickerReady("sticker-new")
+        }
+        compose.mainClock.advanceTimeBy(180)
+        compose.runOnIdle {
+            assertTrue(handedOff)
+            assertTrue("landing progress = ${interaction.pop.value}", interaction.pop.value > 0f && interaction.pop.value < 1f)
+        }
+        compose.mainClock.advanceTimeBy(900)
+        compose.runOnIdle {
+            assertNull(interaction.poppedId)
+            assertEquals(1f, interaction.pop.value, 0f)
+        }
+    }
+
     @Test fun threeHundredItemsLandZoomAndDrag() {
         val items = List(300) { i ->
             Item("$i", if (i % 3 == 0) Item.TYPE_NOTE else Item.TYPE_TEXT,
@@ -39,10 +69,10 @@ class SpaceWallStressTest {
             WallCanvas(items, emptyMap(), rememberSpaceColors(), camera, interaction, { progress.floatValue },
                 actions, Modifier.size(300.dp, 400.dp).testTag("wall"))
         }
-        compose.onAllNodesWithText("Entry ", substring = true).fetchSemanticsNodes().size.let {
+        compose.onAllNodesWithContentDescription("Entry ", substring = true).fetchSemanticsNodes().size.let {
             assertTrue("Only nearby items should be composed, got $it", it in 1..50)
         }
-        compose.onNodeWithText("Entry 299").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Entry 299", substring = true).assertDoesNotExist()
         repeat(12) { frame ->
             compose.runOnIdle { progress.floatValue = (frame + 1) / 12f }
         }
@@ -70,6 +100,6 @@ class SpaceWallStressTest {
             camera.offset = Offset(120f, 120f) - Offset(last.x, last.y) * interaction.pixelsPerUnit()
             assertEquals(last.id, hitTest(items, interaction, interaction.toWall(Offset(120f,120f)))?.id)
         }
-        compose.onAllNodesWithText("Entry 299").onFirst().assertExists()
+        compose.onAllNodesWithContentDescription("Entry 299", substring = true).onFirst().assertExists()
     }
 }

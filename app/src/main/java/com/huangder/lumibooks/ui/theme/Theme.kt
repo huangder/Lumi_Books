@@ -167,7 +167,7 @@ fun EBookReaderTheme(
     val appDensity = remember(baseDensity, appFontSize) { appFontDensity(baseDensity, appFontSize) }
     // Specs are built while composing the content below, so make the timing policy available
     // before the first child reads it rather than waiting for a post-composition side effect.
-    VisualMotion.setPreference(motionPreference)
+    VisualMotion.setPreference(motionPreference, eInkMode)
     val effectiveDarkTheme = if (eInkMode) false else darkTheme
     val effectiveDynamicColor = if (eInkMode) false else dynamicColor
     val view = LocalView.current

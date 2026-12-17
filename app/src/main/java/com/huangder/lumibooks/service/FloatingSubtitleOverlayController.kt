@@ -12,7 +12,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.TextView
@@ -73,15 +72,12 @@ class FloatingSubtitleOverlayController @Inject constructor(
     private var subtitleText: String? = null
     private var upcomingText: String? = null
     private var spokenRange: TtsTextSegment? = null
-    private var speechRate = 1f
     private var motionReduced = false
     private var scrollRestartPending = false
     /** Advances the visible part of the sentence at an estimated pace until the engine reports ranges. */
-    private var estimateAnimator: ValueAnimator? = null
     private var scrollAnimator: ValueAnimator? = null
     private var scrollTarget = -1
     /** True once the engine reported a range inside the displayed sentence. */
-    private var progressDriven = false
 
     private val _overlayLocked = MutableStateFlow(false)
     /** True while a locked (touch-through) overlay is on screen; the notification offers to unlock it. */
@@ -141,6 +137,7 @@ class FloatingSubtitleOverlayController @Inject constructor(
                 OverlaySnapshot(
                     settings = settings,
                     playbackState = state,
+                    position = subtitle.position,
                     utterance = subtitle.current,
                     upcoming = subtitle.next,
                     motionReduced = motionPreference == REDUCED_MOTION_VALUE
@@ -150,27 +147,17 @@ class FloatingSubtitleOverlayController @Inject constructor(
                 .collect { snapshot ->
                     val textChanged = snapshot.utterance != subtitleSegment
                     val motionChanged = snapshot.motionReduced != motionReduced
-                    val stateChanged = snapshot.playbackState != playbackState
                     persistedSettings = snapshot.settings
                     playbackState = snapshot.playbackState
                     subtitleSegment = snapshot.utterance
                     subtitleText = snapshot.utterance?.text
                     upcomingText = snapshot.upcoming?.text
                     motionReduced = snapshot.motionReduced
-                    if (textChanged) progressDriven = false
                     if (textChanged || motionChanged) scrollRestartPending = true
+                    spokenPosition = snapshot.position
                     reconcile(animateText = textChanged)
-                    if (stateChanged && !scrollRestartPending) syncEstimateWithPlayback()
+                    if (!scrollRestartPending) applySpokenProgress()
                 }
-        }
-        scope.launch {
-            ttsController.currentSentence.collect { range ->
-                spokenRange = range
-                applySpokenProgress()
-            }
-        }
-        scope.launch {
-            ttsController.speechRate.collect { speechRate = it }
         }
         scope.launch {
             // Locked overlays ignore every touch; keep a way back out in the notification shade.
@@ -180,7 +167,9 @@ class FloatingSubtitleOverlayController @Inject constructor(
         }
     }
 
+    private var spokenPosition = 0
     private data class OverlaySnapshot(
+        val position: Int,
         val settings: FloatingSubtitleSettings,
         val playbackState: TtsPlaybackState,
         val utterance: TtsTextSegment?,
@@ -588,7 +577,7 @@ class FloatingSubtitleOverlayController @Inject constructor(
         cancelSubtitleScroll(reset = true)
         view.doOnLayout { laidOutView ->
             if (overlayRegistered && subtitleView === laidOutView) {
-                if (progressDriven) applySpokenProgress() else startEstimate(laidOutView as TextView)
+                applySpokenProgress()
             }
         }
     }
@@ -596,60 +585,8 @@ class FloatingSubtitleOverlayController @Inject constructor(
     /** Keeps the position the engine reports in view (line paging in lyrics, sideways in the bar). */
     private fun applySpokenProgress() {
         val view = overlayView ?: return
-        val position = subtitleSpokenPosition(subtitleSegment, spokenRange) ?: return
-        if (!progressDriven) {
-            progressDriven = true
-            estimateAnimator?.cancel()
-            estimateAnimator = null
-        }
+        val position = spokenPosition
         followPosition(view.subtitle, position, animate = true)
-    }
-
-    /**
-     * Engines without range callbacks still need long sentences to advance. Move through the text
-     * at the speech rate's estimated pace; real ranges take over as soon as they arrive.
-     */
-    private fun startEstimate(view: TextView) {
-        estimateAnimator?.cancel()
-        estimateAnimator = null
-        if (progressDriven || subtitleSegment == null || playbackState == TtsPlaybackState.IDLE) return
-        val overlay = overlayView ?: return
-        if (motionReduced && overlay.currentStyle == FloatingSubtitleStyle.BAR) return
-        val length = view.text?.length ?: 0
-        val duration = subtitleEstimatedDurationMs(view.text?.toString().orEmpty(), speechRate)
-        if (length <= 0 || duration <= 0L || !needsFollowing(view)) return
-        estimateAnimator = ValueAnimator.ofInt(0, length).apply {
-            this.duration = duration
-            interpolator = LinearInterpolator()
-            addUpdateListener { animator ->
-                if (subtitleView === view) {
-                    followPosition(view, animator.animatedValue as Int,
-                        animate = overlay.currentStyle == FloatingSubtitleStyle.LYRICS)
-                }
-            }
-            start()
-            if (playbackState != TtsPlaybackState.PLAYING) pause()
-        }
-    }
-
-    private fun syncEstimateWithPlayback() {
-        val animator = estimateAnimator ?: return
-        when (playbackState) {
-            TtsPlaybackState.PLAYING -> if (animator.isPaused) animator.resume()
-            TtsPlaybackState.IDLE -> { animator.cancel(); estimateAnimator = null }
-            else -> if (!animator.isPaused) animator.pause()
-        }
-    }
-
-    private fun needsFollowing(view: TextView): Boolean {
-        val textLayout = view.layout ?: return false
-        return if (overlayView?.currentStyle == FloatingSubtitleStyle.LYRICS) {
-            textLayout.lineCount > FloatingSubtitleView.LYRICS_VISIBLE_LINES
-        } else textLayout.lineCount > 0 && subtitleScrollDistancePx(
-            textWidthPx = kotlin.math.ceil(textLayout.getLineWidth(0).toDouble()).toInt(),
-            viewWidthPx = view.width,
-            horizontalPaddingPx = view.paddingLeft + view.paddingRight
-        ) > 0
     }
 
     /** Scrolls so the character at [position] is visible: by line in lyrics, sideways in the bar. */
@@ -692,8 +629,6 @@ class FloatingSubtitleOverlayController @Inject constructor(
     }
 
     private fun cancelSubtitleScroll(reset: Boolean) {
-        estimateAnimator?.cancel()
-        estimateAnimator = null
         scrollAnimator?.cancel()
         scrollAnimator = null
         scrollTarget = -1

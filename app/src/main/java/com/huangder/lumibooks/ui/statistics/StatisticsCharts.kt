@@ -44,6 +44,18 @@ internal fun prepareStatisticsCharts(
     return StatisticsCharts(prepareActivityBars(days, daily, today), calendar)
 }
 
+internal data class ActivityAxis(val stepMinutes: Long, val intervals: Int) {
+    val maximumMillis = stepMinutes * intervals * 60_000L
+}
+
+internal fun activityAxis(peakMillis: Long): ActivityAxis {
+    val minutes = (peakMillis.coerceAtLeast(1L) - 1) / 60_000L + 1
+    val step = longArrayOf(1, 2, 5, 15, 30, 60, 120, 180, 240, 360, 720)
+        .firstOrNull { minutes <= it * 4 }
+        ?: ((minutes - 1) / (4 * 1440) + 1) * 1440
+    return ActivityAxis(step, if (minutes <= step * 3) 3 else 4)
+}
+
 internal fun prepareActivityBars(
     days: List<LocalDate>,
     daily: Map<LocalDate, ActivityDuration>,

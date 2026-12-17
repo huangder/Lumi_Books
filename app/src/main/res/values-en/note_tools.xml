@@ -1,0 +1,10 @@
+<resources>
+    <string name="note_tool_frame">Frame</string>
+    <string name="note_tool_photos">Photos</string>
+    <string name="note_tool_tags">Tags</string>
+    <string name="note_tool_count">Photos: %1$d</string>
+    <string name="note_tool_missing">Photo unavailable</string>
+    <string name="note_tool_error">Could not save. Try again.</string>
+    <string name="note_tool_limit">Up to 9 photos per note</string>
+    <string name="note_tool_color">Color %1$d</string>
+</resources>

@@ -18,18 +18,18 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WidgetFontInstrumentedTest {
     @Test
-    fun quoteRemoteViewsLoadsTheConfiguredTtcFace() {
+    fun quoteRemoteViewsLoadsWenKai() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val parent = FrameLayout(context)
         listOf(R.layout.widget_quote_square, R.layout.widget_quote_wide).forEach { layout ->
             val view = RemoteViews(context.packageName, layout).apply(context, parent)
             val quote = view.findViewById<TextView>(R.id.widget_quote_text)
 
-            assertEquals(300, quote.typeface.weight)
+            assertEquals(context.resources.getFont(R.font.lxgw_wenkai), quote.typeface)
             assertTrue(quote.includeFontPadding)
             val paint = Paint().apply { typeface = quote.typeface }
             assertTrue(
-                listOf('\u6e90', '\u6d41', '\u660e', '\u9ad4')
+                listOf('\u971e', '\u9e5c', '\u6587', '\u6977')
                     .all { paint.hasGlyph(it.toString()) }
             )
         }
@@ -38,7 +38,7 @@ class WidgetFontInstrumentedTest {
     @Test
     fun renderedQuoteUsesPixelsWithoutTouchingTheBottomEdge() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val typeface = requireNotNull(ResourcesCompat.getFont(context, R.font.gen_ryu_min2_light))
+        val typeface = requireNotNull(ResourcesCompat.getFont(context, R.font.lxgw_wenkai))
 
         val rendered = QuoteExcerptFormatter.render(
             text = "\u7cbe\u795e\u529b\u4f7f\u81ea\u5df1\u7684\u5e7d\u9b42\u62e5\u6709\u529b\u91cf\u3002",

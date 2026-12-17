@@ -30,6 +30,7 @@ import com.huangder.lumibooks.util.diagnostics.DiagnosticLevel
 import com.huangder.lumibooks.util.diagnostics.DiagnosticLoggerRegistry
 
 data class TtsSubtitleFrame(
+    val position: Int = 0,
     val current: TtsTextSegment? = null,
     val next: TtsTextSegment? = null,
     val bookId: String? = null,
@@ -125,6 +126,35 @@ class TtsController(
     private val _subtitleFrame = MutableStateFlow(TtsSubtitleFrame())
     val subtitleFrame: StateFlow<TtsSubtitleFrame> = _subtitleFrame.asStateFlow()
 
+    private val _readerFrame = MutableStateFlow<TtsListeningFrame?>(null)
+    val readerFrame = _readerFrame.asStateFlow()
+
+    private data class SpokenPage(val start: Int, val page: TtsPageContent, val raw: List<Int>)
+
+    private fun publishReaderRange(sentence: TtsTextSegment, clause: TtsTextSegment, offset: Int) {
+        val base = _currentPage.value ?: return
+        val map = crossPageMerge?.pages.orEmpty()
+        val part = map.lastOrNull { it.start <= offset }
+        val page = part?.page ?: base
+        val next = map.firstOrNull { it.start > offset }?.start ?: Int.MAX_VALUE
+        fun source(index: Int): Int {
+            if (part == null) return index.coerceAtMost(base.startCharacterOffset + base.text.length)
+            return page.startCharacterOffset + (part.raw.getOrNull(index - part.start) ?: page.text.length)
+        }
+        val from = maxOf(clause.startCharacterOffset, part?.start ?: sentence.startCharacterOffset)
+        val to = minOf(clause.endCharacterOffset, next)
+        if (to <= from) return
+        val position = clause.copy(startCharacterOffset = source(from), endCharacterOffset = source(to))
+        val old = _readerFrame.value?.page?.location
+        _readerFrame.value = TtsListeningFrame(_chapterSnapshot.value, page, position)
+        if (part != null && page.location != old && canTurnReaderPage) {
+            val request = TtsPageTurnRequest(_activeBookId.value ?: return, sessionGeneration,
+                ++pageTurnSequence, page.location)
+            pendingPageTurn = PendingPageTurn(request, old ?: base.location, resumeWhenAcknowledged = false)
+            _pageTurnRequests.tryEmit(request)
+        }
+    }
+
     private fun publishSubtitle() {
         if (_playbackState.value != TtsPlaybackState.PLAYING ||
             audibleUtteranceId != activeUtteranceId || activeUtteranceId == null) return
@@ -133,8 +163,10 @@ class TtsController(
         val offset = estimatedSubtitleOffset ?: _currentSentence.value?.startCharacterOffset
             ?: sentence.startCharacterOffset
         val index = textExtractor.segmentIndexForOffset(display, offset).coerceAtLeast(0)
+        val current = display.getOrNull(index) ?: return
+        publishReaderRange(sentence, current, offset)
         _subtitleFrame.value = TtsSubtitleFrame(
-            current = display.getOrNull(index),
+            position = (offset - current.startCharacterOffset).coerceIn(0, current.text.lastIndex.coerceAtLeast(0)),            current = display.getOrNull(index),
             next = display.getOrNull(index + 1) ?: _upcomingUtterance.value?.let {
                 textExtractor.splitIntoClauses(it).firstOrNull()
             },
@@ -144,20 +176,18 @@ class TtsController(
     }
 
 
-    // Native synthesis engines may omit range callbacks. Estimate only the floating subtitle
-    // until the engine provides timing. Playback and saved positions still use engine callbacks.
+    // Only one fallback clock. A range callback takes precedence for the rest of this utterance.
     private fun estimateNativeSubtitleRanges(utteranceId: String, sentence: TtsTextSegment) {
         nativeSubtitleJob?.cancel()
-        val display = textExtractor.splitIntoClauses(sentence)
-        if (display.size < 2) return
-        val rate = _speechRate.value
         nativeSubtitleJob = scope.launch {
-            for ((previous, next) in display.zipWithNext()) {
-                delay(estimatedSpeechMillis(previous.text, rate))
+            for (i in 1 until sentence.text.length) {
+                val previous = sentence.text[i - 1]
+                val pause = if (previous in "，。？！：；～“”、…,.:;?!") 160 else 0
+                delay(estimatedSpeechMillis(previous.toString(), _speechRate.value) + pause)
                 commandMutex.withLock {
                     if (activeUtteranceId != utteranceId || completedUtteranceId == utteranceId ||
                         _playbackState.value != TtsPlaybackState.PLAYING || rangeLoggedUtteranceId == utteranceId) return@launch
-                    estimatedSubtitleOffset = next.startCharacterOffset
+                    estimatedSubtitleOffset = sentence.startCharacterOffset + i
                     publishSubtitle()
                 }
             }
@@ -262,7 +292,8 @@ class TtsController(
 
     private data class CrossPageMergeState(
         val landingLocation: TtsPageLocation,
-        val landingStartCharacterOffset: Int
+        val landingStartCharacterOffset: Int,
+        val pages: List<SpokenPage>
     )
 
     private data class PendingPageTurn(
@@ -310,7 +341,7 @@ class TtsController(
                         activeSentenceSegment?.let { sentence ->
                             _currentUtterance.value = sentence
                             _currentSentence.value = sentence
-                            if (activeEngine.supportsQueuedPlayback) estimateNativeSubtitleRanges(utteranceId, sentence)
+                            if (!activeEngine.isExternal) estimateNativeSubtitleRanges(utteranceId, sentence)
                             publishUpcomingUtterance()
                             _listeningFrame.value = TtsListeningFrame(_chapterSnapshot.value, _currentPage.value, sentence)
                         }
@@ -371,7 +402,7 @@ class TtsController(
                         callbackSource = callbackSource
                     )
                     if (_playbackState.value == TtsPlaybackState.PLAYING) {
-                        clearQueuedSentence()
+                        if (!engine.isExternal || !engine.supportsQueuedPlayback) clearQueuedSentence()
                         onListeningActivity(null)
                         _playbackState.value = TtsPlaybackState.PAUSED
                         logTtsEvent("state_changed", state = TtsPlaybackState.PAUSED)
@@ -598,7 +629,7 @@ class TtsController(
             logTtsCommand("PAUSE", accepted = true)
             val engine = activeEngine
             onListeningActivity(null)
-            clearQueuedSentence()
+            if (!engine.isExternal || !engine.supportsQueuedPlayback) clearQueuedSentence()
             pauseBetweenUtterances?.cancel()
             if (!engine.canResumeWithoutRestart && completedUtteranceId != activeUtteranceId) activeUtteranceId = null
             engine.pause()
@@ -1012,7 +1043,7 @@ class TtsController(
             request.sessionId == sessionGeneration &&
             request.requestId == pageTurnSequence &&
             canTurnReaderPage &&
-            request.location == _currentPage.value?.location &&
+            (request.location == _currentPage.value?.location || request.location == _readerFrame.value?.page?.location) &&
             _playbackState.value != TtsPlaybackState.IDLE
 
     fun setAutoPageTurn(enabled: Boolean) {
@@ -1596,7 +1627,7 @@ class TtsController(
                 location = page.location,
                 requestId = request.requestId
             )
-            // Native successors have already been submitted to Android. A view animation must
+            // Successors may already be audible. A view animation must
             // not hold their adoption (and callbacks) behind a page-turn acknowledgement.
             val waitForAcknowledgement = sourceLocation != null && sourceLocation != page.location &&
                 !activeEngine.supportsQueuedPlayback
@@ -1641,6 +1672,7 @@ class TtsController(
         }
         val source = pageSource ?: return null
         val maxLength = TtsTextExtractor.MAX_SENTENCE_LENGTH
+        val pages = mutableListOf<SpokenPage>()
         var mergedText = trailingText
         // Segment normalization trims page-edge whitespace. Retain that boundary
         // when joining raw next-page text so English words do not run together.
@@ -1669,6 +1701,13 @@ class TtsController(
             )
             if (mergeResult.consumedSourceChars == 0 && mergeResult.mergedText == mergedText) break
 
+            val raw = (0 until mergeResult.consumedSourceChars).filter { i ->
+                val c = nextPage.text[i]
+                c != '\uFFFC' && c != '\u200B' && !(c == '\n' && nextPage.text.getOrNull(i - 1) == '\r')
+            }
+            if (mergeResult.mergedText.length > mergedText.length) {
+                pages += SpokenPage(trailingStartOffset + mergedText.length, nextPage, raw + mergeResult.consumedSourceChars)
+            }
             mergedText = mergeResult.mergedText
             landingLocation = nextPage.location
             landingStartOffset = nextPage.startCharacterOffset + mergeResult.consumedSourceChars
@@ -1687,7 +1726,7 @@ class TtsController(
         } == true
         if (mergedText == trailingText || !endedAtSentenceBoundary) return null
         if (generation != sessionGeneration) return null
-        val mergeLanding = CrossPageMergeState(landingLocation, landingStartOffset)
+        val mergeLanding = CrossPageMergeState(landingLocation, landingStartOffset, pages)
         initialPage?.let { preparedLandings[landingKey(it, trailingStartOffset)] = mergeLanding }
         if (recordLanding) crossPageMerge = mergeLanding
         return TtsTextSegment(
@@ -2172,6 +2211,7 @@ class TtsController(
         prefetchedSuccessor = null
         _listeningFrame.value = TtsListeningFrame()
         audibleUtteranceId = null
+        _readerFrame.value = null
         _subtitleFrame.value = TtsSubtitleFrame()
         preparedLandings.clear()
         preparedSentences.clear()
@@ -2216,8 +2256,8 @@ class TtsController(
         val index = textExtractor.segmentIndexForOffset(displayClauses, targetOffset)
         val target = displayClauses.getOrNull(index) ?: return
         val previous = _currentSentence.value?.startCharacterOffset ?: sentence.startCharacterOffset
-        if (target.startCharacterOffset <= previous) return
-        _currentSentence.value = target
+        estimatedSubtitleOffset = targetOffset
+        if (target.startCharacterOffset > previous) _currentSentence.value = target
         publishSubtitle()
     }
 

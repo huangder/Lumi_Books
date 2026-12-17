@@ -37,7 +37,7 @@ internal class ReaderSearchHighlightSpan(var alpha: Int) : CharacterStyle(), Upd
 }
 
 /** A saved highlight rendered by [RoundedHighlightTextView] instead of a square background span. */
-internal class ReaderHighlightSpan(val color: Int, val outline: Boolean = false) : CharacterStyle(), UpdateAppearance {
+internal class ReaderHighlightSpan(val color: Int, val outline: Boolean = false, val frame: Boolean = false) : CharacterStyle(), UpdateAppearance {
     override fun updateDrawState(textPaint: TextPaint) = Unit
 }
 
@@ -573,6 +573,16 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
                 glossPainter.draw(canvas, textLayout, spanned, geometry, paint.fontMetrics.descent,
                     textLayout.width + totalPaddingRight * 0.6f, readerVisibleLines(canvas, textLayout))
             }
+            val lines = readerVisibleLines(canvas, textLayout)
+            if (!lines.isEmpty()) spanned.getSpans(textLayout.getLineStart(lines.first),
+                textLayout.getLineEnd(lines.last), TtsSentenceHighlightSpan::class.java).forEach { span ->
+                if (span.appearance.style.focus) {
+                    val bounds = android.graphics.RectF()
+                    addListeningGuideBounds(bounds, textLayout, geometry,
+                        spanned.getSpanStart(span) until spanned.getSpanEnd(span), resources.displayMetrics.density)
+                    drawListeningFocus(canvas, bounds, span.appearance.shade)
+                }
+            }
             readerNoteMarkers = ReaderNoteMarkers.collect(textLayout, spanned, geometry,
                 readerVisibleLines(canvas, textLayout))
             readerNoteMarkers.forEach { ReaderNoteMarkers.draw(canvas, it.rect, currentTextColor) }
@@ -647,6 +657,14 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
     ) {
         val anchor = readerHandleAnchor(geometry, textLayout, offset, trailing) ?: return
         val radius = resources.displayMetrics.density * 8f
+        if (selectionMagnifier?.isShowing == true) {
+            val line = readerHandleLine(textLayout, offset, trailing)
+            val center = lensTextCenter(textLayout, line)
+            val half = paint.textSize * .5f
+            val edge = resources.displayMetrics.density * .8f
+            canvas.drawRect(anchor.x - edge, center - half, anchor.x + edge, center + half, handlePaint)
+            return
+        }
         canvas.drawRect(anchor.x - 1.5f, anchor.cornerY - 1f, anchor.x + 1.5f, anchor.circleY, handlePaint)
         canvas.drawCircle(anchor.x, anchor.circleY, radius, handlePaint)
     }
@@ -1047,7 +1065,7 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
         val lineBottom = textLayout.getLineBottom(line).toFloat()
         val anchorX = x + totalPaddingLeft - scrollX
         if (!anchorX.isFinite()) return null
-        val anchorY = (lineTop + lineBottom) / 2f + totalPaddingTop - scrollY
+        val anchorY = lensTextCenter(textLayout, line) + totalPaddingTop - scrollY
         return MagnifierAnchor(anchorX, anchorY, (lineBottom - lineTop).coerceAtLeast(0f))
     }
 
@@ -1100,7 +1118,7 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
         val anchorX = if (maxX - minX < 1f) minX else x.coerceIn(minX, maxX)
         val lineTop = textLayout.getLineTop(line).toFloat()
         val lineBottom = textLayout.getLineBottom(line).toFloat()
-        val anchorY = (lineTop + lineBottom) / 2f + totalPaddingTop - scrollY
+        val anchorY = lensTextCenter(textLayout, line) + totalPaddingTop - scrollY
         return MagnifierAnchor(anchorX, anchorY, (lineBottom - lineTop).coerceAtLeast(0f))
     }
 
@@ -1125,7 +1143,7 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
         val lineBottom = textLayout.getLineBottom(line).toFloat()
         val anchorX = x + totalPaddingLeft - scrollX
         if (!anchorX.isFinite()) return null
-        val anchorY = (lineTop + lineBottom) / 2f + totalPaddingTop - scrollY
+        val anchorY = lensTextCenter(textLayout, line) + totalPaddingTop - scrollY
         return MagnifierAnchor(anchorX, anchorY, (lineBottom - lineTop).coerceAtLeast(0f))
     }
 
@@ -1366,6 +1384,7 @@ internal open class RoundedHighlightTextView(context: Context) : ReaderGeometryT
             end = spanEnd,
             color = color,
             outline = (span as? ReaderHighlightSpan)?.outline == true,
+            frame = (span as? ReaderHighlightSpan)?.frame == true,
             style = if (span is ReaderHighlightSpan) annotationStyle else ReaderAnnotationStyle.DEFAULT
         )
     }

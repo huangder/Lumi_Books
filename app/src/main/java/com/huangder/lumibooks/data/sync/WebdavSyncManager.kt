@@ -2067,6 +2067,7 @@ class WebdavSyncManager @Inject constructor(
                             put("isStale", n.isStale)
                             n.sourceRuleId?.let { put("sourceRuleId", it) }
                             n.sourceMatchKey?.let { put("sourceMatchKey", it) }
+                            put("photoIds", n.photos.joinToString(","))
                             n.styleSnapshotJson?.let { put("styleSnapshotJson", it) }
                         })
                     }
@@ -2194,6 +2195,7 @@ class WebdavSyncManager @Inject constructor(
                     origin = n.optString("origin", Note.ORIGIN_MANUAL),
                     sourceRuleId = n.optString("sourceRuleId", null),
                     sourceMatchKey = n.optString("sourceMatchKey", null),
+                    photoIds = n.optString("photoIds", local?.photoIds.orEmpty()),
                     styleSnapshotJson = n.optString("styleSnapshotJson", null),
                     bookProgress = local?.bookProgress,
                     tagsJson = AnnotationTags.encode(resolveSyncedAnnotationTags(

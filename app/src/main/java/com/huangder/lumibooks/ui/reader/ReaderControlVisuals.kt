@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.domain.model.ReaderLayoutTarget
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.huangder.lumibooks.R
@@ -173,11 +174,11 @@ internal data class ReaderSliderSpec(
     fun fromFraction(fraction: Float): Float = snap(min + fraction.coerceIn(0f, 1f) * (max - min))
 }
 
-internal fun ReaderControl.sliderSpec(): ReaderSliderSpec? = when (this) {
+internal fun ReaderControl.sliderSpec(layout: ReaderLayoutTarget = ReaderLayoutTarget.READER_LAYOUT): ReaderSliderSpec? = when (this) {
     ReaderControl.BRIGHTNESS_SLIDER -> ReaderSliderSpec(0.01f, 1f, 0.01f)
     ReaderControl.FONT_SIZE_SLIDER -> ReaderSliderSpec(
-        ReaderThemeSettings.FONT_SIZE_RANGE.start,
-        ReaderThemeSettings.FONT_SIZE_RANGE.endInclusive,
+        layout.fontSizeRange.start,
+        layout.fontSizeRange.endInclusive,
         1f
     )
     ReaderControl.LINE_HEIGHT_SLIDER -> ReaderSliderSpec(

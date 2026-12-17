@@ -1,0 +1,20 @@
+<resources>
+    <string name="focus_mask">읽기 집중</string>
+    <string name="focus_depth">마스크 농도</string>
+    <string name="pur_default_rule">이 규칙을 기본으로 활성화</string>
+    <string name="pur_follow">기본 설정 사용</string>
+    <string name="pur_reset">기본값 복원</string>
+    <string name="pur_group">그룹 이동</string>
+    <string name="pur_none">미분류</string>
+    <string name="pur_add">새 그룹</string>
+    <string name="pur_quotes">중첩 중국어 인용 부호 정리</string>
+    <string name="pur_first">맨 위</string>
+    <string name="pur_last">맨 아래</string>
+    <string name="pur_invert">반전</string>
+    <string name="pur_undo">실행 취소</string>
+    <string name="pur_sort">관리</string>
+    <string name="pur_confirm">모든 책에서 선택한 규칙을 삭제할까요?</string>
+    <string name="pur_drag">끌어서 정렬</string>
+    <string name="learn_new">새 기능</string>
+    <string name="pur_local">이 책의 개별 설정</string>
+</resources>

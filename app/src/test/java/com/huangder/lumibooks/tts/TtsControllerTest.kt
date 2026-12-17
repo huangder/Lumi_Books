@@ -322,6 +322,35 @@ class TtsControllerTest {
         } finally { controller.shutdown(); runCurrent(); Dispatchers.resetMain() }
     }
 
+    @Test fun aiQueueKeepsIdsAcrossPauseAndPublishesOnlyRenderedPages() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val engine = FakePlaybackEngine(isExternal = true, supportsQueuedPlayback = true,
+            canResumeWithoutRestart = true, autoStart = false, queueDepth = 3)
+        val controller = controller(FakePlaybackEngine(), engine, FakeSettingsStore(TtsProviderSelection.AiModel))
+        try {
+            controller.start("book", FakePageSource(page(0, "One.", next = TtsPageLocation(1, 0)),
+                page(0, "Two. Three. Four.", chapterIndex = 1)), 0, 0)
+            runCurrent()
+            assertEquals(listOf("One.", "Two.", "Three.", "Four."), engine.submittedTexts)
+            val second = engine.queuedRequests.first().second
+            engine.start(engine.lastUtteranceId)
+            runCurrent()
+            controller.pause()
+            runCurrent()
+            controller.resume()
+            runCurrent()
+            engine.complete(engine.lastUtteranceId)
+            runCurrent()
+            assertEquals(second, engine.lastUtteranceId)
+            assertEquals("One.", controller.currentUtterance.value?.text)
+            engine.start(second)
+            runCurrent()
+            assertEquals("Two.", controller.currentUtterance.value?.text)
+            assertEquals(1, controller.listeningFrame.value.page?.location?.chapterIndex)
+            assertEquals(4, engine.submittedTexts.size)
+        } finally { controller.shutdown(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun nativeQueuePublishesSubtitlesOnlyAfterAndroidReportsAudibleStart() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val engine = FakePlaybackEngine(supportsQueuedPlayback = true, autoStart = false)
@@ -2406,6 +2435,32 @@ class TtsControllerTest {
             engine.complete(engine.lastUtteranceId)
             runCurrent()
             assertEquals(listOf("Two, together.", "Three."), engine.prefetchedTexts)
+        } finally {
+            controller.shutdown()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun audibleRangeFollowsThreePagesBeforeCompletion() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val engine = FakePlaybackEngine()
+        val controller = controller(engine)
+        try {
+            controller.start("book", FakePageSource(
+                page(0, "这是", next = TtsPageLocation(0, 1)),
+                page(1, "跨页", next = TtsPageLocation(0, 2), previous = TtsPageLocation(0, 0)),
+                page(2, "长句。", previous = TtsPageLocation(0, 1))), 0, 0)
+            runCurrent()
+            val id = engine.lastUtteranceId
+            assertEquals("这是跨页长句。", engine.spokenTexts.last())
+            for (index in 0..2) {
+                engine.range(id, index * 2, index * 2 + 1)
+                runCurrent()
+                assertEquals(index, controller.readerFrame.value?.page?.location?.pageIndex)
+                assertEquals(id, engine.lastUtteranceId)
+            }
         } finally {
             controller.shutdown()
             runCurrent()

@@ -17,6 +17,18 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 
 class TxtParserTest {
+    @Test fun customRulesWinInDisplayOrderAndIgnoreDenseMatches() {
+        val file = writeText("order.txt", "第一章 开始\n@@ A\n正文\n第二章 继续\n@@ B\n内容", Charsets.UTF_8)
+        val parser = TxtParser().apply {
+            customTocRules = listOf(
+                TxtTocRule(id = "second", name = "second", chapterRegex = "^第.*", order = 3),
+                TxtTocRule(id = "dense", name = "dense", chapterRegex = ".+", order = 0),
+                TxtTocRule(id = "first", name = "first", chapterRegex = "^@@ .*", order = 1))
+        }
+        parser.parse(file.absolutePath)
+        assertEquals("first", parser.lastTocDiagnostics.single().ruleId)
+    }
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 

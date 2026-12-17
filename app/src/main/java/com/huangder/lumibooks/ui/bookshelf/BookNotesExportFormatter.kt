@@ -24,7 +24,8 @@ internal data class BookNotesExportLabels(
     val pageUnavailable: String,
     val fileSuffix: String,
     val chapterNumber: (Int) -> String,
-    val underlineSection: String = highlightSection
+    val underlineSection: String = highlightSection,
+    val photoCount: (Int) -> String = { "【照片】$it 张" }
 )
 
 internal object BookNotesExportFormatter {
@@ -50,7 +51,8 @@ internal object BookNotesExportFormatter {
         notes.filter { it.isNoteEntry }.forEach { note ->
             appendLine()
             appendLine("【${labels.noteSource}】${note.selectedText.trim()}")
-            appendLine("【${labels.userNote}】${note.note.trim()}")
+            if (note.note.isNotBlank() || note.photos.isEmpty()) appendLine("【${labels.userNote}】${note.note.trim()}")
+            if (note.photos.isNotEmpty()) appendLine(labels.photoCount(note.photos.size))
             appendTags(note.tags, labels.tags)
             appendLine("【${labels.chapter}】${chapterTitle(note.chapterIndex, chapterTitles, labels)}")
             appendLine("【${labels.book}】$bookTitle")

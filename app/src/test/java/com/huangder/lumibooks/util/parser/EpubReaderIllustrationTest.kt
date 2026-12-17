@@ -294,6 +294,41 @@ class EpubReaderIllustrationTest {
         } finally { parser.close() }
     }
 
+    @Test fun sideArtShrinksBeforeCenteringAndKeepsItsSourceDimensions() = runBlocking {
+        val parser = book("""<h1>雨后</h1><div class="aside">$picture</div><p>$prose</p>""",
+            ".aside {float:right;width:40%} .aside img {width:100%}")
+        try {
+            val source = parser.getChapterContent(0, 294, 660, 20f) as Spanned
+            val original = source.spans<ImageSpan>().single().drawable
+            val originalBounds = android.graphics.Rect(original.bounds)
+            val chapter = engine(294, 660, 20f).layout(0, source)
+            val body = chapter.illustratedText(source) as Spanned
+            val float = body.spans<ReaderFloat>().single()
+            val (_, rect) = body.floatBounds(chapter.staticLayout, float)!!
+            assertTrue(float.right)
+            assertEquals(294f, rect.right, .1f)
+            assertTrue(rect.width() in 70f..84f)
+            assertEquals(1.5f * rect.width(), rect.height(), 1f)
+            assertTrue(rect.left - 10 - 40 >= 8 * 20)
+            val page = chapter.pages.first()
+            val view = PageContentView(context)
+            view.configure(20f, Color.BLACK, 1.45f, 2f, marginLeftPx = 0f, marginRightPx = 0f,
+                marginTopPx = 0f, marginBottomPx = 0f, textAlignment = ReaderTextAlignment.JUSTIFY)
+            view.setPageContent(body, page.startCharOffset, page.endCharOffset)
+            view.measure(View.MeasureSpec.makeMeasureSpec(294, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(660, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 294, 660)
+            val local = view.textView.text as Spanned
+            val bounds = local.floatBounds(view.textView.layout, local.spans<ReaderFloat>().single())!!.second
+            assertEquals("../art/pic.png", view.getImageAt(bounds.centerX(), bounds.centerY())?.source)
+            assertNull(view.getImageAt(bounds.left - 4, bounds.centerY()))
+            assertNull(view.getImageAt(bounds.centerX(), bounds.bottom + 2))
+            assertEquals(originalBounds, original.bounds)
+            assertEquals(source.toString(), body.toString())
+            view.clear()
+        } finally { parser.close() }
+    }
+
     @Test fun captionMovesWithPictureAndPageCountingUsesTheSameBreaks() = runBlocking {
         val parser = book("""<p>${prose.take(200)}</p><figure>$picture<figcaption>插图说明</figcaption></figure>
             <figure>$picture<figcaption>另一幅图</figcaption></figure>""", "figure {width:40%}")

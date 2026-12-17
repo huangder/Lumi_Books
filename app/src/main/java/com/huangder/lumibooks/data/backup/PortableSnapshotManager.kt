@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.data.backup
 
+import com.huangder.lumibooks.domain.model.NotePhotos
 import android.content.Context
 import androidx.room.withTransaction
 import com.huangder.lumibooks.data.local.DataStoreManager
@@ -71,7 +72,9 @@ class PortableSnapshotManager internal constructor(
     suspend fun capture(
         includeBookFiles: Boolean = true,
         includePreferences: Boolean = true,
-        includePersonalDictionary: Boolean = true
+        includePersonalDictionary: Boolean = true,
+        includeSpacePhotoLibrary: Boolean = false,
+        appThemeFiles: Map<String, File> = emptyMap()
     ): PortableSnapshotBundle = withContext(Dispatchers.IO) {
         val deviceId = syncIdentityStore.deviceId()
         val bookDao = database.bookDao()
@@ -110,6 +113,10 @@ class PortableSnapshotManager internal constructor(
             val id = addSource(kind, ownerId, file.name) { file.inputStream().buffered() }
             if (id != null) pathAssets[file.absolutePath] = id
             return id
+        }
+
+        for ((entry, file) in appThemeFiles) {
+            check(addFile(AppThemeBackup.KIND, entry, file) != null) { "Unable to back up app theme file: $entry" }
         }
 
         val portableBooks = books.map { book ->
@@ -163,9 +170,28 @@ class PortableSnapshotManager internal constructor(
             })
         }
 
-        // Register wall photos before taking the immutable asset list for both ZIP and WebDAV.
+        // Local archives also preserve the tray. Sync only publishes photos used on the wall.
+        if (includeSpacePhotoLibrary) {
+            val library = File(context.filesDir, SPACE_PHOTO_DIR)
+            if (library.exists()) {
+                val photos = checkNotNull(library.listFiles()) { "Cannot read Space photo library" }
+                for (file in photos.sortedBy { it.name }) {
+                    if (!file.isFile || file.extension != "webp" || file.canonicalFile.parentFile != library.canonicalFile) continue
+                    checkNotNull(addFile(SPACE_PHOTO_ASSET_KIND, file.nameWithoutExtension, file)) {
+                        "Cannot archive Space photo"
+                    }
+                }
+            }
+        }
+        val notes = syncDao.getAllNotes()
+        notes.flatMap { NotePhotos.decode(it.photoIds) }.distinct().forEach { id ->
+            val file = File(context.filesDir, "${NotePhotos.DIR}/$id.jpg")
+            if (file.isFile) checkNotNull(addFile(NotePhotos.KIND, id, file))
+        }
         val wall = database.spaceWallDao().getAll().map { item ->
-            item.toPortableSpacePhoto(context.filesDir) { owner, file -> addFile(SPACE_PHOTO_ASSET_KIND, owner, file) }
+            item.toPortableSpacePhoto(context.filesDir) { owner, file ->
+                pathAssets[file.absolutePath] ?: addFile(SPACE_PHOTO_ASSET_KIND, owner, file)
+            }
         }
         PortableSnapshotBundle(
             snapshot = PortableSnapshot(
@@ -181,7 +207,7 @@ class PortableSnapshotManager internal constructor(
                 bookTagLinks = syncDao.getAllBookTagLinks(),
                 readingRecords = syncDao.getAllReadingRecords(),
                 bookmarks = syncDao.getAllBookmarks(),
-                notes = syncDao.getAllNotes(),
+                notes = notes,
                 tombstones = syncDao.getAllTombstones(),
                 assets = sources.values.map { it.asset },
                 highlightRules = database.highlightRuleDao().getRules(),
@@ -205,7 +231,8 @@ class PortableSnapshotManager internal constructor(
         assetFiles: Map<String, File>,
         replace: Boolean,
         replaceAssetDirectories: Boolean = replace,
-        expectedThemePreferences: List<PortablePreference>? = null
+        expectedThemePreferences: List<PortablePreference>? = null,
+        restoreAppThemes: Boolean = false
     ) = withContext(Dispatchers.IO) {
         val snapshot = incomingSnapshot.flattenLegacyTagHierarchy()
         val deviceId = syncIdentityStore.deviceId()
@@ -213,7 +240,7 @@ class PortableSnapshotManager internal constructor(
         // Freeze this installation's pre-existing history before restore/sync can replace it.
         beforeApply()
         val oldPreferences = if (expectedThemePreferences == null) dataStoreManager.exportPortablePreferences(deviceId) else null
-        val preparedAssets = prepareAssets(snapshot, assetFiles, replaceAssetDirectories)
+        val preparedAssets = prepareAssets(snapshot, assetFiles, replaceAssetDirectories, restoreAppThemes)
         val assetPaths = preparedAssets.paths
         val preferences = snapshot.preferences.map { it.mapAssetReferences(assetPaths::get) }
         try {
@@ -418,10 +445,13 @@ class PortableSnapshotManager internal constructor(
     private fun prepareAssets(
         snapshot: PortableSnapshot,
         files: Map<String, File>,
-        replaceDirectories: Boolean
+        replaceDirectories: Boolean,
+        restoreAppThemes: Boolean
     ): PreparedAssetInstall {
         val token = UUID.randomUUID().toString()
-        val roots = assetRoots()
+        val roots = assetRoots() + if (restoreAppThemes) {
+            mapOf(AppThemeBackup.KIND to AppThemeBackup.directory(context))
+        } else emptyMap()
         val stagingRoots = roots.mapValues { (_, target) -> File(target.parentFile, ".${target.name}.restore-$token") }
         val required = snapshot.referencedAssetIds()
         val paths = mutableMapOf<String, String>()
@@ -497,6 +527,7 @@ class PortableSnapshotManager internal constructor(
             "avatar" to File(context.filesDir, "avatars"),
             "font" to File(context.filesDir, "fonts"),
             "reader_background" to File(context.filesDir, "reader_backgrounds"),
+            NotePhotos.KIND to File(context.filesDir, NotePhotos.DIR),
             SPACE_PHOTO_ASSET_KIND to File(context.filesDir, SPACE_PHOTO_DIR)
         )
     }
@@ -506,10 +537,12 @@ class PortableSnapshotManager internal constructor(
             ?: stableSuffix(asset.ownerId)
         val extension = asset.fileName.substringAfterLast('.')
         return when (asset.kind) {
+            AppThemeBackup.KIND -> AppThemeBackup.target(root, asset.ownerId)
             "avatar" -> File(root, "avatar.jpg")
             "folder_cover" -> File(root, "folder_custom_${owner}_${asset.sha256}.$extension")
             "book_cover" -> File(root, "custom_${owner}_${asset.sha256}.$extension")
             // Same name as on the source device, so the photo library lines up too.
+            NotePhotos.KIND -> File(root, "${asset.sha256}.jpg")
             SPACE_PHOTO_ASSET_KIND -> File(root, "$owner.$extension")
             else -> File(root, asset.fileName)
         }

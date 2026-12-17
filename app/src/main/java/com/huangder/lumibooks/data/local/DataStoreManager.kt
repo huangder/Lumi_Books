@@ -304,6 +304,14 @@ class DataStoreManager @Inject constructor(
     }
 
     /** The shared purification library, for the management page. */
+    internal fun replacementDefaults() = context.dataStore.data
+        .onStart { context.dataStore.edit { SharedReplacementRules.migrate(it) } }
+        .map { SharedReplacementRules.defaults(it) }
+
+    internal suspend fun changeReplacementDefaults(change: (BookReplacementRules) -> BookReplacementRules) {
+        context.dataStore.edit { SharedReplacementRules.changeDefaults(it, change) }
+    }
+
     internal fun replacementLibrary(): Flow<List<com.huangder.lumibooks.replacement.ReplacementRule>> =
         context.dataStore.data
             .onStart { context.dataStore.edit { SharedReplacementRules.migrate(it) } }
@@ -1672,12 +1680,11 @@ class DataStoreManager @Inject constructor(
     }
 
     internal val ttsReaderHighlightStyle: Flow<TtsHighlightStyle> = context.dataStore.data.map { preferences ->
-        val stored = preferences[TTS_READER_HIGHLIGHT_STYLE]
-        TtsHighlightStyle.entries.firstOrNull { it.name == stored } ?: TtsHighlightStyle.TEXT
+        TtsHighlightStyle.decode(preferences[TTS_READER_HIGHLIGHT_STYLE])
     }
 
     internal suspend fun saveTtsReaderHighlightStyle(style: TtsHighlightStyle) {
-        context.dataStore.edit { it[TTS_READER_HIGHLIGHT_STYLE] = style.name }
+        context.dataStore.edit { it[TTS_READER_HIGHLIGHT_STYLE] = style.stored }
     }
 
     val ttsContinueOnReaderExit: Flow<Boolean?> = context.dataStore.data.map { it[TTS_CONTINUE_ON_READER_EXIT] }
@@ -3022,9 +3029,10 @@ class DataStoreManager @Inject constructor(
      */
     suspend fun txtTocThirdPartyRulesSalt(): String {
         val rules = txtTocThirdPartyRulesOnce()
-        if (rules.isEmpty()) return ""
+        val custom = txtTocCustomRules().first()
+        if (rules.isEmpty() && custom.isEmpty()) return ""
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest(LegadoTxtTocRuleCodec.encode(rules).toByteArray(Charsets.UTF_8))
+            .digest(TxtTocRuleCodec.encode(custom, rules).toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.take(8)
     }
 
@@ -3231,7 +3239,7 @@ class DataStoreManager @Inject constructor(
     suspend fun saveParagraphSpacing(value: Float) {
         context.dataStore.edit { preferences ->
             preferences[PARAGRAPH_SPACING] = value
-            preferences.updateActiveReaderThemeSuite { copy(paragraphSpacing = value) }
+            preferences.updateActiveReaderThemeSuite { copy(paragraphSpacing = value, paragraphSpacingEdited = true) }
         }
     }
 

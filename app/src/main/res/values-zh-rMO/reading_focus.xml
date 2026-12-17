@@ -1,0 +1,20 @@
+<resources>
+    <string name="focus_mask">聚焦遮罩</string>
+    <string name="focus_depth">遮罩濃度</string>
+    <string name="pur_default_rule">預設開啟此規則</string>
+    <string name="pur_follow">跟隨預設設定</string>
+    <string name="pur_reset">恢復預設</string>
+    <string name="pur_group">移動到分組</string>
+    <string name="pur_none">未分組</string>
+    <string name="pur_add">新增分組</string>
+    <string name="pur_quotes">巢狀引號規範化</string>
+    <string name="pur_first">置頂</string>
+    <string name="pur_last">置底</string>
+    <string name="pur_invert">反選</string>
+    <string name="pur_undo">復原</string>
+    <string name="pur_sort">管理</string>
+    <string name="pur_confirm">所選規則將從所有書籍中刪除。</string>
+    <string name="pur_drag">拖曳排序</string>
+    <string name="learn_new">新</string>
+    <string name="pur_local">本書已單獨設定</string>
+</resources>

@@ -1,0 +1,20 @@
+<resources>
+    <string name="focus_mask">読み上げフォーカス</string>
+    <string name="focus_depth">マスクの濃さ</string>
+    <string name="pur_default_rule">このルールを既定で有効にする</string>
+    <string name="pur_follow">既定設定を使用</string>
+    <string name="pur_reset">既定に戻す</string>
+    <string name="pur_group">グループに移動</string>
+    <string name="pur_none">未分類</string>
+    <string name="pur_add">新規グループ</string>
+    <string name="pur_quotes">中国語の入れ子引用符を整える</string>
+    <string name="pur_first">先頭</string>
+    <string name="pur_last">末尾</string>
+    <string name="pur_invert">反転</string>
+    <string name="pur_undo">元に戻す</string>
+    <string name="pur_sort">管理</string>
+    <string name="pur_confirm">選択したルールを全書籍から削除しますか？</string>
+    <string name="pur_drag">ドラッグして並べ替え</string>
+    <string name="learn_new">新着</string>
+    <string name="pur_local">この本の個別設定</string>
+</resources>

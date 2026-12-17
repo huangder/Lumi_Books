@@ -102,5 +102,25 @@
     <string name="space_font_wenkai">LXGW WenKai</string>
     <string name="space_auto_cutout">Remove background</string>
     <string name="space_cutout_fallback">No clear subject found. The original photo is shown.</string>
-    <string name="space_export">Export</string>
+    <string name="space_share">Share</string>
+    <string name="space_backup_photos">Journal and all photos imported into the sticker tray</string>
+    <string name="space_open_wall">Open journal</string>
+    <string name="space_locked_state">Locked</string>
+    <string name="space_previous_card">Previous card</string>
+    <string name="space_next_card">Next card</string>
+    <string name="space_wall_entry">%1$s, item %2$d</string>
+    <string name="space_weekly_progress">Days read this week: %1$d</string>
+    <string name="space_year_review">Your year on the wall</string>
+    <string name="space_year_review_hint">Revisit items added that year that are still on your wall, in the order you added them and at their current positions.</string>
+    <string name="space_year_earlier">Previous year with items</string>
+    <string name="space_year_later">Next year with items</string>
+    <string name="space_year_replay">Replay</string>
+    <string name="space_year_seek">Review progress</string>
+    <string name="space_organize">Organize</string>
+    <string name="space_new_pack">New collection</string>
+    <string name="space_pack_name">Collection name</string>
+    <string name="space_pack_remove">Delete “%1$s”? Your stickers and wall will stay intact.</string>
+    <string name="space_pack_empty">Tap Organize, then browse the tabs below to add stickers.</string>
+    <string name="space_pack_hint">Tap to add or remove stickers in “%1$s”</string>
+    <string name="space_pack_invalid">Use a unique name of up to 20 characters</string>
 </resources>

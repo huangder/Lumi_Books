@@ -19,7 +19,8 @@ internal object ReplacementRuleTransfer {
         .put("rules", JSONArray().apply {
             rules.forEach { rule ->
                 put(JSONObject().put("id", rule.id).put("name", rule.name).put("find", rule.find)
-                    .put("replacement", rule.replacement).put("regex", rule.regex))
+                    .put("replacement", rule.replacement).put("regex", rule.regex)
+                    .put("group", rule.group).put("nestedQuotes", rule.nestedQuotes))
             }
         })
         .toString(2)
@@ -37,7 +38,7 @@ internal object ReplacementRuleTransfer {
         return (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val find = item.optString("find").ifEmpty { item.optString("pattern") }
-            if (find.isEmpty()) return@mapNotNull null
+            if (find.isEmpty() && !item.optBoolean("nestedQuotes")) return@mapNotNull null
             val regex = if (item.has("regex")) item.optBoolean("regex") else item.optBoolean("isRegex")
             ReplacementRule(
                 id = item.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: "",
@@ -45,7 +46,7 @@ internal object ReplacementRuleTransfer {
                 find = find,
                 replacement = item.optString("replacement"),
                 regex = regex,
-                enabled = false
+                group = item.optString("group").trim(), nestedQuotes = item.optBoolean("nestedQuotes"), enabled = false
             )
         }.filter { ReplacementProgram.validate(it) == null }
     }

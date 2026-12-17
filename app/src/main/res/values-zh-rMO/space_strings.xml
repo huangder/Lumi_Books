@@ -102,5 +102,25 @@
     <string name="space_font_wenkai">霞鶩文楷</string>
     <string name="space_auto_cutout">自動去背</string>
     <string name="space_cutout_fallback">無法辨識主體，已保留原圖。</string>
-    <string name="space_export">匯出</string>
+    <string name="space_share">分享</string>
+    <string name="space_backup_photos">手帳和貼紙盒中所有匯入的相片</string>
+    <string name="space_open_wall">開啟手帳</string>
+    <string name="space_locked_state">已鎖定</string>
+    <string name="space_previous_card">上一張</string>
+    <string name="space_next_card">下一張</string>
+    <string name="space_wall_entry">%1$s，第 %2$d 件</string>
+    <string name="space_weekly_progress">本週已閱讀 %1$d 天</string>
+    <string name="space_year_review">手帳年度回顧</string>
+    <string name="space_year_review_hint">按新增時間回看這一年仍在牆上的物件，位置以現在為準。</string>
+    <string name="space_year_earlier">上一個有記錄的年份</string>
+    <string name="space_year_later">下一個有記錄的年份</string>
+    <string name="space_year_replay">重新播放</string>
+    <string name="space_year_seek">回顧進度</string>
+    <string name="space_organize">整理</string>
+    <string name="space_new_pack">新增分類</string>
+    <string name="space_pack_name">分類名稱</string>
+    <string name="space_pack_remove">刪除「%1$s」？貼紙和牆面都會保留。</string>
+    <string name="space_pack_empty">這裡還沒有貼紙。點「整理」，再從下方切換到其他分類挑選。</string>
+    <string name="space_pack_hint">點貼紙加入或移出「%1$s」</string>
+    <string name="space_pack_invalid">請使用不重複的名稱，最多 20 個字</string>
 </resources>

@@ -75,6 +75,7 @@ class BookNotesExportBuilder @Inject constructor(
             bookmarkRemark = context.getString(R.string.bookmark_remark_export),
             tags = context.getString(R.string.annotation_tags),
             fileSuffix = context.getString(R.string.export_file_suffix),
+            photoCount = { context.getString(R.string.note_tool_count, it) },
             chapterNumber = { context.getString(R.string.chapter_number, it) },
             underlineSection = context.getString(R.string.tab_underline)
         )

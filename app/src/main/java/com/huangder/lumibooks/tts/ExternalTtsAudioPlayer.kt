@@ -80,12 +80,6 @@ class ExternalTtsAudioPlayer(
     @Volatile
     private var writtenFrames = 0L
 
-    @Volatile
-    private var initialFrameOffset = 0L
-
-    @Volatile
-    private var speechFrameLimit: Long? = null
-
     private var onFocusLost: (() -> Unit)? = null
 
     /** Applied on the audio handler, including while an utterance is playing. */
@@ -99,7 +93,7 @@ class ExternalTtsAudioPlayer(
         }
     }
 
-    fun prepare(initialFrameOffset: Long = 0L): Boolean {
+    fun prepare(): Boolean {
         abandonFocus()
         releaseTrack()
 
@@ -115,9 +109,7 @@ class ExternalTtsAudioPlayer(
             abandonFocus()
             return false
         }
-        this.initialFrameOffset = initialFrameOffset.coerceAtLeast(0L)
         writtenFrames = 0L
-        speechFrameLimit = null
         paused = false
         applyRateToTrack(playbackRate)
         newTrack.play()
@@ -130,29 +122,16 @@ class ExternalTtsAudioPlayer(
         return writeInternal(activeTrack, chunk, 0, chunk.size)
     }
 
-    suspend fun drain(): Boolean {
-        val activeTrack = track ?: return false
-        val targetFrames = writtenFrames
-        speechFrameLimit = targetFrames
-        // Short clauses may never fill MODE_STREAM's start threshold. Prime with silence,
-        // while completion and resume positions remain bounded by the speech frames.
+    // Only used when a short clip cannot reach MODE_STREAM's startup threshold.
+    suspend fun primeIfStalled(head: Long) {
+        val activeTrack = track ?: return
         val threshold = if (android.os.Build.VERSION.SDK_INT >= 31) activeTrack.startThresholdInFrames
             else activeTrack.bufferSizeInFrames
-        val paddingFrames = (threshold.toLong() - targetFrames).coerceAtLeast(0L)
-        if (targetFrames > 0L && paddingFrames > 0L &&
-            !writeInternal(activeTrack, ByteArray((paddingFrames * PCM_FRAME_BYTES).toInt()), 0,
-                (paddingFrames * PCM_FRAME_BYTES).toInt())) return false
-        while (track === activeTrack) {
-            if (!paused) {
-                try {
-                    if (activeTrack.playbackHeadPosition.toLong() >= targetFrames) return true
-                } catch (_: IllegalStateException) {
-                    return false
-                }
-            }
-            delay(DRAIN_POLL_INTERVAL_MS)
+        val pending = writtenFrames - head
+        if (pending in 1L until threshold.toLong()) {
+            val bytes = ((threshold - pending) * PCM_FRAME_BYTES).toInt()
+            if (!writeInternal(activeTrack, ByteArray(bytes), 0, bytes)) throw ExternalTtsException.InvalidAudio
         }
-        return false
     }
 
     /**
@@ -203,9 +182,7 @@ class ExternalTtsAudioPlayer(
 
     fun stop() {
         paused = true
-        initialFrameOffset = 0L
         writtenFrames = 0L
-        speechFrameLimit = null
         releaseTrack()
         abandonFocus()
     }
@@ -217,16 +194,13 @@ class ExternalTtsAudioPlayer(
         onFocusLost = callback
     }
 
-    /** Absolute rendered frame offset within the active cached utterance. */
+    /** Both counters are relative to the shared track, including any startup padding. */
     fun renderedFrameOffset(): Long {
-        val activeTrack = track ?: return initialFrameOffset
-        return initialFrameOffset + activeTrack.playbackHeadPosition.toLong().let {
-            head -> speechFrameLimit?.let { head.coerceAtMost(it) } ?: head
-        }
+        val activeTrack = track ?: return 0L
+        return activeTrack.playbackHeadPosition.toLong() and 0xffff_ffffL
     }
 
-    /** Number of frames currently queued for the active utterance. */
-    fun writtenFrameCount(): Long = initialFrameOffset + (speechFrameLimit ?: writtenFrames)
+    fun writtenFrameCount(): Long = writtenFrames
 
     private fun createTrack(): AudioTrack? {
         val minimumBufferSize = AudioTrack.getMinBufferSize(
@@ -322,13 +296,15 @@ class ExternalTtsAudioPlayer(
                 return false
             }
             when {
-                count > 0 -> written += count
+                count > 0 -> {
+                    written += count
+                    writtenFrames += count / PCM_FRAME_BYTES
+                }
                 count == 0 -> delay(WRITE_RETRY_INTERVAL_MS)
                 else -> return false
             }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
         }
-        writtenFrames += size / PCM_FRAME_BYTES
         return true
     }
 

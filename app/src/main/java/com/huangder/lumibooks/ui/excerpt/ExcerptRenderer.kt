@@ -88,7 +88,7 @@ internal object ExcerptRenderer {
     ): ExcerptDocument {
         ExcerptEdition.prepare(context, request, style, options)?.let { return it }
         val width = 920f
-        val bookTypeface = ResourcesCompat.getFont(context, R.font.gen_ryu_min2_light) ?: Typeface.SERIF
+        val bookTypeface = ResourcesCompat.getFont(context, R.font.lxgw_wenkai) ?: Typeface.SERIF
         val cover = when (style) {
             ExcerptStyle.COVER -> loadCover(request.coverPath)
             else -> null

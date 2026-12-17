@@ -6,6 +6,25 @@ import org.junit.Test
 
 class ReaderThemeSuiteCodecTest {
     @Test
+    fun smallFontsArePreservedOnlyInBookLayout() {
+        val tiny = ReaderThemeSettings(fontSize = 7f)
+        val suite = ReaderThemeSuite(
+            id = "small-font", customName = "Small font", settings = tiny, lightSettings = tiny,
+            bookLayoutSettings = tiny, bookLayoutLightSettings = tiny.copy(fontSize = 9.5f),
+            bookLayoutDarkSettings = tiny
+        )
+        val normalized = ReaderThemeSuites.normalized(listOf(suite)).first { it.id == suite.id }
+        assertEquals(12f, normalized.settings.fontSize)
+        assertEquals(8f, normalized.bookLayoutSettings.fontSize)
+        assertEquals(9.5f, normalized.bookLayoutLightSettings?.fontSize)
+        assertEquals(8f, normalized.bookLayoutDarkSettings?.fontSize)
+        val saved = ReaderThemeSuiteCodec.encode(listOf(normalized))
+        assertEquals(normalized, ReaderThemeSuiteCodec.decode(saved).first { it.id == suite.id })
+        val bundle = LumiThemeBundleCodec.encode(listOf(normalized))
+        assertEquals(normalized, LumiThemeBundleCodec.decode(bundle).single())
+    }
+
+    @Test
     fun largerFontSizesSurviveThemePersistenceAndPortableExport() {
         val settings = ReaderThemeSettings(fontSize = 33f)
         val suite = ReaderThemeSuite(id = "large-font", customName = "Large font", settings = settings,
@@ -230,7 +249,7 @@ class ReaderThemeSuiteCodecTest {
         assertEquals(400f, normalized.settings.marginTop)
         assertEquals(160f, normalized.bookLayoutSettings.marginRight)
         assertEquals(400f, normalized.bookLayoutSettings.marginBottom)
-        assertEquals(12f, normalized.bookLayoutSettings.fontSize)
+        assertEquals(8f, normalized.bookLayoutSettings.fontSize)
     }
 
     @Test

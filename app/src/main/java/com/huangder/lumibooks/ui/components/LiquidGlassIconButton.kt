@@ -59,10 +59,12 @@ fun LiquidGlassIconButton(
         if (decoration?.outline == true) Modifier.border(1.dp, AppColors.Divider, CircleShape) else Modifier
     )
     if (!isLiquidGlass) {
+        val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         IconButton(
+            interactionSource = press,
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier.size(size),
+            modifier = modifier.lumiPress(press).size(size),
             colors = IconButtonDefaults.iconButtonColors(
                 containerColor = normalContainerColor,
                 contentColor = ink,
