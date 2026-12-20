@@ -591,6 +591,8 @@
     <string name="tts_notification_channel_description">Text-to-speech playback controls</string>
     <string name="tts_notification_chapter">Chapter %d</string>
     <string name="reader_battery_level">Battery %d%%</string>
+    <string name="reader_battery_charging">Battery %d%%, charging</string>
+    <string name="reader_battery_full">Battery %d%%, fully charged</string>
     <string name="show_reader_chapter_progress">Show chapter progress</string>
     <string name="show_reader_chapter_progress_hint">Current chapter and whole-book percentage</string>
     <string name="show_reader_page_number">Show page number</string>
@@ -642,7 +644,8 @@
     <string name="reader_corner_content_chapter_progress">Chapter + percentage</string>
     <string name="reader_corner_content_page_number">Chapter page number</string>
     <string name="reader_corner_content_global_page_number">Global page number</string>
-    <string name="reader_corner_content_battery">Battery</string>
+    <string name="reader_corner_content_battery_inside">Battery (% inside)</string>
+    <string name="reader_corner_content_battery">Battery (% outside)</string>
     <string name="reader_corner_content_time">Time</string>
     <string name="search_placeholder">Enter keywords</string>
     <string name="search_results_found">Found %d results</string>
@@ -1162,6 +1165,10 @@
     <string name="import_folder_books_empty">Nothing remembered for this folder yet. Tap refresh at the top right.</string>
     <string name="import_folder_books_imported">Imported</string>
     <string name="import_folder_books_new_found">%1$d new books found</string>
+    <string name="external_import_remember">Remember my choice</string>
+    <string name="external_import_remember_hint">Change this in %1$s → %2$s</string>
+    <string name="external_import_method">Import method</string>
+    <string name="external_import_ask">Always ask</string>
     <string name="external_import_title">Import external book</string>
     <string name="external_import_message">You authorized book folders. Choose how to store this book:</string>
     <string name="external_import_message_multiple">You authorized book folders. Choose how to store these %1$d files:</string>

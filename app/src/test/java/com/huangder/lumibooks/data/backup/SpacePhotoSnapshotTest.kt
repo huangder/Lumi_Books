@@ -29,7 +29,7 @@ class SpacePhotoSnapshotTest {
         val pinned = File(directory, "pinned.webp").apply { writeText("wall") }
         val unused = File(directory, "cut-loose.webp").apply { writeText("tray") }
         val sameBytes = File(directory, "copy.webp").apply { writeText("tray") }
-        File(directory, ".pending.tmp").writeText("partial")
+        val pending = File(directory, ".pending.tmp").apply { writeText("partial") }
         try {
             val settings = DataStoreManager(app)
             val identity = SyncIdentityStore(db.syncStateDao())
@@ -51,7 +51,11 @@ class SpacePhotoSnapshotTest {
                 assertEquals(2, paths.size)
                 assertTrue(paths.all { zip.getEntry(it) != null })
             }
-            listOf(pinned, unused, sameBytes).forEach { assertTrue(it.delete()) }
+            // Simulate a new device. An in-flight import must not be archived or
+            // restored, and merging the archive must leave new local images alone.
+            val local = File(directory, "new-local.webp").apply { writeText("new") }
+            val importing = File(directory, ".other.tmp").apply { writeText("in progress") }
+            listOf(pinned, unused, sameBytes, pending).forEach { assertTrue(it.delete()) }
             org.robolectric.shadows.ShadowStatFs.registerStats(app.cacheDir.absolutePath, 1_000_000, 900_000, 800_000)
             backups.restore(uri)
             assertEquals("wall", pinned.readText())
@@ -59,7 +63,9 @@ class SpacePhotoSnapshotTest {
             assertEquals("tray", sameBytes.readText())
             assertEquals("$SPACE_PHOTO_DIR/pinned.webp",
                 org.json.JSONObject(db.spaceWallDao().getAll().single().styleJson).getString("file"))
-            assertFalse(File(directory, ".pending.tmp").exists())
+            assertFalse(pending.exists())
+            assertEquals("new", local.readText())
+            assertEquals("in progress", importing.readText())
         } finally {
             db.close()
             archive.delete()

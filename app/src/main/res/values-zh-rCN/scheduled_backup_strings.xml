@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="scheduled_backup">定时本地备份</string>
-    <string name="scheduled_backup_hint">每天备份一次，包含书籍原文件。系统省电时可能延后。</string>
+    <string name="scheduled_backup_hint">每天备份所选内容。系统省电时可能延后。</string>
     <string name="scheduled_backup_folder">备份文件夹</string>
     <string name="scheduled_backup_pick">选择本机文件夹</string>
     <string name="scheduled_backup_time">每天备份时间</string>
     <string name="scheduled_backup_keep">保留最近几份</string>
     <string name="scheduled_backup_all">全部</string>
-    <string name="scheduled_backup_policy">新备份校验成功后，只清理此文件夹中由本机自动生成的旧备份。</string>
+    <string name="scheduled_backup_policy">新备份校验成功后，只清理此文件夹中由本机自动生成的旧备份。最近一份完整备份即使超出保留份数也会保留。</string>
     <string name="scheduled_backup_saved">%1$s · 备份成功</string>
     <string name="scheduled_backup_access">%1$s · 无法访问，请重新选择文件夹</string>
     <string name="scheduled_backup_failed">%1$s · 备份失败，请检查可用空间和文件夹权限</string>
     <string name="scheduled_backup_pending">%1$s · 已备份，部分旧文件未能清理</string>
     <string name="scheduled_backup_error">无法设置备份，请重新选择可写入的本机文件夹</string>
+    <string name="backup_scope_shared">手动备份和定时备份共用以下选择。</string>
+    <string name="backup_scope_required">请至少选择一类备份内容</string>
+    <string name="backup_scope_reading">阅读数据</string>
+    <string name="backup_scope_reading_detail">进度、时长、历史、书签、笔记及图片、高亮、标签、书架分组、个人词典和生词本</string>
+    <string name="backup_scope_books">图书文件</string>
+    <string name="backup_scope_books_detail">图书原文件、图书和文件夹封面</string>
+    <string name="backup_scope_settings">应用设置</string>
+    <string name="backup_scope_settings_detail">阅读偏好、主题、字体、背景图片、头像、空间装扮及照片</string>
+    <string name="backup_scope_restore">按备份包中的内容恢复。阅读数据会与本机记录合并，缺少的原文件可重新关联。若备份包含设置，将更新本机设置。旧格式备份可能替换本机数据。</string>
 </resources>

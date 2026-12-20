@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="scheduled_backup">定時本機備份</string>
-    <string name="scheduled_backup_hint">每天備份一次，包含書籍原始檔。系統省電時可能延後。</string>
+    <string name="scheduled_backup_hint">每天備份所選內容。系統省電時可能延後。</string>
     <string name="scheduled_backup_folder">備份資料夾</string>
     <string name="scheduled_backup_pick">選擇本機資料夾</string>
     <string name="scheduled_backup_time">每日備份時間</string>
     <string name="scheduled_backup_keep">保留最近幾份</string>
     <string name="scheduled_backup_all">全部</string>
-    <string name="scheduled_backup_policy">新備份驗證成功後，只清除此資料夾中由本機自動產生的舊備份。</string>
+    <string name="scheduled_backup_policy">新備份驗證成功後，只清除此資料夾中由本機自動產生的舊備份。即使超出保留份數，仍會保留最近一份完整備份。</string>
     <string name="scheduled_backup_saved">%1$s · 備份成功</string>
     <string name="scheduled_backup_access">%1$s · 無法存取，請重新選擇資料夾</string>
     <string name="scheduled_backup_failed">%1$s · 備份失敗，請檢查可用空間和資料夾權限</string>
     <string name="scheduled_backup_pending">%1$s · 已備份，部分舊檔案未能清除</string>
     <string name="scheduled_backup_error">無法設定備份，請重新選擇可寫入的本機資料夾</string>
+    <string name="backup_scope_shared">手動備份和定時備份共用以下選項。</string>
+    <string name="backup_scope_required">請至少選擇一類備份內容</string>
+    <string name="backup_scope_reading">閱讀資料</string>
+    <string name="backup_scope_reading_detail">進度、時長、歷史、書籤、筆記及圖片、螢光標記、標籤、書架分組、個人詞典及生詞本</string>
+    <string name="backup_scope_books">圖書檔案</string>
+    <string name="backup_scope_books_detail">圖書原始檔、圖書及資料夾封面</string>
+    <string name="backup_scope_settings">應用程式設定</string>
+    <string name="backup_scope_settings_detail">閱讀偏好、主題、字型、背景圖片、頭像、空間裝飾及照片</string>
+    <string name="backup_scope_restore">依備份內容還原。閱讀資料會與本機紀錄合併，缺少的原始檔可重新關聯。若備份含有設定，將更新本機設定。舊格式備份可能取代本機資料。</string>
 </resources>

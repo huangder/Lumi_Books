@@ -10,7 +10,8 @@
     <string name="space_zoom_fit">适合全部</string>
     <string name="space_import_first_book">导入第一本书</string>
     <string name="space_week_checkin">本周打卡</string>
-    <string name="space_home_enabled">首页使用 LUMI Space 书房</string>
+    <string name="space_haptics_enabled">Space 触感反馈</string>
+    <string name="space_haptics_summary">滑动切换卡片、拿起和放下贴纸时轻微振动</string>
     <string name="space_reunion_title">今日重逢</string>
     <string name="space_reunion_past_title">往日的信笺</string>
     <string name="space_reunion_empty">还没有可以重逢的句子。读书时划下一句，过些日子，它会回来找你。</string>
@@ -96,9 +97,6 @@
     <string name="space_change_clip">换夹子</string>
     <string name="space_pinned_to_wall">已贴到手帐</string>
     <string name="space_pin_to_wall">贴到手帐</string>
-    <string name="space_gate_title">测试码</string>
-    <string name="space_gate_wrong">不对哦，再试试</string>
-    <string name="space_gate_opened">LUMI Space 已开启</string>
     <string name="space_font_wenkai">霞鹜文楷</string>
     <string name="space_auto_cutout">自动抠图</string>
     <string name="space_cutout_fallback">未识别到清晰主体，已保留原图。</string>
@@ -123,4 +121,8 @@
     <string name="space_pack_empty">这里还没有贴纸。点「整理」，再从下方切换到其他分类挑选。</string>
     <string name="space_pack_hint">点贴纸加入或移出「%1$s」</string>
     <string name="space_pack_invalid">请使用不重复的名称，最多 20 个字</string>
+    <string name="space_switch_classic">切换为经典首页</string>
+    <string name="space_switch_space">切换到 LUMI Space</string>
+    <string name="space_discover">体验全新的</string>
+    <string name="space_enter">进入 LUMI Space</string>
 </resources>

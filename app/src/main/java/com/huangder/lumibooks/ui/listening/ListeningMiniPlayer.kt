@@ -52,6 +52,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.ui.components.FloatingBarMaterial
+import com.huangder.lumibooks.ui.components.FloatingGlass
 import com.huangder.lumibooks.ui.components.LiquidGlassSurface
 import com.huangder.lumibooks.ui.components.floatingBarPlainSurface
 import com.huangder.lumibooks.ui.icons.AppIcons
@@ -179,6 +180,7 @@ fun ListeningMiniPlayer(
         val maskAlpha = if (isDark) 0.24f else 0.30f
         val scrimAlpha = 1f - (1f - baseSurfaceAlpha) * (1f - maskAlpha)
         LiquidGlassSurface(
+            floatingGlass = FloatingGlass.Navigation,
             controlEdge = true,
             shape = CircleShape,
             fallbackColor = if (isDark) Color(0xFF121214) else Color.White,

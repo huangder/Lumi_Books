@@ -66,7 +66,7 @@ internal class EpubOpeningChapterCache(private val context: Context, private val
 
     companion object {
         // Bump when document transformation, Kindle conversion or the cached payload changes.
-        private const val NAMESPACE = "epub_chapter_v1_opening_web"
+        private const val NAMESPACE = "epub_chapter_v4_opening_web"
         const val MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
         private const val MAX_ENVELOPE_BYTES = 13L * 1024 * 1024
         private val memory = WeightedLruCache<MemoryKey, Document>(8L * 1024 * 1024) { it.bytes.size.toLong() }

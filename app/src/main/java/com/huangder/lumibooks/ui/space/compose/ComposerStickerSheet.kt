@@ -173,7 +173,7 @@ internal fun ComposerStickerSheet(
                 }
             },
             dragStart = { cell, at, preview ->
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 draggingKey = cell.key
                 dragPhase = DRAG_ACTIVE
                 startState.value(cell.payload, at, preview)
@@ -538,7 +538,7 @@ private fun StickerCell(
                 desaturate = cell.locked,
                 shadowColor = palette.stickerShadow,
                 shadowOffset = 1.dp,
-                decodeSize = 256,
+                decodeSize = 256, thumbnail = true,
                 onRendered = { holder.preview = it }
             )
             if (checked != null) {
@@ -765,7 +765,7 @@ private fun TabCellView(
                         DieCutSticker(
                             model = first.file, modifier = Modifier.fillMaxSize(),
                             edgeColor = palette.stickerEdge, edgeWidth = 1.2.dp, dim = palette.dim,
-                            shadowColor = palette.stickerShadow, shadowOffset = 0.5.dp, decodeSize = 96
+                            shadowColor = palette.stickerShadow, shadowOffset = 0.5.dp, decodeSize = 96, thumbnail = true
                         )
                     } else {
                         Icon(AppIcons.ImageSquare, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
@@ -775,7 +775,7 @@ private fun TabCellView(
                     model = stickerAssetModel(tab.cover.assetPath), modifier = Modifier.fillMaxSize(),
                     edgeColor = palette.stickerEdge, edgeWidth = 1.2.dp, dim = palette.dim,
                     desaturate = tab.cover.premium && !unlocked,
-                    shadowColor = palette.stickerShadow, shadowOffset = 0.5.dp, decodeSize = 96
+                    shadowColor = palette.stickerShadow, shadowOffset = 0.5.dp, decodeSize = 96, thumbnail = true
                 )
             }
         }

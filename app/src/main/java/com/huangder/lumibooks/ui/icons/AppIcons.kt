@@ -31,101 +31,77 @@ object AppIcons {
 
     internal fun isOutline(icon: ImageVector): Boolean = outlineIcons.contains(icon)
 
-    private val styleVariants: List<IconPair> = listOf(
-        IconPair(outline(FluentIcons.Regular.FolderOpen), FluentIcons.Filled.FolderOpen),
-        IconPair(outline(FluentIcons.Regular.Tag), FluentIcons.Filled.Tag),
-        IconPair(outline(FluentIcons.Regular.TextFont), FluentIcons.Filled.TextFont),
-        IconPair(outline(FluentIcons.Regular.WeatherSunny), FluentIcons.Filled.WeatherSunny),
-        IconPair(outline(FluentIcons.Regular.Translate), FluentIcons.Filled.Translate),
-        IconPair(outline(FluentIcons.Regular.Shield), FluentIcons.Filled.ShieldLock),
-        IconPair(outline(FluentIcons.Regular.Storage), FluentIcons.Filled.Storage),
-        IconPair(outline(FluentIcons.Regular.Archive), FluentIcons.Filled.Archive),
-        IconPair(outline(FluentIcons.Regular.Cloud), FluentIcons.Filled.Cloud),
-        IconPair(outline(FluentIcons.Regular.Info), FluentIcons.Filled.Info),
-        IconPair(outline(FluentIcons.Regular.Heart), FluentIcons.Filled.Heart),
-        IconPair(outline(FluentIcons.Regular.Bug), FluentIcons.Filled.Bug),
-        IconPair(outline(FluentIcons.Regular.Timer), FluentIcons.Filled.Timer),
-        IconPair(outline(FluentIcons.Regular.DataBarVertical), FluentIcons.Filled.DataBarVertical),
-        IconPair(outline(FluentIcons.Regular.Library), FluentIcons.Filled.Library),
-        IconPair(outline(FluentIcons.Regular.Flash), FluentIcons.Filled.Flash),
-        IconPair(outline(FluentIcons.Regular.CheckmarkCircle), FluentIcons.Filled.CheckmarkCircle),
-        IconPair(outline(FluentIcons.Regular.Headphones), FluentIcons.Filled.Headphones),
-        IconPair(outline(FluentIcons.Regular.Edit), FluentIcons.Filled.Edit),
-        IconPair(outline(FluentIcons.Regular.Pulse), FluentIcons.Filled.Pulse),
-        IconPair(outline(FluentIcons.Regular.BookOpen), FluentIcons.Filled.BookOpen)
-    )
     private val styleVariantsByIcon: Map<ImageVector, IconPair> = buildMap {
-        styleVariants.forEach { pair ->
+        LumiPageSymbols.all.forEach { pair ->
             put(pair.regular, pair)
             put(pair.filled, pair)
         }
     }
 
     fun styled(icon: ImageVector, style: AppUiIconStyle): ImageVector {
-        if (style == AppUiIconStyle.FILLED_COLORFUL) return icon
         return styleVariantsByIcon[icon]?.resolve(style.usesFilledGlyph) ?: icon
     }
 
-    val Plus = outline(FluentIcons.Regular.Add)
-    val PlusFilled = FluentIcons.Filled.Add
-    val ArrowLeft = outline(FluentIcons.Regular.ArrowLeft)
-    val ArrowRight = outline(FluentIcons.Regular.ArrowRight)
-    val CaretLeft = outline(FluentIcons.Regular.ChevronLeft)
-    val CaretRight = outline(FluentIcons.Regular.ChevronRight)
-    val CaretUp = outline(FluentIcons.Regular.ChevronUp)
-    val CaretDown = outline(FluentIcons.Regular.ChevronDown)
+    val Plus = LumiSymbols.add
+    val PlusFilled = LumiSymbols.add
+    val ArrowLeft = LumiSymbols.back
+    val ArrowRight = LumiSymbols.forward
+    val CaretLeft = LumiSymbols.left
+    val CaretRight = LumiSymbols.right
+    val CaretUp = LumiSymbols.up
+    val CaretDown = LumiSymbols.down
     val AlignTop = outline(FluentIcons.Regular.AlignTop)
     val AlignBottom = outline(FluentIcons.Regular.AlignBottom)
 
     val House = IconPair(outline(FluentIcons.Regular.Home), FluentIcons.Filled.Home)
-    val BooksPair = IconPair(outline(FluentIcons.Regular.Library), FluentIcons.Filled.Library)
-    val ChartBarPair = IconPair(outline(FluentIcons.Regular.DataBarVertical), FluentIcons.Filled.DataBarVertical)
-    // Bottom tabs intentionally keep the filled Fluent silhouette in both states.
-    val HomeTab = IconPair(FluentIcons.Filled.Home, FluentIcons.Filled.Home)
-    val BookshelfTab = IconPair(FluentIcons.Filled.Library, FluentIcons.Filled.Library)
-    val StatisticsTab = IconPair(FluentIcons.Filled.DataBarVertical, FluentIcons.Filled.DataBarVertical)
-    val UserCircle = outline(FluentIcons.Regular.PersonCircle)
-    val Book = outline(FluentIcons.Regular.Book)
-    val BookOpen = outline(FluentIcons.Regular.BookOpen)
-    val BookOpenPair = IconPair(outline(FluentIcons.Regular.BookOpen), FluentIcons.Filled.BookOpen)
-    val BookOpenText = outline(FluentIcons.Regular.BookOpen)
-    val Books = outline(FluentIcons.Regular.Library)
+    val BooksPair = LumiPageSymbols.library
+    val ChartBarPair = LumiPageSymbols.chart
+    // Bottom tabs intentionally keep the same filled silhouette across themes in both states.
+    val HomeTab = IconPair(LumiSymbols.home, LumiSymbols.home)
+    val BookshelfTab = IconPair(LumiSymbols.library, LumiSymbols.library)
+    val StatisticsTab = IconPair(LumiSymbols.stats, LumiSymbols.stats)
+    val UserCircle = LumiPageSymbols.avatar
+    val Book = LumiSymbols.book
+    val BookOpen = LumiSymbols.open
+    val BookOpenPair = LumiPageSymbols.open
+    val BookOpenText = LumiSymbols.open
+    val Books = LumiPageSymbols.library.regular
     val File = outline(FluentIcons.Regular.Document)
-    val FileText = outline(FluentIcons.Regular.DocumentText)
-    val Folder = outline(FluentIcons.Regular.Folder)
-    val FolderOpen = outline(FluentIcons.Regular.FolderOpen)
+    val FileText = LumiSymbols.note
+    val Folder = LumiSymbols.folder
+    val FolderOpen = LumiPageSymbols.folder.regular
     val FolderPlus = outline(FluentIcons.Regular.FolderAdd)
-    val FolderSimple = outline(FluentIcons.Regular.Folder)
-    val Image = outline(FluentIcons.Regular.Image)
-    val ImageSquare = outline(FluentIcons.Regular.Image)
-    val ImageBroken = outline(FluentIcons.Regular.ImageOff)
-    val Tag = outline(FluentIcons.Regular.Tag)
+    val FolderSimple = LumiSymbols.folder
+    val Image = LumiPageSymbols.photo
+    val ImageSquare = LumiPageSymbols.photo
+    val ImageBroken = LumiPageSymbols.photoOff
+    val Tag = LumiSymbols.tag
     val Link = outline(FluentIcons.Regular.Link)
-    val Lock = outline(FluentIcons.Regular.LockClosed)
+    val Lock = LumiSymbols.lock
     val LockOpen = outline(FluentIcons.Regular.LockOpen)
 
-    val X = outline(FluentIcons.Regular.Dismiss)
-    val XFilled = FluentIcons.Filled.Dismiss
-    val Check = outline(FluentIcons.Regular.Checkmark)
-    val CheckFilled = FluentIcons.Filled.Checkmark
-    val CheckCircle = FluentIcons.Filled.CheckmarkCircle
-    val PencilSimple = outline(FluentIcons.Regular.Edit)
-    val Trash = outline(FluentIcons.Regular.Delete)
-    val TrashSimple = outline(FluentIcons.Regular.Delete)
-    val Heart = IconPair(outline(FluentIcons.Regular.Heart), FluentIcons.Filled.Heart)
-    val Bookmark = IconPair(outline(FluentIcons.Regular.Bookmark), FluentIcons.Filled.Bookmark)
+    val X = LumiSymbols.close
+    val XFilled = LumiSymbols.close
+    val Check = LumiSymbols.check
+    val CheckFilled = LumiSymbols.check
+    val CheckCircle = LumiSymbols.confirmed
+    val PencilSimple = LumiSymbols.edit
+    val Trash = LumiSymbols.trash
+    val TrashSimple = LumiSymbols.trash
+    val Heart = LumiPageSymbols.heart
+    val Bookmark = IconPair(LumiSymbols.bookmark, LumiSymbols.solidBookmark)
     val PushPin = outline(FluentIcons.Regular.Pin)
-    val MagnifyingGlass = outline(FluentIcons.Regular.Search)
-    val Gear = outline(FluentIcons.Regular.Settings)
-    val Info = outline(FluentIcons.Regular.Info)
+    val MagnifyingGlass = LumiSymbols.search
+    val Gear = LumiSymbols.settings
+    val Info = LumiPageSymbols.info.regular
     val ArrowCounterClockwise = outline(FluentIcons.Regular.ArrowCounterclockwise)
-    val ArrowClockwise = outline(FluentIcons.Regular.ArrowClockwise)
+    val ArrowClockwise = LumiSymbols.refresh
     val SortAscending = outline(FluentIcons.Regular.TextSortAscending)
-    val DotsThreeVertical = outline(FluentIcons.Regular.MoreVertical)
+    val DotsThreeVertical = LumiSymbols.more
     val DotsSixVertical = outline(FluentIcons.Regular.ReOrderDotsVertical)
     val ArrowSquareOut = outline(FluentIcons.Regular.Open)
-    val ShareNetwork = outline(FluentIcons.Regular.Share)
-    val ArrowsClockwise = outline(FluentIcons.Regular.ArrowSync)
+    val ShareNetwork = LumiSymbols.share
+    val ArrowsClockwise = LumiSymbols.sync
     val ArrowsLeftRight = outline(FluentIcons.Regular.ArrowBidirectionalLeftRight)
     val ArrowsLeftRightPair = IconPair(
         outline(FluentIcons.Regular.ArrowBidirectionalLeftRight),
@@ -134,34 +110,34 @@ object AppIcons {
     val ArrowsDownUp = outline(FluentIcons.Regular.ArrowBidirectionalUpDown)
     val ArrowsDownUpPair = IconPair(outline(FluentIcons.Regular.ArrowBidirectionalUpDown), FluentIcons.Filled.ArrowBidirectionalUpDown)
 
-    val DownloadSimple = outline(FluentIcons.Regular.ArrowDownload)
-    val UploadSimple = outline(FluentIcons.Regular.ArrowUpload)
-    val Cloud = outline(FluentIcons.Regular.Cloud)
-    val CloudFilled = FluentIcons.Filled.Cloud
+    val DownloadSimple = LumiSymbols.download
+    val UploadSimple = LumiSymbols.upload
+    val Cloud = LumiSymbols.cloud
+    val CloudFilled = LumiPageSymbols.cloud.filled
     val CloudArrowDown = outline(FluentIcons.Regular.CloudArrowDown)
     val CloudArrowUp = outline(FluentIcons.Regular.CloudArrowUp)
     val CloudSlash = outline(FluentIcons.Regular.CloudOff)
     val ArrowCircleDown = outline(FluentIcons.Regular.ArrowCircleDown)
 
     val List = outline(FluentIcons.Regular.List)
-    val ListBullets = outline(FluentIcons.Regular.TextBulletList)
-    val SquaresFour = outline(FluentIcons.Regular.Grid)
+    val ListBullets = LumiSymbols.list
+    val SquaresFour = LumiSymbols.grid
     val Rows = outline(FluentIcons.Regular.LayoutRowThree)
     val RowsPair = IconPair(outline(FluentIcons.Regular.LayoutRowThree), FluentIcons.Filled.LayoutRowThree)
     val Cards = outline(FluentIcons.Regular.CardUi)
-    val ChartBar = outline(FluentIcons.Regular.DataBarVertical)
-    val Play = FluentIcons.Filled.Play
-    val Pause = FluentIcons.Filled.Pause
-    val Stop = FluentIcons.Filled.Stop
-    val SkipBack = FluentIcons.Filled.Previous
-    val SkipForward = FluentIcons.Filled.Next
-    val PlayFilled = FluentIcons.Filled.Play
-    val PauseFilled = FluentIcons.Filled.Pause
-    val SkipBackFilled = FluentIcons.Filled.Previous
-    val SkipForwardFilled = FluentIcons.Filled.Next
-    val Headphones = outline(FluentIcons.Regular.Headphones)
-    val PaintBrush = outline(FluentIcons.Regular.PaintBrush)
-    val TextAa = outline(FluentIcons.Regular.TextFont)
+    val ChartBar = LumiPageSymbols.chart.regular
+    val Play = LumiSymbols.play
+    val Pause = LumiSymbols.pause
+    val Stop = LumiSymbols.stop
+    val SkipBack = LumiSymbols.previous
+    val SkipForward = LumiSymbols.next
+    val PlayFilled = LumiSymbols.play
+    val PauseFilled = LumiSymbols.pause
+    val SkipBackFilled = LumiSymbols.previous
+    val SkipForwardFilled = LumiSymbols.next
+    val Headphones = LumiSymbols.headphones
+    val PaintBrush = LumiSymbols.marker
+    val TextAa = LumiSymbols.font
     val TextB = outline(FluentIcons.Regular.TextBold)
     val TextT = outline(FluentIcons.Regular.TextT)
     val LineSegments = outline(FluentIcons.Regular.TextLineSpacing)
@@ -169,60 +145,60 @@ object AppIcons {
     val Ruler = outline(FluentIcons.Regular.Ruler)
     val CornersOut = outline(FluentIcons.Regular.ArrowMaximize)
     val Drop = outline(FluentIcons.Regular.Drop)
-    val Sun = outline(FluentIcons.Regular.WeatherSunny)
-    val SunPair = IconPair(outline(FluentIcons.Regular.WeatherSunny), FluentIcons.Filled.WeatherSunny)
+    val Sun = LumiSymbols.sun
+    val SunPair = LumiPageSymbols.sun
     val SunDim = outline(FluentIcons.Regular.WeatherSunnyLow)
-    val Moon = outline(FluentIcons.Regular.WeatherMoon)
-    val MoonPair = IconPair(outline(FluentIcons.Regular.WeatherMoon), FluentIcons.Filled.WeatherMoon)
-    val MoonStars = outline(FluentIcons.Regular.WeatherMoon)
+    val Moon = LumiSymbols.moon
+    val MoonPair = IconPair(LumiSymbols.moon, FluentIcons.Filled.WeatherMoon)
+    val MoonStars = LumiSymbols.moon
     val FilmStrip = outline(FluentIcons.Regular.Filmstrip)
     val FilmStripPair = IconPair(outline(FluentIcons.Regular.Filmstrip), FluentIcons.Filled.Filmstrip)
-    val Lightning = outline(FluentIcons.Regular.Flash)
-    val LightningPair = IconPair(outline(FluentIcons.Regular.Flash), FluentIcons.Filled.Flash)
+    val Lightning = LumiPageSymbols.flash.regular
+    val LightningPair = LumiPageSymbols.flash
     val HandSwipeRight = outline(FluentIcons.Regular.SwipeRight)
     val SpeakerHigh = outline(FluentIcons.Regular.Speaker2)
     val DeviceMobile = outline(FluentIcons.Regular.Phone)
 
-    val Pulse = outline(FluentIcons.Regular.Pulse)
+    val Pulse = LumiPageSymbols.pulse.regular
     val Speedometer = outline(FluentIcons.Regular.Gauge)
     val Microphone = outline(FluentIcons.Regular.Mic)
     val MicrophonePair = IconPair(outline(FluentIcons.Regular.Mic), FluentIcons.Filled.Mic)
     val MicrophoneStage = outline(FluentIcons.Regular.MicSparkle)
     val Subtitles = outline(FluentIcons.Regular.Subtitles)
-    val Shield = outline(FluentIcons.Regular.Shield)
+    val Shield = LumiPageSymbols.privacy.regular
     val ShieldCheck = FluentIcons.Filled.ShieldCheckmark
-    val Scroll = outline(FluentIcons.Regular.DocumentText)
-    val Globe = outline(FluentIcons.Regular.Globe)
+    val Scroll = LumiSymbols.note
+    val Globe = LumiPageSymbols.globe
     val Code = outline(FluentIcons.Regular.Code)
     val UsersThree = outline(FluentIcons.Regular.People)
-    val ChatCircle = outline(FluentIcons.Regular.Chat)
+    val ChatCircle = LumiPageSymbols.chat
     val Warning = FluentIcons.Filled.Warning
-    val Bug = outline(FluentIcons.Regular.Bug)
-    val Archive = outline(FluentIcons.Regular.Archive)
+    val Bug = LumiPageSymbols.bug.regular
+    val Archive = LumiPageSymbols.archive.regular
     val Key = outline(FluentIcons.Regular.Key)
     val KeyPair = IconPair(outline(FluentIcons.Regular.Key), FluentIcons.Filled.Key)
-    val Palette = outline(FluentIcons.Regular.Color)
-    val PalettePair = IconPair(outline(FluentIcons.Regular.Color), FluentIcons.Filled.Color)
-    val TextAaPair = IconPair(outline(FluentIcons.Regular.TextFont), FluentIcons.Filled.TextFont)
-    val Timer = outline(FluentIcons.Regular.Timer)
-    val Translate = outline(FluentIcons.Regular.Translate)
-    val Eye = outline(FluentIcons.Regular.Eye)
-    val EyeSlash = outline(FluentIcons.Regular.EyeOff)
+    val Palette = LumiSymbols.palette
+    val PalettePair = IconPair(LumiSymbols.palette, FluentIcons.Filled.Color)
+    val TextAaPair = LumiPageSymbols.type
+    val Timer = LumiPageSymbols.timer.regular
+    val Translate = LumiSymbols.translate
+    val Eye = LumiSymbols.eye
+    val EyeSlash = LumiSymbols.hide
 
     /** Filled glyphs drawn in white on the colored tiles of the settings home page. */
     object Tile {
-        val Folders = FluentIcons.Filled.FolderOpen
-        val Tags = FluentIcons.Filled.Tag
-        val Reading = FluentIcons.Filled.TextFont
-        val Display = FluentIcons.Filled.WeatherSunny
-        val Language = SettingsLanguageIcon
-        val Privacy = FluentIcons.Filled.ShieldLock
-        val Storage = FluentIcons.Filled.Storage
-        val Backup = FluentIcons.Filled.Archive
-        val Services = FluentIcons.Filled.Cloud
-        val About = FluentIcons.Filled.Info
-        val Sponsor = FluentIcons.Filled.Heart
-        val Feedback = FluentIcons.Filled.Bug
+        val Folders = LumiPageSymbols.folder.filled
+        val Tags = LumiPageSymbols.tag.filled
+        val Reading = LumiPageSymbols.type.filled
+        val Display = LumiPageSymbols.sun.filled
+        val Language = LumiPageSymbols.language.filled
+        val Privacy = LumiPageSymbols.privacy.filled
+        val Storage = LumiPageSymbols.storage.filled
+        val Backup = LumiPageSymbols.archive.filled
+        val Services = LumiPageSymbols.cloud.filled
+        val About = LumiPageSymbols.info.filled
+        val Sponsor = LumiSymbols.solidHeart
+        val Feedback = LumiPageSymbols.bug.filled
     }
 }
 

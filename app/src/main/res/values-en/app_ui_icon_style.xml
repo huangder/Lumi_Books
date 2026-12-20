@@ -4,4 +4,5 @@
     <string name="app_ui_icon_style_outline_colorful">Outline color</string>
     <string name="app_ui_icon_style_filled_monochrome">Filled monochrome</string>
     <string name="app_ui_icon_style_outline_monochrome">Outline monochrome</string>
+    <string name="show_bottom_bar_labels">Show bottom bar labels</string>
 </resources>

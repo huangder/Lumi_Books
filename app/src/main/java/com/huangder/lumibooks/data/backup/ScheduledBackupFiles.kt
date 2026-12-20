@@ -16,7 +16,7 @@ import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class OwnedBackup(val id: String, val name: String, val bytes: Long, val sha: String)
+internal data class OwnedBackup(val id: String, val name: String, val bytes: Long, val sha: String, val isFull: Boolean)
 
 internal class ScheduledBackupFiles(
     private val resolver: ContentResolver,
@@ -31,7 +31,9 @@ internal class ScheduledBackupFiles(
         val array = JSONArray(prefs.getString(key, "[]"))
         return List(array.length()) { i ->
             val row = array.getJSONObject(i)
-            OwnedBackup(row.getString("id"), row.getString("name"), row.getLong("bytes"), row.getString("sha"))
+            OwnedBackup(row.getString("id"), row.getString("name"), row.getLong("bytes"), row.getString("sha"),
+                // Every receipt written before category selection represented a full backup.
+                row.optBoolean("full", true))
         }
     }
 
@@ -39,7 +41,7 @@ internal class ScheduledBackupFiles(
         val array = JSONArray()
         files.forEach { file ->
             array.put(JSONObject().put("id", file.id).put("name", file.name)
-                .put("bytes", file.bytes).put("sha", file.sha))
+                .put("bytes", file.bytes).put("sha", file.sha).put("full", file.isFull))
         }
         check(prefs.edit().putString(key, array.toString()).commit())
     }
@@ -80,7 +82,7 @@ internal class ScheduledBackupFiles(
         val fresh = try {
             val (result, sha) = write(uri)
             check(result.sizeBytes > 0 && checksum(uri) == sha)
-            OwnedBackup(id, name, result.sizeBytes, sha)
+            OwnedBackup(id, name, result.sizeBytes, sha, result.isFull)
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(resolver, uri) }
             throw e
@@ -91,11 +93,22 @@ internal class ScheduledBackupFiles(
         if (limit() == 0) return BackupOutcome.SAVED
         val retained = mutableListOf(fresh)
         var pending = false
+        val lastFullIndex = previous.indexOfLast { it.isFull }
+        var hasVerifiedFull = fresh.isFull
         for ((index, file) in previous.withIndex()) {
             currentCoroutineContext().ensureActive()
             try {
                 // Forget missing, renamed or replaced documents. Only remove unchanged archives.
                 if (!matches(file)) continue
+                // Protect the latest intact full archive even outside the normal limit.
+                // Verify it before allowing rotation to delete any older full archive.
+                if (file.isFull && !hasVerifiedFull) {
+                    // The sole full backup can be very large. Never reread it on every partial run.
+                    if (index < lastFullIndex && checksum(document(file.id)) != file.sha) continue
+                    hasVerifiedFull = true
+                    retained += file
+                    continue
+                }
                 val keep = limit()
                 if (keep == 0 || retained.size < keep) {
                     retained += file

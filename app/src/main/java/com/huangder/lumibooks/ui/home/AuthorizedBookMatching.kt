@@ -2,6 +2,7 @@ package com.huangder.lumibooks.ui.home
 
 import android.net.Uri
 import com.huangder.lumibooks.domain.model.Book
+import com.huangder.lumibooks.domain.model.BookFormat
 import com.huangder.lumibooks.domain.repository.FolderRepository
 import com.huangder.lumibooks.util.AuthorizedFolderDirectorySnapshot
 import com.huangder.lumibooks.util.authorizedSnapshotIdentity
@@ -57,7 +58,8 @@ internal fun findMatchingAuthorizedBook(
     books: List<Book>,
     claimedBookIds: Set<String> = emptySet()
 ): Book? {
-    val available = books.filterNot { it.id in claimedBookIds }
+    // Missing backup entries must reach the import pipeline to install the file and cover.
+    val available = books.filterNot { it.id in claimedBookIds || it.needsBackupFile }
     return documentKey
         ?.takeIf(String::isNotBlank)
         ?.let { key -> available.firstOrNull { it.sourceDocumentKey == key } }
@@ -92,13 +94,21 @@ internal fun shouldRefreshAuthorizedHash(book: Book, documentLastModified: Long)
         documentLastModified <= 0L ||
         book.sourceLastModified != documentLastModified
 
-/** Remote Markdown hashes describe an mdpack archive, not the imported Markdown source. */
-internal fun findCloudBookForImport(sha256: String?, format: com.huangder.lumibooks.domain.model.BookFormat, books: List<Book>): Book? {
-    if (sha256.isNullOrBlank() || format == com.huangder.lumibooks.domain.model.BookFormat.MARKDOWN) return null
-    return books.filter {
-        it.isCloudOnly && it.format == format && it.remoteFileSha256?.equals(sha256, ignoreCase = true) == true
+internal val Book.needsBackupFile: Boolean
+    get() = isCloudOnly && isMissing && filePath.isBlank()
+
+internal fun findCloudBookForImport(sha256: String?, format: BookFormat, books: List<Book>): Book? {
+    if (sha256.isNullOrBlank()) return null
+    return books.filter { book ->
+        // Remote Markdown hashes describe mdpack archives. Only a source hash identifies a .md file.
+        val source = book.sourceSha256?.takeIf { book.needsBackupFile && it.isNotBlank() }
+        val hash = source ?: book.remoteFileSha256.takeUnless { format == BookFormat.MARKDOWN }
+        book.isCloudOnly && book.format == format && hash?.equals(sha256, ignoreCase = true) == true
     }.singleOrNull()
 }
+
+internal fun manualBackupTarget(id: String, format: BookFormat, books: List<Book>): Book? =
+    books.singleOrNull { it.id == id && it.needsBackupFile && it.format == format }
 
 /** Attach a verified local body without replacing the cloud book's identity or reading state. */
 internal fun attachImportedCloudBook(cloud: Book, imported: Book): Book = cloud.copy(

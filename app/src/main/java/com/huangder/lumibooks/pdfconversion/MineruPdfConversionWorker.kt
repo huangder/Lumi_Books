@@ -70,11 +70,6 @@ class MineruPdfConversionWorker @AssistedInject constructor(
 
         val sourceBook = bookRepository.getBookById(sourceBookId)
             ?: return failAndNotify(sourceBookId, PdfConversionContract.ERROR_FILE_MISSING)
-        val sourceFile = File(sourceBook.filePath)
-        if (!sourceFile.isFile) {
-            return failAndNotify(sourceBookId, PdfConversionContract.ERROR_FILE_MISSING)
-        }
-
         val convertedBookId = PdfConversionContract.convertedBookId(sourceBookId)
         val existingBook = bookRepository.getBookById(convertedBookId)
         if (existingBook != null && !replaceExisting) {
@@ -100,16 +95,19 @@ class MineruPdfConversionWorker @AssistedInject constructor(
 
         return try {
             setForeground(createForegroundInfo(sourceBookId, 0))
-            val pageCount = readAndValidatePdf(sourceFile, mode)
-            updateProgress(sourceBookId, 2, pageCount)
-
-            val result = apiClient.parse(
-                source = sourceFile,
-                mode = mode,
-                token = preciseToken,
-                workDirectory = workDirectory
-            ) { progress ->
-                updateProgress(sourceBookId, progress, pageCount)
+            val maxBytes = if (mode == MineruMode.AGENT) AGENT_MAX_BYTES else PRECISE_MAX_BYTES
+            val (pageCount, result) = withPdfSource(applicationContext, sourceBook.filePath, maxBytes) { source ->
+                val pages = readAndValidatePdf(source, mode)
+                updateProgress(sourceBookId, 2, pages)
+                val parsed = apiClient.parse(
+                    source = source,
+                    mode = mode,
+                    token = preciseToken,
+                    workDirectory = workDirectory
+                ) { progress ->
+                    updateProgress(sourceBookId, progress, pages)
+                }
+                pages to parsed
             }
             updateProgress(sourceBookId, 94, pageCount)
 
@@ -187,10 +185,6 @@ class MineruPdfConversionWorker @AssistedInject constructor(
     }
 
     private fun readAndValidatePdf(source: File, mode: MineruMode): Int {
-        val maxBytes = if (mode == MineruMode.AGENT) AGENT_MAX_BYTES else PRECISE_MAX_BYTES
-        if (source.length() > maxBytes) {
-            throw MineruApiException(MineruApiException.Kind.FILE_LIMIT, "PDF exceeds MinerU file limit")
-        }
         val pages = PDDocument.load(source).use { it.numberOfPages }
         val maxPages = if (mode == MineruMode.AGENT) AGENT_MAX_PAGES else PRECISE_MAX_PAGES
         if (pages > maxPages) {

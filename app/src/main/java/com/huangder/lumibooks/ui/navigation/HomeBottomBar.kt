@@ -2,6 +2,7 @@
 
 package com.huangder.lumibooks.ui.navigation
 
+import com.huangder.lumibooks.ui.components.LiquidGlassFusionGroup
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -48,6 +49,7 @@ import com.huangder.lumibooks.ui.components.FloatingImportButton
 import com.huangder.lumibooks.ui.components.FloatingImportButtonSize
 import com.huangder.lumibooks.ui.components.FloatingTabBar
 import com.huangder.lumibooks.ui.components.LiquidGlassMenuItem
+import com.huangder.lumibooks.ui.components.FloatingBarMaterial
 import com.huangder.lumibooks.ui.components.currentFloatingBarMaterial
 import com.huangder.lumibooks.ui.components.floatingTabBarHeight
 import com.huangder.lumibooks.ui.components.floatingTabBarImportReserve
@@ -65,6 +67,13 @@ import kotlin.math.roundToInt
 val HomeBarPlayerGap: Dp = 8.dp
 private val HomeBarInlineGap = 8.dp
 private val HomeBarImportEndPadding = 24.dp
+private val GlassRowInset = 12.dp
+private val GlassImportGap = 12.dp
+private val GlassTabsWidth = 248.dp
+
+// Keep the import button, menu and player in the same centered coordinate system.
+internal fun glassHomeRowWidth(available: Dp): Dp =
+    minOf(available, GlassTabsWidth + GlassImportGap + FloatingImportButtonSize + GlassRowInset * 2)
 
 /** Bottom room the main tab pages reserve for the listening capsule above the tabs. */
 val HomeBarPlayerReserve: Dp = ListeningMiniPlayerHeight + HomeBarPlayerGap
@@ -208,8 +217,11 @@ fun HomeBottomBar(
     }
 
     val barHeight = floatingTabBarHeight()
-    val startPadding = floatingTabBarStartPadding()
-    val importReserve = floatingTabBarImportReserve()
+    val glass = material == FloatingBarMaterial.LiquidGlass
+    val startPadding = if (glass) GlassRowInset else floatingTabBarStartPadding()
+    val endPadding = if (glass) GlassRowInset else HomeBarImportEndPadding
+    val importReserve = if (glass) endPadding + GlassImportGap + FloatingImportButtonSize
+        else floatingTabBarImportReserve()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Box(
@@ -220,99 +232,104 @@ fun HomeBottomBar(
             .padding(top = 32.dp, bottom = 10.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        BoxWithConstraints(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
-            val rowWidth = maxWidth
+        BoxWithConstraints(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            val rowWidth = if (glass) glassHomeRowWidth(maxWidth) else maxWidth
             val expandedTabWidth = (rowWidth - startPadding - importReserve).coerceAtLeast(barHeight)
             val density = LocalDensity.current
-            Layout(
-                content = {
-                    FloatingTabBar(
-                        selectedIndex = selectedTab,
-                        statisticsShortcuts = statisticsShortcuts,
-                        statisticsMenu = menu,
-                        onTabSelected = onTabSelected,
-                        hazeState = hazeState,
-                        liquidGlassBackdrop = liquidGlassBackdrop,
-                        framed = false,
-                        expandedWidth = expandedTabWidth,
-                        collapseProgress = { tabCollapse },
-                        onCollapsedClick = collapseState::expand
-                    )
-                    FloatingImportButton(
-                        onClick = onImportClick,
-                        liquidGlassBackdrop = liquidGlassBackdrop,
-                        hazeState = hazeState,
-                        modifier = closeMenuOnTouch
-                    )
-                    if (shownPlayer != null) {
-                        ListeningMiniPlayer(
-                            state = shownPlayer,
-                            material = material,
+            LiquidGlassFusionGroup(
+                enabled = glass && !menuVisible && shownPlayer == null && tabCollapse == 0f,
+                backdrop = liquidGlassBackdrop
+            ) {
+                Layout(
+                    content = {
+                        FloatingTabBar(
+                            selectedIndex = selectedTab,
+                            statisticsShortcuts = statisticsShortcuts,
+                            statisticsMenu = menu,
+                            onTabSelected = onTabSelected,
+                            hazeState = hazeState,
+                            liquidGlassBackdrop = liquidGlassBackdrop,
+                            framed = false,
+                            expandedWidth = expandedTabWidth,
+                            collapseProgress = { tabCollapse },
+                            onCollapsedClick = collapseState::expand
+                        )
+                        FloatingImportButton(
+                            onClick = onImportClick,
                             liquidGlassBackdrop = liquidGlassBackdrop,
                             hazeState = hazeState,
-                            compact = collapsedTarget,
-                            onOpen = { onOpenPlayer(shownPlayer.bookId) },
-                            onTogglePlay = onTogglePlay,
-                            onClose = onClosePlayer,
-                            modifier = closeMenuOnTouch.graphicsLayer {
-                                // The menu panel grows over the capsule, which steps back out of its way.
-                                val menuFade = 1f - smoothstep(0f, 0.5f, menu?.morph?.value ?: 0f)
-                                alpha = presence * menuFade
-                                val scale = (0.92f + 0.08f * presence) * (0.96f + 0.04f * menuFade)
-                                scaleX = scale
-                                scaleY = scale
-                            }
+                            modifier = closeMenuOnTouch
                         )
+                        if (shownPlayer != null) {
+                            ListeningMiniPlayer(
+                                state = shownPlayer,
+                                material = material,
+                                liquidGlassBackdrop = liquidGlassBackdrop,
+                                hazeState = hazeState,
+                                compact = collapsedTarget,
+                                onOpen = { onOpenPlayer(shownPlayer.bookId) },
+                                onTogglePlay = onTogglePlay,
+                                onClose = onClosePlayer,
+                                modifier = closeMenuOnTouch.graphicsLayer {
+                                    // The menu panel grows over the capsule, which steps back out of its way.
+                                    val menuFade = 1f - smoothstep(0f, 0.5f, menu?.morph?.value ?: 0f)
+                                    alpha = presence * menuFade
+                                    val scale = (0.92f + 0.08f * presence) * (0.96f + 0.04f * menuFade)
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                            )
+                        }
                     }
-                }
-            ) { measurables, constraints ->
-                with(density) {
-                    val width = constraints.maxWidth
-                    val bar = barHeight.roundToPx()
-                    val start = startPadding.toPx()
-                    val importSize = FloatingImportButtonSize.roundToPx()
-                    val importEnd = HomeBarImportEndPadding.toPx()
-                    val playerHeight = ListeningMiniPlayerHeight.roundToPx()
-                    val gap = HomeBarPlayerGap.toPx()
-                    val inlineGap = HomeBarInlineGap.toPx()
-                    val t = tabCollapse
-                    val c = playerCollapse
-                    val stackedRoom = (playerHeight + gap) * presence * (1f - c).coerceIn(0f, 1f)
-                    // The statistics menu grows the tab capsule upward from its bottom edge; a slight
-                    // overshoot of the spring stretches it a touch past the panel before it settles.
-                    val morph = menu?.morph?.value ?: 0f
-                    val pinch = (menu?.pinch?.value ?: 0f).coerceIn(0f, TabMenuMotion.MaxPinch)
-                    val tabHeight = (bar + (panelHeight.toPx() - bar) * morph).roundToInt().coerceAtLeast(bar)
-                    // Children outside the layout's bounds would not receive touches, so it grows too.
-                    val height = maxOf((maxOf(bar, importSize) + stackedRoom).roundToInt(), tabHeight)
-                    val rowTop = height - bar
+                ) { measurables, constraints ->
+                    with(density) {
+                        val width = rowWidth.roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
+                        val bar = barHeight.roundToPx()
+                        val start = startPadding.toPx()
+                        val importSize = FloatingImportButtonSize.roundToPx()
+                        val importEnd = endPadding.toPx()
+                        val playerHeight = ListeningMiniPlayerHeight.roundToPx()
+                        val gap = HomeBarPlayerGap.toPx()
+                        val inlineGap = HomeBarInlineGap.toPx()
+                        val t = tabCollapse
+                        val c = playerCollapse
+                        val stackedRoom = (playerHeight + gap) * presence * (1f - c).coerceIn(0f, 1f)
+                        // The statistics menu grows the tab capsule upward from its bottom edge; a slight
+                        // overshoot of the spring stretches it a touch past the panel before it settles.
+                        val morph = menu?.morph?.value ?: 0f
+                        val pinch = (menu?.pinch?.value ?: 0f).coerceIn(0f, TabMenuMotion.MaxPinch)
+                        val tabHeight = (bar + (panelHeight.toPx() - bar) * morph).roundToInt().coerceAtLeast(bar)
+                        // Children outside the layout's bounds would not receive touches, so it grows too.
+                        val height = maxOf((maxOf(bar, importSize) + stackedRoom).roundToInt(), tabHeight)
+                        val rowTop = height - bar
 
-                    val baseTabWidth = lerp(expandedTabWidth.toPx(), bar.toFloat(), t)
-                    val tabWidth = (baseTabWidth * (1f - pinch)).roundToInt().coerceAtLeast(bar)
-                    val tabX = start + (baseTabWidth - tabWidth) / 2f
-                    val tab = measurables[0].measure(Constraints.fixed(tabWidth, tabHeight))
-                    val importButton = measurables[1].measure(Constraints.fixed(importSize, importSize))
-                    val importX = width - importEnd - importSize
+                        val baseTabWidth = lerp(expandedTabWidth.toPx(), bar.toFloat(), t)
+                        val tabWidth = (baseTabWidth * (1f - pinch)).roundToInt().coerceAtLeast(bar)
+                        val tabX = start + (baseTabWidth - tabWidth) / 2f
+                        val tab = measurables[0].measure(Constraints.fixed(tabWidth, tabHeight))
+                        val importButton = measurables[1].measure(Constraints.fixed(importSize, importSize))
+                        val importX = width - importEnd - importSize
 
-                    val expandedPlayerX = start
-                    val expandedPlayerWidth = width - start - importEnd
-                    val inlinePlayerX = start + bar + inlineGap
-                    val inlinePlayerWidth = importX - inlineGap - inlinePlayerX
-                    val playerX = lerp(expandedPlayerX, inlinePlayerX, c)
-                    val playerWidth = lerp(expandedPlayerWidth, inlinePlayerWidth, c).roundToInt().coerceAtLeast(playerHeight)
-                    val expandedPlayerY = rowTop - gap - playerHeight
-                    val inlinePlayerY = rowTop + (bar - playerHeight) / 2f
-                    val playerY = lerp(expandedPlayerY, inlinePlayerY, c)
-                    val player = measurables.getOrNull(2)?.measure(Constraints.fixed(playerWidth, playerHeight))
+                        val expandedPlayerX = start
+                        val expandedPlayerWidth = width - start - importEnd
+                        val inlinePlayerX = start + bar + inlineGap
+                        val inlinePlayerWidth = importX - inlineGap - inlinePlayerX
+                        val playerX = lerp(expandedPlayerX, inlinePlayerX, c)
+                        val playerWidth = lerp(expandedPlayerWidth, inlinePlayerWidth, c).roundToInt().coerceAtLeast(playerHeight)
+                        val expandedPlayerY = rowTop - gap - playerHeight
+                        val inlinePlayerY = rowTop + (bar - playerHeight) / 2f
+                        val playerY = lerp(expandedPlayerY, inlinePlayerY, c)
+                        val player = measurables.getOrNull(2)?.measure(Constraints.fixed(playerWidth, playerHeight))
 
-                    layout(width, height) {
-                        // Positions are computed left-to-right; mirror them for RTL layouts.
-                        fun x(left: Float, itemWidth: Int) =
-                            (if (isRtl) width - left - itemWidth else left).roundToInt()
-                        importButton.place(x(importX, importButton.width), height - importSize)
-                        player?.place(x(playerX, player.width), playerY.roundToInt())
-                        // Above the listening capsule while the menu panel covers it.
-                        tab.place(x(tabX, tab.width), height - tabHeight, zIndex = if (morph > 0f) 1f else 0f)
+                        layout(width, height) {
+                            // Positions are computed left-to-right; mirror them for RTL layouts.
+                            fun x(left: Float, itemWidth: Int) =
+                                (if (isRtl) width - left - itemWidth else left).roundToInt()
+                            importButton.place(x(importX, importButton.width), height - importSize)
+                            player?.place(x(playerX, player.width), playerY.roundToInt())
+                            // Above the listening capsule while the menu panel covers it.
+                            tab.place(x(tabX, tab.width), height - tabHeight, zIndex = if (morph > 0f) 1f else 0f)
+                        }
                     }
                 }
             }

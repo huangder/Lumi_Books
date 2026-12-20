@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.view.WindowCompat
@@ -33,7 +32,7 @@ class SystemNavigationBarTest {
                 .filterIsInstance<Activity>().first()
             EBookReaderTheme(darkTheme = dark.value) {
                 when (route.value) {
-                    1 -> ReaderSystemBarStyle(Color(0xFF302418), useDarkIcons = !dark.value)
+                    1 -> ReaderSystemBarStyle(useDarkIcons = !dark.value)
                     2 -> ImmersiveMode()
                     3 -> MainSystemBarStyle()
                 }
@@ -44,6 +43,10 @@ class SystemNavigationBarTest {
         // route/theme transition. Returning from the fullscreen reader must remove it too.
         for ((nextRoute, isDark) in listOf(1 to false, 2 to false, 3 to false, 0 to true, 1 to true, 3 to true)) {
             compose.runOnIdle {
+                if (nextRoute == 1) {
+                    activity.window.statusBarColor = android.graphics.Color.BLACK
+                    if (Build.VERSION.SDK_INT >= 29) activity.window.isStatusBarContrastEnforced = true
+                }
                 activity.window.navigationBarColor = android.graphics.Color.BLACK
                 activity.window.navigationBarDividerColor = android.graphics.Color.BLACK
                 if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = true
@@ -52,6 +55,10 @@ class SystemNavigationBarTest {
             }
             compose.runOnIdle {
                 val window = activity.window
+                if (nextRoute == 1) {
+                    assertEquals(android.graphics.Color.TRANSPARENT, window.statusBarColor)
+                    if (Build.VERSION.SDK_INT >= 29) assertFalse(window.isStatusBarContrastEnforced)
+                }
                 assertEquals("Navigation background: route=$nextRoute, dark=$isDark",
                     android.graphics.Color.TRANSPARENT, window.navigationBarColor)
                 assertEquals(android.graphics.Color.TRANSPARENT, window.navigationBarDividerColor)

@@ -116,6 +116,35 @@ class ReaderThemeSettingsRenderTest {
     @Test fun light() = render("lumi")
     @Test fun dark() = render("lumi", dark = true)
 
+    @Test fun bookLayoutWeightFollowsReaderNightModeEvenInALightApp() {
+        val night = mutableStateOf(true)
+        val editing = mutableStateOf(false)
+        val lightWeight = mutableStateOf(400f)
+        val darkWeight = mutableStateOf(550f)
+        compose.setContent {
+            EBookReaderTheme(appTheme = "lumi", darkTheme = false) {
+                val weight = if (editing.value) darkWeight else lightWeight
+                ThemeSettingsSheet(visible = true, currentFontSize = 20f,
+                    currentTheme = "publisher", isAppDark = false, supportsBookLayout = true,
+                    currentRenderMode = com.huangder.lumibooks.util.epub.EpubRenderMode.BOOK_LAYOUT,
+                    nightDisplay = night.value, editingDark = editing.value,
+                    onModeChange = { editing.value = it },
+                    currentBodyFontWeight = weight.value, onBodyFontWeightChange = { weight.value = it },
+                    onFontSizeChange = {}, onThemeChange = {}, onOpenAdvanced = {}, onDismiss = {})
+            }
+        }
+        compose.runOnIdle { org.junit.Assert.assertTrue(editing.value) }
+        compose.onNodeWithTag("reader-font-weight-slider").performTouchInput {
+            swipe(center, centerRight - Offset(12f, 0f))
+        }
+        compose.runOnIdle {
+            org.junit.Assert.assertTrue(darkWeight.value > 550f)
+            org.junit.Assert.assertEquals(400f, lightWeight.value, 0f)
+            night.value = false
+        }
+        compose.runOnIdle { org.junit.Assert.assertFalse(editing.value) }
+    }
+
     @Test fun epubOffersOnlyTheTwoLayoutChoices() {
         compose.setContent {
             EBookReaderTheme(appTheme = "lumi", darkTheme = false) {

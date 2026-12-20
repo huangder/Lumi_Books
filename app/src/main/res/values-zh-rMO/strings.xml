@@ -426,6 +426,8 @@
     <string name="reader_close">關閉</string>
     <string name="reader_chapter_fallback">第%d章</string>
     <string name="reader_battery_level">電量 %d%%</string>
+    <string name="reader_battery_charging">電量 %d%%，正在充電</string>
+    <string name="reader_battery_full">電量 %d%%，已充滿</string>
     <string name="show_reader_chapter_progress">顯示章節進度</string>
     <string name="show_reader_chapter_progress_hint">目前章節名稱與全書百分比</string>
     <string name="show_reader_page_number">顯示頁碼</string>
@@ -477,7 +479,8 @@
     <string name="reader_corner_content_chapter_progress">章節＋百分比</string>
     <string name="reader_corner_content_page_number">本章頁碼</string>
     <string name="reader_corner_content_global_page_number">全局頁碼</string>
-    <string name="reader_corner_content_battery">電量</string>
+    <string name="reader_corner_content_battery_inside">電量（內百分比）</string>
+    <string name="reader_corner_content_battery">電量（外百分比）</string>
     <string name="reader_corner_content_time">時間</string>
     <string name="search_placeholder">輸入關鍵詞</string>
     <string name="search_results_found">搵到 %d 條結果</string>
@@ -1139,6 +1142,10 @@
     <string name="import_folder_books_empty">尚未記住這個資料夾的內容，點右上角重新整理試一次</string>
     <string name="import_folder_books_imported">已匯入</string>
     <string name="import_folder_books_new_found">新發現 %1$d 本書籍</string>
+    <string name="external_import_remember">記住本次選擇</string>
+    <string name="external_import_remember_hint">可在「%1$s → %2$s」中更改</string>
+    <string name="external_import_method">匯入方式</string>
+    <string name="external_import_ask">每次詢問</string>
     <string name="external_import_title">匯入外部書籍</string>
     <string name="external_import_message">你已授權書籍資料夾，選擇如何處理這本書：</string>
     <string name="external_import_message_multiple">你已授權書籍資料夾，選擇如何處理這 %1$d 個檔案：</string>

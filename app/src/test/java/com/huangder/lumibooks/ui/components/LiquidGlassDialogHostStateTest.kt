@@ -17,6 +17,20 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiquidGlassDialogHostStateTest {
+    @Test fun quickSheetRevealsImmediatelyAndDoesNotDelayItsReplacement() = runTest {
+        val host = LiquidGlassDialogHostState(this)
+        val sheet = dialog().copy(quickEntrance = true)
+        host.show(sheet)
+        assertTrue(host.visible)
+        host.hide(sheet.id)
+        val next = dialog()
+        host.show(next)
+        assertFalse(host.visible)
+        advanceUntilIdle()
+        assertTrue(host.visible)
+        assertEquals(listOf(next), host.dialogs)
+    }
+
     @Test fun replacingDismissedDialogInSameFrameDoesNotKeepItsBlur() = runTest {
         val host = LiquidGlassDialogHostState(this)
         val first = dialog()

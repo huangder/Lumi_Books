@@ -2,6 +2,7 @@ package com.huangder.lumibooks.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.AnimatedContent
@@ -17,7 +18,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,8 +62,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -98,6 +98,7 @@ internal data class LiquidGlassDialogSpec(
     val maxWidth: Dp,
     /** A bottom sheet presented as a centered card on tablets. */
     val cardSheet: Boolean = false,
+    val quickEntrance: Boolean = false,
     val content: @Composable BoxScope.() -> Unit
 )
 
@@ -124,7 +125,7 @@ class LiquidGlassDialogHostState internal constructor(
         } else {
             dialogs + dialogSpec
         }
-        if (wasEmpty) {
+        if (wasEmpty && !dialogSpec.quickEntrance) {
             visible = false
             revealJob?.cancel()
             revealJob = scope.launch {
@@ -227,7 +228,7 @@ fun LiquidGlassDialogHost(
 
             AnimatedVisibility(
                 visible = currentSpec != null && overlayReady,
-                enter = fadeIn(tween(150)),
+                enter = if (currentSpec?.quickEntrance == true) EnterTransition.None else fadeIn(tween(150)),
                 exit = fadeOut(tween(190)),
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -238,11 +239,11 @@ fun LiquidGlassDialogHost(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            spec.backgroundScrimColor.copy(
+                        .drawBehind {
+                            drawRect(spec.backgroundScrimColor.copy(
                                 alpha = spec.backgroundScrimColor.alpha * scrimProgress
-                            )
-                        )
+                            ))
+                        }
                         .clickable(
                             enabled = state.visible,
                             indication = null,
@@ -255,7 +256,10 @@ fun LiquidGlassDialogHost(
                     // barely visible overshoot and leaves quickly, with no bounce, mostly by fading.
                     // Exits are tweens that end with the fade. A spring tail would keep the
                     // invisible glass card, blur included, rendering after it has faded out.
-                    val containerEnter = if (!motionEnabled) {
+                    val containerEnter = if (spec.quickEntrance) {
+                        // Only the sheet layer moves. The full-screen host stays in place.
+                        EnterTransition.None
+                    } else if (!motionEnabled) {
                         fadeIn(tween(140))
                     } else if (spec.alignment == Alignment.BottomCenter) {
                         scaleIn(
@@ -357,6 +361,10 @@ fun LiquidGlassDialogHost(
                                         forceFallback = targetSpec.backdrop == null && activeBackdrop == null,
                                         modifier = Modifier
                                             .then(
+                                                if (targetSpec.quickEntrance) Modifier.quickSheetEntrance(targetSpec.cardSheet)
+                                                else Modifier
+                                            )
+                                            .then(
                                                 if (targetSpec.cardSheet) {
                                                     Modifier
                                                         .widthIn(max = minOf(CardSheetMaxWidth, targetSpec.maxWidth))
@@ -399,6 +407,7 @@ fun LiquidGlassDialog(
     maxWidth: Dp = AppPresentation.SheetMaxWidth,
     /** Use the in-window transition for this dialog in every edition theme. */
     animateInHost: Boolean = false,
+    quickEntrance: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass"
@@ -438,6 +447,7 @@ fun LiquidGlassDialog(
             properties = properties,
             maxWidth = maxWidth,
             cardSheet = cardSheet,
+            quickEntrance = quickEntrance,
             content = dialogContent
         )
         DisposableEffect(host, id) {

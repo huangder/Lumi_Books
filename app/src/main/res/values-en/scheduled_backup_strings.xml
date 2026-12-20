@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="scheduled_backup">Scheduled local backup</string>
-    <string name="scheduled_backup_hint">Includes book files. Battery saving may delay the daily backup.</string>
+    <string name="scheduled_backup_hint">Backs up selected items daily. Battery saving may delay backups.</string>
     <string name="scheduled_backup_folder">Backup folder</string>
     <string name="scheduled_backup_pick">Choose a local folder</string>
     <string name="scheduled_backup_time">Daily backup time</string>
     <string name="scheduled_backup_keep">Recent backups to keep</string>
     <string name="scheduled_backup_all">All</string>
-    <string name="scheduled_backup_policy">After verifying a new backup, Lumi only removes older automatic backups made by this device in this folder.</string>
+    <string name="scheduled_backup_policy">After verifying a new backup, Lumi only removes older automatic backups made by this device in this folder. The latest full backup is kept even beyond the limit.</string>
     <string name="scheduled_backup_saved">%1$s · Backup saved</string>
     <string name="scheduled_backup_access">%1$s · Access lost. Choose the folder again.</string>
     <string name="scheduled_backup_failed">%1$s · Backup failed. Check free space and folder access.</string>
     <string name="scheduled_backup_pending">%1$s · Backup saved. Some old backups could not be removed.</string>
     <string name="scheduled_backup_error">Could not set up backups. Choose a writable local folder.</string>
+    <string name="backup_scope_shared">Manual and scheduled backups use the same selection.</string>
+    <string name="backup_scope_required">Select at least one category</string>
+    <string name="backup_scope_reading">Reading data</string>
+    <string name="backup_scope_reading_detail">Progress, time, history, bookmarks, notes and photos, highlights, tags, folders, dictionary and vocabulary</string>
+    <string name="backup_scope_books">Book files</string>
+    <string name="backup_scope_books_detail">Original files, book covers and folder covers</string>
+    <string name="backup_scope_settings">App settings</string>
+    <string name="backup_scope_settings_detail">Reading preferences, themes, fonts, backgrounds, avatar, Space decorations and photos</string>
+    <string name="backup_scope_restore">Lumi restores the contents of the archive. Reading data merges with local records. You can relink missing files. Included settings update your current settings. Legacy backups may replace local data.</string>
 </resources>

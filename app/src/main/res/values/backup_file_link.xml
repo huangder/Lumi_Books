@@ -1,0 +1,7 @@
+<resources>
+    <string name="backup_file_choose">关联图书文件</string>
+    <string name="backup_file_message">备份中保留了阅读记录。请选择这本书原来的 %1$s 文件，应用会复制并关联该文件。不同版本可能导致书签和笔记位置偏移。</string>
+    <string name="backup_file_attached">已关联图书文件</string>
+    <string name="backup_file_failed">关联失败，请选择格式相同且可读取的图书文件。</string>
+    <string name="backup_file_missing">缺少原文件</string>
+</resources>

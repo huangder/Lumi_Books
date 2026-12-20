@@ -4,4 +4,5 @@
     <string name="app_ui_icon_style_outline_colorful">선형 컬러</string>
     <string name="app_ui_icon_style_filled_monochrome">채움 흑백</string>
     <string name="app_ui_icon_style_outline_monochrome">선형 흑백</string>
+    <string name="show_bottom_bar_labels">하단 바 라벨 표시</string>
 </resources>

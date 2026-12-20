@@ -163,6 +163,54 @@ class AppDialogPresentationTest {
         compose.onNodeWithText("清晰内容").assertIsDisplayed()
     }
 
+    @Test fun importActionsSettleQuicklyInMaterial() = checkImportEntrance(glass = false)
+
+    @Test fun importActionsSettleQuicklyInGlass() = checkImportEntrance(glass = true)
+
+    private fun checkImportEntrance(glass: Boolean) {
+        val showing = mutableStateOf(false)
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        compose.setContent {
+            EBookReaderTheme {
+                CompositionLocalProvider(
+                    LocalAppTheme provides if (glass) "liquid_glass" else "lumi",
+                    LocalLiquidGlassCapability provides LiquidGlassCapability(false, false)
+                ) {
+                    LiquidGlassDialogHost(backdrop = rememberLayerBackdrop(), modifier = Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().background(AppColors.WindowBg))
+                        if (showing.value) ImportBooksActionSheet(
+                            isPreparing = false, authorizedDirectoryUris = emptyList(),
+                            onDismiss = { showing.value = false },
+                            onSelectFiles = {}, onAuthorizeDirectory = {},
+                            onOpenFolderBooks = {}, onImportWebdav = {}, onImportOpds = {}
+                        )
+                    }
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { showing.value = true }
+        val files = compose.onNodeWithText(context.getString(R.string.import_select_files))
+        // Let the Android dialog window run layout between Compose frames.
+        repeat(5) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        val early = files.fetchSemanticsNode().boundsInRoot.top
+        files.assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(176)
+        val settled = files.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(settled, files.fetchSemanticsNode().boundsInRoot.top, 0.5f)
+        assertTrue("remaining travel = ${early - settled}", early - settled in 0f..48f)
+        compose.mainClock.autoAdvance = true
+        if (!glass) {
+            files.performTouchInput { swipeDown(startY = 1f, endY = 280f, durationMillis = 160) }
+            compose.waitForIdle()
+            files.assertDoesNotExist()
+        }
+    }
+
     @Test fun importActionsUseContainerDialogAndKeepPickerWorkflowAlive() {
         val showing = mutableStateOf(false)
         val preparing = mutableStateOf(false)

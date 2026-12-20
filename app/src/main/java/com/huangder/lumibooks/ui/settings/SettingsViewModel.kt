@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import coil.Coil
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.data.local.DataStoreManager
+import com.huangder.lumibooks.util.ExternalImportDestination
+import com.huangder.lumibooks.util.externalImportFolders
 import com.huangder.lumibooks.domain.repository.BookRepository
 import com.huangder.lumibooks.domain.model.normalizeAppAccentHex
 import com.huangder.lumibooks.domain.model.AppFontSize
@@ -34,6 +36,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -118,6 +122,18 @@ class SettingsViewModel @Inject constructor(
 
     fun saveReaderControlSettings(settings: ReaderControlSettings) {
         viewModelScope.launch { dataStoreManager.saveReaderControlSettings(settings) }
+    }
+
+    internal val importFolders = dataStoreManager.authorizedBookDirectories
+        .distinctUntilChanged()
+        .map { directories -> withContext(Dispatchers.IO) { context.externalImportFolders(directories) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+
+    internal val externalImportDestinationKey = dataStoreManager.externalImportDestinationKey
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    internal fun saveExternalImportDestination(destination: ExternalImportDestination?) {
+        viewModelScope.launch { dataStoreManager.saveExternalImportDestination(destination) }
     }
 
     internal val catalogProgressScope = dataStoreManager.catalogProgressScope
@@ -333,6 +349,11 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            dataStoreManager.showBottomBarLabels.collectLatest { show ->
+                _uiState.update { it.copy(showBottomBarLabels = show) }
+            }
+        }
+        viewModelScope.launch {
             dataStoreManager.appUiIconStyle.collectLatest { style ->
                 _uiState.update { it.copy(appUiIconStyle = style) }
             }
@@ -433,13 +454,14 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            launch {
-                dataStoreManager.spaceHomeUnlocked.collectLatest { unlocked ->
-                    _uiState.update { it.copy(spaceHomeUnlocked = unlocked) }
-                }
-            }
             dataStoreManager.spaceHomeEnabled.collectLatest { enabled ->
                 _uiState.update { it.copy(spaceHomeEnabled = enabled) }
+            }
+        }
+
+        viewModelScope.launch {
+            dataStoreManager.spaceHapticsEnabled.collectLatest { enabled ->
+                _uiState.update { it.copy(spaceHapticsEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -716,6 +738,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun saveShowBottomBarLabels(show: Boolean) {
+        if (_uiState.value.showBottomBarLabels == show) return
+        _uiState.update { it.copy(showBottomBarLabels = show) }
+        viewModelScope.launch { dataStoreManager.saveShowBottomBarLabels(show) }
+    }
+
     fun saveAppUiIconStyle(style: String) {
         val normalized = AppUiIconStyle.normalize(style)
         if (_uiState.value.appUiIconStyle == normalized) return
@@ -928,17 +956,14 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Checks the closed-testing code for LUMI Space; on a match unlocks and turns it on. */
-    fun tryUnlockSpaceHome(code: String): Boolean {
-        if (!SpaceGate.matches(code)) return false
-        _uiState.update { it.copy(spaceHomeUnlocked = true, spaceHomeEnabled = true) }
-        viewModelScope.launch { dataStoreManager.unlockSpaceHome() }
-        return true
-    }
-
     fun saveSpaceHomeEnabled(enabled: Boolean) {
         _uiState.update { it.copy(spaceHomeEnabled = enabled) }
         viewModelScope.launch { dataStoreManager.saveSpaceHomeEnabled(enabled) }
+    }
+
+    fun saveSpaceHapticsEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(spaceHapticsEnabled = enabled) }
+        viewModelScope.launch { dataStoreManager.saveSpaceHapticsEnabled(enabled) }
     }
 
     fun saveCoverReadingProgressEnabled(enabled: Boolean) {

@@ -426,6 +426,8 @@
     <string name="reader_close">닫기</string>
     <string name="reader_chapter_fallback">제%d장</string>
     <string name="reader_battery_level">배터리 %d%%</string>
+    <string name="reader_battery_charging">배터리 %d%%, 충전 중</string>
+    <string name="reader_battery_full">배터리 %d%%, 충전 완료</string>
     <string name="show_reader_chapter_progress">장 진행률 표시</string>
     <string name="show_reader_chapter_progress_hint">현재 장 이름과 전체 책 진행률</string>
     <string name="show_reader_page_number">페이지 번호 표시</string>
@@ -477,7 +479,8 @@
     <string name="reader_corner_content_chapter_progress">장 + 백분율</string>
     <string name="reader_corner_content_page_number">현재 장 페이지 번호</string>
     <string name="reader_corner_content_global_page_number">전체 페이지 번호</string>
-    <string name="reader_corner_content_battery">배터리</string>
+    <string name="reader_corner_content_battery_inside">배터리 (내부 %)</string>
+    <string name="reader_corner_content_battery">배터리 (외부 %)</string>
     <string name="reader_corner_content_time">시간</string>
     <string name="search_placeholder">키워드 입력</string>
     <string name="search_results_found">%d개 결과를 찾았습니다</string>
@@ -1140,6 +1143,10 @@
     <string name="import_folder_books_empty">이 폴더의 내용이 아직 기록되지 않았습니다. 오른쪽 위 새로 고침을 눌러 주세요.</string>
     <string name="import_folder_books_imported">가져옴</string>
     <string name="import_folder_books_new_found">새 책 %1$d권 발견</string>
+    <string name="external_import_remember">이번 선택 기억하기</string>
+    <string name="external_import_remember_hint">%1$s → %2$s에서 변경할 수 있습니다</string>
+    <string name="external_import_method">가져오기 방식</string>
+    <string name="external_import_ask">매번 묻기</string>
     <string name="external_import_title">외부 책 가져오기</string>
     <string name="external_import_message">책 폴더를 허용했습니다. 이 책을 어떻게 저장할지 선택하세요:</string>
     <string name="external_import_message_multiple">책 폴더를 허용했습니다. 이 파일 %1$d개의 저장 방법을 선택하세요:</string>

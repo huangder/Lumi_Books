@@ -55,7 +55,9 @@ data class PortableBook(
     /** Null distinguishes an older sender from an explicit restore. */
     val isArchived: Boolean? = null,
     /** Null for older senders; 0 means explicitly not on the to-read list. */
-    val wantToReadAt: Long? = null
+    val wantToReadAt: Long? = null,
+    val sourceSha256: String? = null,
+    val missingLocalFile: Boolean = false
 )
 
 data class PortableSnapshot(
@@ -197,6 +199,8 @@ private fun bookToJson(book: PortableBook) = JSONObject().apply {
     put("isManuallyMarkedRead", book.isManuallyMarkedRead)
     put("isHidden", book.isHidden)
     book.isArchived?.let { put("isArchived", it) }
+    book.sourceSha256?.let { put("sourceSha256", it) }
+    if (book.missingLocalFile) put("missingLocalFile", true)
     book.wantToReadAt?.let { put("wantToReadAt", it) }
 }
 
@@ -222,6 +226,8 @@ private fun bookFromJson(json: JSONObject) = PortableBook(
     isManuallyMarkedRead = json.optBoolean("isManuallyMarkedRead", json.optDouble("readingProgress") >= 1.0),
     isHidden = json.optBoolean("isHidden", false),
     isArchived = if (json.has("isArchived")) json.optBoolean("isArchived") else null,
+    sourceSha256 = json.nullableString("sourceSha256"),
+    missingLocalFile = json.optBoolean("missingLocalFile"),
     wantToReadAt = if (json.has("wantToReadAt")) json.optLong("wantToReadAt") else null
 )
 

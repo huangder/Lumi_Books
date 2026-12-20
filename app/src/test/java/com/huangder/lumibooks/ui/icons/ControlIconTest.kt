@@ -16,8 +16,8 @@ import org.junit.Test
 
 class ControlIconTest {
     @Test fun outlinesAreCachedAndOriginalVectorsRemainUnchanged() {
-        listOf(AppIcons.ArrowLeft, AppIcons.Plus, AppIcons.MagnifyingGlass,
-            AppIcons.SortAscending, AppIcons.CaretDown, AppIcons.Bookmark.regular, AppIcons.Tag).forEach { original ->
+        listOf(AppIcons.File, AppIcons.FolderPlus, AppIcons.Link,
+            AppIcons.SortAscending, AppIcons.LockOpen, AppIcons.Key, AppIcons.Microphone).forEach { original ->
             val root = original.root
             val weighted = controlIcon(original)
             assertNotSame(original, weighted)

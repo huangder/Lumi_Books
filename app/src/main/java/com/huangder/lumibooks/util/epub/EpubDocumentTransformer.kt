@@ -1235,13 +1235,13 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
 
   function currentTextLocator() {
     var index = textIndex();
+    var nodeRange = document.createRange();
     var scrollInset = state.flow === 'scrolled' ? scrollContentInsets() : {top: 0, bottom: 0};
     var visibleTop = scrollInset.top;
     var visibleBottom = viewportHeight() - scrollInset.bottom;
     for (var i = 0; i < index.nodes.length; i++) {
       var info = index.nodes[i];
       if (!info.node.nodeValue || !info.node.nodeValue.trim()) continue;
-      var nodeRange = document.createRange();
       nodeRange.selectNodeContents(info.node);
       var rects = nodeRange.getClientRects();
       for (var r = 0; r < rects.length; r++) {
@@ -1355,7 +1355,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     return count;
   }
 
-  function rangeAtOffsets(index, start, end) {
+  function rangeAtOffsets(index, start, end, measurementRange) {
     var startInfo = null;
     var endInfo = null;
     for (var i = 0; i < index.nodes.length; i++) {
@@ -1365,7 +1365,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     }
     if (end === start) endInfo = startInfo;
     if (!startInfo || !endInfo) return null;
-    var range = document.createRange();
+    var range = measurementRange || document.createRange();
     range.setStart(startInfo.node, Math.max(0, start - startInfo.start));
     range.setEnd(endInfo.node, Math.max(0, end - endInfo.start));
     return range;
@@ -2477,7 +2477,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
 
   var overflowFitProperties = [
     'box-sizing', 'max-width', 'min-width', 'width', 'margin-left', 'margin-right',
-    'overflow-wrap', 'white-space'
+    'overflow-wrap', 'white-space', 'height', 'max-height', 'overflow-x', 'overflow-y', 'display'
   ];
 
   function rememberOverflowFit(element) {
@@ -2567,27 +2567,25 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     return current || fallback;
   }
 
-  function textNodeOverflowsReaderBox(node, inset, availableWidth, tolerance) {
-    var range = document.createRange();
-    try {
-      range.selectNodeContents(node);
-      return Array.prototype.some.call(range.getClientRects(), function (rect) {
-        return rect.width > 0 && rect.height > 0 &&
-          rectOverflowsReaderBox(rect, inset, availableWidth, tolerance);
-      });
-    } finally {
-      if (range.detach) range.detach();
-    }
+  function textNodeOverflowsReaderBox(node, inset, availableWidth, tolerance, range) {
+    range.selectNodeContents(node);
+    return Array.prototype.some.call(range.getClientRects(), function (rect) {
+      return rect.width > 0 && rect.height > 0 &&
+        rectOverflowsReaderBox(rect, inset, availableWidth, tolerance);
+    });
   }
 
   function fitReflowableTextOverflow(inset, availableWidth, tolerance) {
+    // Live ranges are updated on every splitText/insertBefore during alignment.
+    // Reuse a temporary range for each scan instead of leaving one per node.
+    var range = document.createRange();
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     var node;
     while ((node = walker.nextNode())) {
       if (!node.nodeValue || !node.nodeValue.trim()) continue;
       var parent = node.parentElement;
       if (!parent || !shouldFitOverflowText(parent)) continue;
-      if (!textNodeOverflowsReaderBox(node, inset, availableWidth, tolerance)) continue;
+      if (!textNodeOverflowsReaderBox(node, inset, availableWidth, tolerance, range)) continue;
       var target = overflowTextTarget(node);
       if (!target || !shouldFitOverflowText(target)) continue;
       rememberOverflowFit(target);
@@ -2599,15 +2597,59 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     }
   }
 
+  // A publisher's fixed-height quotation can cut through a line when the
+  // reader changes font or spacing. Only relax a box that actually cuts text.
+  function clipsProseLine(element, style) {
+    if (state.flow !== 'paginated' || !state.writingMode.startsWith('horizontal') ||
+        !/^(hidden|clip)$/.test(style.overflowY) || !element.matches('p,div,blockquote,section,article,li') ||
+        element.clientHeight < pixels(style.fontSize) || element.scrollHeight <= element.clientHeight ||
+        element.closest('[hidden],[aria-hidden="true"],[data-lumi-footnote-body],figure,nav,table') ||
+        element.querySelector('img,svg,video,canvas,math,table,pre') || element.getClientRects().length !== 1) return false;
+    var bottom = element.getBoundingClientRect().top + element.clientTop + element.clientHeight;
+    var walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    var range = document.createRange();
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!node.data.trim()) continue;
+      range.selectNodeContents(node);
+      if (Array.prototype.some.call(range.getClientRects(), function (rect) {
+        return rect.width > 0 && rect.top < bottom && rect.bottom > bottom + 1;
+      })) return true;
+    }
+    return false;
+  }
+
+  // Chromium can treat overflow:hidden as one unbreakable column item.
+  // Keep its formatting context while allowing long prose to fragment.
+  function allowProsePagination(element, style, availableHeight) {
+    if (style.overflowY !== 'hidden' || style.display !== 'block' ||
+        !element.matches('blockquote,p,div,section,article') ||
+        element.offsetHeight <= availableHeight || element.getClientRects().length !== 1 ||
+        element.closest('[hidden],[aria-hidden="true"],[data-lumi-footnote-body],figure,nav,table') ||
+        !element.textContent.trim()) return;
+    rememberOverflowFit(element);
+    element.style.setProperty('overflow', 'visible', 'important');
+    element.style.setProperty('display', 'flow-root', 'important');
+  }
+
   function fitReflowableHorizontalOverflow() {
     clearOverflowFits();
     if (state.fixed || !document.body || isMediaOnlyPage()) return;
     var inset = readerBox();
     var availableWidth = Math.max(1, state.viewportWidth - inset.left - inset.right);
+    var availableHeight = state.viewportHeight - inset.top - inset.bottom;
     var tolerance = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
     Array.prototype.forEach.call(document.body.querySelectorAll('*'), function (element) {
       var style = window.getComputedStyle(element);
       if (!shouldFitOverflowElement(element, style)) return;
+      if (clipsProseLine(element, style)) {
+        rememberOverflowFit(element);
+        element.style.setProperty('height', 'auto', 'important');
+        element.style.setProperty('max-height', 'none', 'important');
+      }
+      if (state.flow === 'paginated' && state.writingMode.startsWith('horizontal')) {
+        allowProsePagination(element, style, availableHeight);
+      }
       var overflows = overflowFitRects(element).some(function (rect) {
         return rectOverflowsReaderBox(rect, inset, availableWidth, tolerance);
       });
@@ -2627,6 +2669,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
   }
 
   function collectOccupiedPages(maxPhysicalPage) {
+    var range = document.createRange();
     var occupied = { 0: true };
     function mark(rect) {
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
@@ -2639,7 +2682,6 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
       if (!node.nodeValue || !node.nodeValue.trim()) continue;
       var parent = node.parentElement;
       if (!parent || /^(script|style|noscript)$/i.test(parent.tagName)) continue;
-      var range = document.createRange();
       range.selectNodeContents(node);
       Array.prototype.forEach.call(range.getClientRects(), mark);
     }
@@ -2851,7 +2893,9 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
       var physicalTotal = Math.max(1, Math.ceil((extent - 1) / state.pageStep));
       state.pageOffsets = collectOccupiedPages(physicalTotal - 1);
       state.total = Math.max(1, state.pageOffsets.length);
-      adjustReaderPageBottom();
+      // Per-line measurement and wrapping is expensive on long chapters. It
+      // doesn't change column breaks, so defer it until the slider settles.
+      if (!state.typographyPreview) adjustReaderPageBottom();
       var target = typeof restoreProgression === 'number'
         ? pageFromProgression(restoreProgression, state.total, state.restoreProgressionInclusive)
         : state.page;
@@ -3587,6 +3631,8 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     Object.keys(config).sort().forEach(function (key) {
       if (paintKeys.indexOf(key) < 0) geometry[key] = config[key];
     });
+    // Reapply bottom alignment even if the last preview and final value match.
+    if (config.typographyPreview && config.pageBottomAligned) geometry.pageBottomAligned = false;
     return JSON.stringify(geometry);
   }
 
@@ -5662,20 +5708,32 @@ private const val READER_SCRIPT_PART_3B = """
     return holder;
   }
 
+  // Keep at most one parsed source per WebView. Notes from the same chapter
+  // share both an in-flight request and its result, without expanding the slice.
+  var footnoteSource = null;
   function loadFootnoteTarget(url, fragment, sameDocument) {
-    sameDocument = sameDocument ||
-      (url.origin === location.origin && url.pathname === location.pathname && url.search === location.search);
-    if (sameDocument) return Promise.resolve(footnoteTarget(document, fragment));
+    var current = url.origin === location.origin && url.pathname === location.pathname && url.search === location.search;
+    if (sameDocument || current) {
+      var local = footnoteTarget(document, fragment);
+      if (local || current) return Promise.resolve(local);
+      // A fragment-only href may point beyond this TOC slice. Its absolute
+      // URL resolves via the session's <base> to the complete XHTML chapter.
+    }
     if (url.origin !== location.origin) return Promise.resolve(null);
     var resourceUrl = url.href.replace(/#.*$/, '');
-    return fetch(resourceUrl, { credentials: 'omit' }).then(function (response) {
-      if (!response.ok) return null;
-      return response.text();
-    }).then(function (source) {
-      if (!source) return null;
-      var parsed = new DOMParser().parseFromString(source, 'text/html');
+    if (!footnoteSource || footnoteSource.url !== resourceUrl) {
+      var job = fetch(resourceUrl, { credentials: 'omit' }).then(function (response) {
+        return response.ok ? response.text() : null;
+      }).then(function (source) {
+        return source ? new DOMParser().parseFromString(source, 'text/html') : null;
+      }).catch(function () { return null; });
+      footnoteSource = { url: resourceUrl, job: job };
+    }
+    var entry = footnoteSource;
+    return entry.job.then(function (parsed) {
+      if (!parsed && footnoteSource === entry) footnoteSource = null;
       return footnoteTarget(parsed, fragment);
-    }).catch(function () { return null; });
+    });
   }
 
   /**
@@ -5728,9 +5786,11 @@ private const val READER_SCRIPT_PART_3B = """
     var requestSerial = footnoteRequestSerial;
     var sameDocumentUrl = sameDocumentFootnoteUrl(anchor);
     return loadFootnoteTarget(url, fragment, !!sameDocumentUrl).then(function (target) {
+      // A dismissed or superseded request must not trigger fallback navigation.
+      if (requestSerial !== footnoteRequestSerial || !popover.isConnected) return true;
       var body = footnoteContentElement(target);
-      if (!body || requestSerial !== footnoteRequestSerial || !popover.isConnected) {
-        if (popover.isConnected) closeFootnotePopover();
+      if (!body) {
+        closeFootnotePopover();
         return false;
       }
       var content = popover.querySelector('#lumi-footnote-content');

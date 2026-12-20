@@ -2,6 +2,7 @@
 
 package com.huangder.lumibooks.ui.components
 
+import com.huangder.lumibooks.ui.theme.LocalShowBottomBarLabels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.takeOrElse
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import com.huangder.lumibooks.ui.icons.AppIcons
+import com.huangder.lumibooks.ui.icons.LumiSymbols
 import com.huangder.lumibooks.ui.icons.IconPair
 
 /*
@@ -204,6 +206,7 @@ fun currentFloatingBarMaterial(): FloatingBarMaterial = when {
 /** Height of the horizontal tab capsule, including room for large label fonts. */
 @Composable
 fun floatingTabBarHeight(): Dp {
+    if (!LocalShowBottomBarLabels.current) return LiquidTabBarHeight
     val labelMeasurer = rememberTextMeasurer()
     val labelStyle = tabLabelStyle()
     val density = LocalDensity.current
@@ -326,22 +329,27 @@ fun FloatingTabBar(
     val tabMaskColor = lerp(Color.White, Color.Black, toneProgress)
     val selectedTabContentColor = customSelection?.ink?.takeOrElse { tabContentColor }
         ?: customBar?.ink?.takeUnless { it == Color.Unspecified } ?: when (material) {
-        FloatingBarMaterial.LiquidGlass -> accent.copy(alpha = 0.88f)
+        FloatingBarMaterial.LiquidGlass -> tabContentColor
         FloatingBarMaterial.Flat -> AppColors.TextPrimary
         FloatingBarMaterial.Material3 -> colorScheme.onPrimaryContainer
     }
     val plainIndicatorColor = when (material) {
         FloatingBarMaterial.Material3 -> colorScheme.primaryContainer
         FloatingBarMaterial.Flat -> accent.copy(alpha = if (flatChrome) 0.11f else 0.16f)
-        FloatingBarMaterial.LiquidGlass -> (if (isDark) Color.White else Color.Black).copy(alpha = if (isDark) 0.08f else 0.06f)
+        FloatingBarMaterial.LiquidGlass -> Color.Black.copy(alpha = if (isDark) 0.46f else 0.075f)
     }
     // Half the bar height is the capsule's own radius, so growing it into the menu panel keeps one shape.
+    val indicatorWash = remember(plainIndicatorColor) {
+        Brush.verticalGradient(listOf(
+            plainIndicatorColor.copy(alpha = plainIndicatorColor.alpha * 1.12f),
+            plainIndicatorColor.copy(alpha = plainIndicatorColor.alpha * 0.88f)
+        ))
+    }
     val plainSurfaceModifier = if (isLiquidGlass) Modifier else {
         floatingBarPlainSurface(material, glassShape, hazeState, softShadow = true)
     }
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
     val animationScope = rememberCoroutineScope()
-    // Compensate the light glass' neutral overlay so the sampled result matches Lumi pink.
     val horizontalPadding = floatingTabBarStartPadding()
     val endPadding = if (reserveImportButtonSpace) floatingTabBarImportReserve() else horizontalPadding
     val glassBrush = if (isLiquidGlass && isDark) {
@@ -395,6 +403,11 @@ fun FloatingTabBar(
     } ?: Modifier
     val liquidSurfaceColor = (if (isDark) Color(0xFF121214) else Color.White)
         .copy(alpha = navigationGlassScrimAlpha(transparency, isDark))
+    val navigation = FloatingGlass.Navigation
+    val (fusionRegistration, fused) = fusionMember(navigation.takeIf { isLiquidGlass && liquidGlassBackdrop != null })
+    val wash = remember(transparency, isDark, reduceTransparency, liquidSurfaceColor) {
+        if (reduceTransparency) SolidColor(liquidSurfaceColor) else navigation.wash(transparency, isDark)
+    }
     val tabsBackdrop = rememberLayerBackdrop()
     val combinedTabsBackdrop = if (isLiquidGlass && liquidGlassBackdrop != null) {
         rememberCombinedBackdrop(liquidGlassBackdrop, tabsBackdrop)
@@ -407,15 +420,18 @@ fun FloatingTabBar(
             shape = { glassShape },
             effects = {
                 vibrancy()
-                if (transparency < 1f) {
-                    blur((13.dp * (1f - transparency)).toPx())
+                if (reduceTransparency) {
+                    if (transparency < 1f) blur((13.dp * (1f - transparency)).toPx())
+                } else {
+                    blur(navigation.blurRadius(transparency).toPx())
                 }
                 if (!reduceTransparency) {
-                    lens(9.dp.toPx(), 9.dp.toPx())
+                    lens(navigation.lensHeight.toPx(), navigation.lensAmount.toPx())
                 }
             },
             highlight = if (LocalLiquidGlassControlEdgeEnabled.current) null else { { liquidGlassHighlight() } },
-            onDrawSurface = { drawRect(liquidSurfaceColor) }
+            shadow = { navigation.shadow },
+            onDrawSurface = { drawRect(wash) }
         )
     } else {
         Modifier
@@ -427,7 +443,8 @@ fun FloatingTabBar(
             glassShape,
             if (isDark) Color(0xFF121214) else Color.White,
             isDark,
-            LocalLiquidGlassControlEdgeForceCanvas.current
+            LocalLiquidGlassControlEdgeForceCanvas.current,
+            soft = !reduceTransparency
         )
         isLiquidGlass && liquidGlassBackdrop != null -> Modifier
         isLiquidGlass -> Modifier.border(
@@ -784,6 +801,7 @@ fun FloatingTabBar(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(fusionRegistration)
                     .graphicsLayer {
                         val barLength = if (vertical) size.height else size.width
                         if (vertical) translationY = panelOffsetPx else translationX = panelOffsetPx
@@ -797,12 +815,13 @@ fun FloatingTabBar(
                     }
                     .then(
                         when {
+                            fused -> Modifier.clip(glassShape)
                             !isLiquidGlass -> plainSurfaceModifier
                             liquidGlassBackdrop != null -> outerGlassModifier.then(outerOutlineModifier)
                             else -> Modifier.clip(glassShape).then(outerGlassModifier).then(outerOutlineModifier)
                         }
                     )
-                    .then(if (isLiquidGlass) interactiveHighlight.modifier else Modifier)
+                    .then(if (isLiquidGlass && !fused) interactiveHighlight.modifier else Modifier)
             ) {
             if (material == FloatingBarMaterial.Flat && !flatChrome) Box(
                 modifier = Modifier
@@ -910,7 +929,8 @@ fun FloatingTabBar(
                                 }
                             },
                             highlight = null,
-                            onDrawSurface = { drawRect(liquidSurfaceColor) }
+                            shadow = null,
+                            onDrawSurface = { drawRect(wash) }
                         )
                         .then(interactiveHighlight.modifier)
                 ) {
@@ -998,8 +1018,8 @@ fun FloatingTabBar(
                         onDrawSurface = {
                             val progress = dragState.pressProgress
                             drawRect(
-                                color = if (isDark) Color.White else Color.Black,
-                                alpha = (if (isDark) 0.08f else 0.06f) * (1f - progress)
+                                brush = indicatorWash,
+                                alpha = 1f - progress
                             )
                             drawRect(Color.Black, alpha = 0.03f * progress)
                         }
@@ -1192,7 +1212,7 @@ fun FloatingImportButton(
         contentAlignment = Alignment.Center
     ) {
         ControlIcon(
-            imageVector = AppIcons.Plus,
+            imageVector = LumiSymbols.add,
             contentDescription = label,
             tint = contentColor,
             modifier = Modifier.size(LiquidImportIconSize)
@@ -1230,7 +1250,7 @@ fun LiquidGlassImportButton(
         fallbackColor = if (isDark) Color(0xFF121214) else Color.White,
         backdrop = liquidGlassBackdrop,
         contentScrimColor = surfaceColor,
-        // Match the action button to the tab bar's 64dp glass space and optical rim.
+        floatingGlass = FloatingGlass.Navigation,
         modifier = modifier.size(LiquidTabBarHeight),
         onClick = onClick,
         contentAlignment = Alignment.Center
@@ -1239,7 +1259,7 @@ fun LiquidGlassImportButton(
             modifier = if (decoration == null) Modifier else Modifier.size(LiquidTabBarHeight).then(decoration.surface),
             contentAlignment = Alignment.Center
         ) {
-            ControlIcon(AppIcons.Plus, stringResource(R.string.import_books), tint = contentColor,
+            ControlIcon(LumiSymbols.add, stringResource(R.string.import_books), tint = contentColor,
                 modifier = Modifier.size(LiquidImportIconSize))
         }
     }
@@ -1318,6 +1338,7 @@ private fun TabItemView(
     shortcutLabel: String = ""
 ) {
     if (liquidGlass) {
+        val showLabel = vertical || LocalShowBottomBarLabels.current
         Column(
             modifier = modifier
                 .fillMaxSize()
@@ -1362,20 +1383,22 @@ private fun TabItemView(
                 tint = if (isSelected) selectedContentColor else contentColor,
                 modifier = Modifier
                     .size(24.dp)
-                    .graphicsLayer { translationY = collapse() * CollapsedIconDrop.toPx() }
+                    .graphicsLayer { translationY = if (showLabel) collapse() * CollapsedIconDrop.toPx() else 0f }
             )
-            Spacer(Modifier.height(2.dp))
-            androidx.compose.material3.Text(
-                modifier = Modifier.graphicsLayer { alpha = 1f - collapse() },
-                text = tabTitle(tab),
-                color = if (isSelected) selectedContentColor else contentColor,
-                fontSize = TabLabelFontSize,
-                fontWeight = FontWeight.Medium,
-                lineHeight = TabLabelLineHeight,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 1
-            )
+            if (showLabel) {
+                Spacer(Modifier.height(2.dp))
+                androidx.compose.material3.Text(
+                    modifier = Modifier.graphicsLayer { alpha = 1f - collapse() },
+                    text = tabTitle(tab),
+                    color = if (isSelected) selectedContentColor else contentColor,
+                    fontSize = TabLabelFontSize,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = TabLabelLineHeight,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1
+                )
+            }
         }
         return
     }
@@ -1420,7 +1443,8 @@ private fun NavigationTabIcon(tab: TabItem, selected: Boolean, contentDescriptio
     if (image != null) {
         Image(image, contentDescription, modifier)
     } else {
-        ControlIcon(custom?.vector ?: tab.icons.resolve(selected), contentDescription, tint = tint, modifier = modifier)
+        val icon = custom?.vector ?: tab.icons.resolve(selected)
+        ControlIcon(icon, contentDescription, tint = tint, modifier = modifier)
     }
 }
 

@@ -230,7 +230,7 @@ class EpubRenderSession private constructor(
             renditionLayout = spineItem.renditionLayout,
             preferredSide = side,
             renditionSpread = spread,
-            isCover = isDeclaredCover(chapterIndex, chapter, source, document),
+            isCover = isDeclaredCover(chapterIndex, chapter, document),
             viewportWidth = viewport?.first,
             viewportHeight = viewport?.second,
             duokanPage = EpubDuokanPage.fromProperties(properties)
@@ -278,13 +278,13 @@ class EpubRenderSession private constructor(
     private fun isDeclaredCover(
         chapterIndex: Int,
         chapter: LogicalChapter,
-        source: String,
-        physicalDocument: Document
+        document: Document
     ): Boolean {
         val metadata = coverMetadata
         if (chapter.path.lowercase() in metadata.images) return true
-        val document = if (chapter.startAnchor == null) physicalDocument else
-            Jsoup.parse(sliceEpubLogicalChapter(source, chapter.startAnchor, chapter.endAnchor), "", Parser.xmlParser())
+        // Viewport metadata was read above. Avoid reparsing the entire physical
+        // chapter and its slice even when the opening WebView document was cached.
+        if (chapter.startAnchor != null) document.retainEpubChapter(chapter.startAnchor, chapter.endAnchor)
         if (metadata.documents.any { reference ->
                 reference.path == chapter.path.lowercase() && when {
                     reference.fragment != null -> document.getElementById(reference.fragment) != null
@@ -534,8 +534,8 @@ class EpubRenderSession private constructor(
         // parse and serialize its entire DOM again and introduce locator-changing whitespace.
         if (chapter.startAnchor == null && raw.bytes.take(4096).toByteArray().toString(Charsets.UTF_8)
                 .contains("<body data-lumi-markdown=\"true\">")) return raw
-        val sliced = sliceEpubLogicalChapter(
-            EpubComicIndexer.annotate(epubPackage, chapter.path, chapterIndex, raw.bytes), chapter.startAnchor, chapter.endAnchor
+        val sliced = EpubComicIndexer.annotate(
+            epubPackage, chapter.path, chapterIndex, raw.bytes, chapter.startAnchor, chapter.endAnchor
         )
         return raw.copy(
             bytes = sliced.toByteArray(Charsets.UTF_8),

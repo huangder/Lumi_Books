@@ -1,0 +1,7 @@
+<resources>
+    <string name="backup_file_choose">Link book file</string>
+    <string name="backup_file_message">Your reading history is available. Choose the original %1$s file to copy it into the app and link it to this book. Bookmarks and notes may point to different locations in another edition.</string>
+    <string name="backup_file_attached">Book file linked</string>
+    <string name="backup_file_failed">Could not link the file. Choose a readable book in the same format.</string>
+    <string name="backup_file_missing">File missing</string>
+</resources>

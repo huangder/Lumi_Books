@@ -67,6 +67,10 @@ class SettingsSearchTest {
         assertEquals(R.string.category_webdav, findSettings(index, "  WEBdav ").first().entry.title)
         assertTrue(findSettings(index, "ziti").any { it.entry.title == R.string.label_app_font_size })
         assertTrue(findSettings(index, "zt").any { it.entry.title == R.string.label_app_font_size })
+        assertTrue(findSettings(index, "记住本次选择").any { it.entry.title == R.string.external_import_method })
+        for (query in listOf("震动", "振动", "haptics")) {
+            assertTrue(findSettings(index, query).any { it.entry.title == R.string.space_haptics_enabled })
+        }
         assertTrue(index.none { it.entry.title == R.string.liquid_glass_hdr_highlight })
     }
 

@@ -19,15 +19,21 @@ import com.huangder.lumibooks.ui.space.stickers.StickerPeelMesh
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 
-/** Capture only the active cover, including its protruding clip and progress stamp. */
+/** Capture only the active note or cover, including any protruding clip. */
 @Composable
-internal fun bookPeelModifier(
-    item: SpaceWallItemEntity, book: Book, colors: SpaceColors,
+internal fun paperPeelModifier(
+    item: SpaceWallItemEntity, book: Book?, colors: SpaceColors,
     direction: Offset, amount: () -> Float
 ): Modifier {
     val layer = rememberGraphicsLayer()
     val mesh = remember { StickerPeelMesh() }
-    val recorded = remember(book, colors, item.clip, item.clipOffset) { CompletableDeferred<Unit>() }
+    // Room brings a drop to the front while the peel is settling. Position, rotation,
+    // scale, z and timestamps don't change the pixels captured inside this layer.
+    val recorded = remember(
+        item.id, item.text, item.styleJson, item.clip, item.clipOffset,
+        book?.coverPath, book?.title, book?.readingProgress, colors,
+        androidx.compose.ui.platform.LocalDensity.current
+    ) { CompletableDeferred<Unit>() }
     var image by remember(recorded) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(recorded) {
         recorded.await()
@@ -36,7 +42,7 @@ internal fun bookPeelModifier(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            // Keep the live cover visible on devices without layer readback.
+            // Keep the live paper visible on devices without layer readback.
         }
     }
     return Modifier.drawWithContent {

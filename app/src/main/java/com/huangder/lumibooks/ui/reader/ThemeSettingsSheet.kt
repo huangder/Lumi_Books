@@ -261,7 +261,8 @@ fun ThemeSettingsSheet(
     supportsChineseConversion: Boolean = true,
     supportsPageTransitions: Boolean = true,
     currentDisplayMode: String = "auto",
-    editingDark: Boolean = isAppDark,
+    nightDisplay: Boolean = isAppDark,
+    editingDark: Boolean = nightDisplay,
     eInkModeEnabled: Boolean = false,
     onFontSizeChange: (Float) -> Unit,
     onFontSizePreview: (Float) -> Unit = {},
@@ -296,6 +297,11 @@ fun ThemeSettingsSheet(
     onDismiss: () -> Unit
 ) {
     if (!visible) return
+
+    // Basic typography controls edit the displayed mode. Advanced settings own their mode selector.
+    LaunchedEffect(nightDisplay, requestClose) {
+        if (!requestClose) onModeChange(nightDisplay)
+    }
 
     val fontContext = LocalContext.current
     val variableWeightRange by androidx.compose.runtime.produceState<ClosedFloatingPointRange<Float>?>(
@@ -4321,6 +4327,7 @@ private fun readerCornerContentLabel(content: ReaderCornerContent): String = str
         ReaderCornerContent.CHAPTER_PROGRESS -> R.string.reader_corner_content_chapter_progress
         ReaderCornerContent.PAGE_NUMBER -> R.string.reader_corner_content_page_number
         ReaderCornerContent.GLOBAL_PAGE_NUMBER -> R.string.reader_corner_content_global_page_number
+        ReaderCornerContent.BATTERY_INSIDE -> R.string.reader_corner_content_battery_inside
         ReaderCornerContent.BATTERY -> R.string.reader_corner_content_battery
         ReaderCornerContent.TIME -> R.string.reader_corner_content_time
         ReaderCornerContent.TIME_BATTERY -> R.string.reader_corner_content_time_battery

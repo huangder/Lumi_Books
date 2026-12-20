@@ -46,11 +46,6 @@ class PdfConversionWorker @AssistedInject constructor(
         val replaceExisting = inputData.getBoolean(PdfConversionContract.KEY_REPLACE_EXISTING, false)
         val sourceBook = bookRepository.getBookById(sourceBookId)
             ?: return failAndNotify(sourceBookId, PdfConversionContract.ERROR_FILE_MISSING)
-        val sourceFile = File(sourceBook.filePath)
-        if (!sourceFile.isFile) {
-            return failAndNotify(sourceBookId, PdfConversionContract.ERROR_FILE_MISSING)
-        }
-
         val convertedBookId = PdfConversionContract.convertedBookId(sourceBookId)
         val existingBook = bookRepository.getBookById(convertedBookId)
         if (existingBook != null && !replaceExisting) {
@@ -74,17 +69,19 @@ class PdfConversionWorker @AssistedInject constructor(
         return try {
             setForeground(createForegroundInfo(sourceBookId, 0, 0, 0))
             var lastNotifiedProgress = -1
-            val extraction = textExtractor.extract(sourceFile, temporaryFile) { page, total, progress ->
-                setProgress(
-                    workDataOf(
-                        PdfConversionContract.KEY_CURRENT_PAGE to page,
-                        PdfConversionContract.KEY_TOTAL_PAGES to total,
-                        PdfConversionContract.KEY_PROGRESS to progress
+            val extraction = withPdfSource(applicationContext, sourceBook.filePath) { sourceFile ->
+                textExtractor.extract(sourceFile, temporaryFile) { page, total, progress ->
+                    setProgress(
+                        workDataOf(
+                            PdfConversionContract.KEY_CURRENT_PAGE to page,
+                            PdfConversionContract.KEY_TOTAL_PAGES to total,
+                            PdfConversionContract.KEY_PROGRESS to progress
+                        )
                     )
-                )
-                if (progress != lastNotifiedProgress) {
-                    setForeground(createForegroundInfo(sourceBookId, page, total, progress))
-                    lastNotifiedProgress = progress
+                    if (progress != lastNotifiedProgress) {
+                        setForeground(createForegroundInfo(sourceBookId, page, total, progress))
+                        lastNotifiedProgress = progress
+                    }
                 }
             }
 

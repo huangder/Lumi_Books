@@ -48,9 +48,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -327,7 +324,7 @@ private fun ReaderButtonModule(
         expressive -> scheme.onSurface
         else -> style.content
     }
-    val tint = if (active && !expressive) AppColors.Accent else contentColor
+    val tint = if (active && !expressive && control != ReaderControl.TOGGLE_NIGHT) AppColors.Accent else contentColor
     val label = stringResource(control.labelRes())
     val action = onClick ?: { binding.perform(control) }
     LiquidGlassSurface(
@@ -374,7 +371,7 @@ private fun ReaderButtonModule(
                     ) {
                         ControlIcon(control.icon(active), contentDescription = null,
                             tint = if (active && expressive) scheme.onPrimary
-                                else if (active) Color.White else contentColor, modifier = Modifier.size(20.dp))
+                                else if (active) readerOnFill(AppColors.Accent) else contentColor, modifier = Modifier.size(20.dp))
                     }
                     Column {
                         Text(label, fontSize = AppType.Footnote, fontWeight = FontWeight.SemiBold, color = contentColor,
@@ -495,7 +492,6 @@ private fun ReaderSliderModule(
     val haptics = LocalHapticFeedback.current
     val shape = readerControlShape(moduleSize)
     val fillColor = if (style.content.luminanceIsLight()) Color.White else AppColors.Accent
-    val coveredIcon by remember(vertical) { derivedStateOf { fraction > if (vertical) 0.22f else 0.12f } }
     val label = stringResource(control.labelRes())
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
@@ -514,17 +510,7 @@ private fun ReaderSliderModule(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
-                .drawBehind {
-                    val f = fraction
-                    if (vertical) {
-                        drawRect(fillColor, topLeft = Offset(0f, this.size.height * (1f - f)),
-                            size = Size(this.size.width, this.size.height * f))
-                    } else {
-                        val w = this.size.width * f
-                        val left = if (rtl) this.size.width - w else 0f
-                        drawRect(fillColor, topLeft = Offset(left, 0f), size = Size(w, this.size.height))
-                    }
-                }
+                .readerProgressFill(fillColor, vertical) { fraction }
                 .then(
                     if (!enabled) Modifier else Modifier.pointerInput(spec, vertical) {
                         awaitEachGesture {
@@ -569,22 +555,19 @@ private fun ReaderSliderModule(
                     }
                 )
         ) {
-            val iconTint = if (coveredIcon) {
-                if (fillColor == Color.White) Color.Black.copy(alpha = 0.72f) else Color.White
-            } else style.content
             if (vertical) {
                 Text(
                     text = control.formatSliderValue(value),
                     fontSize = AppType.Caption2,
                     fontWeight = FontWeight.SemiBold,
-                    color = style.content.copy(alpha = if (fraction > 0.86f) 0f else 0.72f),
+                    color = style.content.copy(alpha = 0.72f),
                     maxLines = 1,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
                 )
-                ControlIcon(control.icon(), contentDescription = label, tint = iconTint,
+                ControlIcon(control.icon(), contentDescription = label, tint = style.content,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).size(20.dp))
             } else {
-                ControlIcon(control.icon(), contentDescription = label, tint = iconTint,
+                ControlIcon(control.icon(), contentDescription = label, tint = style.content,
                     modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(18.dp))
                 Text(
                     text = control.formatSliderValue(value),

@@ -2,18 +2,23 @@ package com.huangder.lumibooks.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -21,41 +26,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.ui.theme.AppColors
+import com.huangder.lumibooks.ui.theme.AppRoundedCornerShape
+import com.huangder.lumibooks.ui.theme.AppSpace
 import com.huangder.lumibooks.ui.theme.AppType
+import com.huangder.lumibooks.util.ExternalImportDestination
 
-/** One authorized folder offered as a destination for an externally opened book. */
-data class ExternalImportFolder(
-    val name: String,
-    val treeUri: String
-)
-
-/**
- * Asks how an externally opened book should be stored, but only when an authorized folder is
- * available. Without one the caller keeps copying files into the app without asking.
- */
 @Composable
-fun ExternalImportChoiceDialog(
+internal fun ExternalImportChoiceDialog(
     fileCount: Int,
-    folders: List<ExternalImportFolder>,
-    onCopyIntoApp: () -> Unit,
-    onMoveToFolder: (ExternalImportFolder) -> Unit,
+    folders: List<ExternalImportDestination.Folder>,
+    onChoose: (ExternalImportDestination, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var rememberChoice by rememberSaveable { mutableStateOf(false) }
     val showFolderList = folders.size > 1
 
     LiquidGlassDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 460.dp),
-        shape = AppRoundedCornerShape(32.dp),
+        modifier = Modifier.fillMaxWidth(),
+        animateInHost = true,
         // Keep the backdrop visible through the surface so the dialog reads as real glass.
         contentScrimColor = AppColors.CardBg.copy(alpha = 0.70f)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 22.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(AppSpace.lg),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             AppSheetHeader(title = stringResource(R.string.external_import_title), onClose = onDismiss)
@@ -69,53 +66,59 @@ fun ExternalImportChoiceDialog(
                 fontSize = AppType.Footnote,
                 lineHeight = 19.sp
             )
-            Spacer(Modifier.height(4.dp))
-            if (showFolderList) {
-                if (folders.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(rememberChoice, role = Role.Checkbox) { rememberChoice = it },
+                horizontalArrangement = Arrangement.spacedBy(AppSpace.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LumiCheckbox(checked = rememberChoice, onCheckedChange = null)
+                Column {
                     Text(
-                        text = stringResource(R.string.external_import_choose_folder),
+                        text = stringResource(R.string.external_import_remember),
                         color = AppColors.TextPrimary,
-                        fontSize = AppType.Footnote,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = AppType.BodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.external_import_remember_hint,
+                            stringResource(R.string.settings_title),
+                            stringResource(R.string.title_reading_settings)
+                        ),
+                        color = AppColors.TextSecondary,
+                        fontSize = AppType.Caption
                     )
                 }
-                folders.forEach { folder ->
-                    ExternalImportOption(
-                        title = stringResource(R.string.external_import_move_to_folder, folder.name),
-                        detail = null,
-                        primary = false
-                    ) {
-                        onMoveToFolder(folder)
-                    }
-                }
-                if (folders.size > 1) {
-                    ExternalImportOption(
-                        title = stringResource(R.string.external_import_copy),
-                        detail = stringResource(R.string.external_import_copy_detail),
-                        primary = false
-                    ) {
-                        onCopyIntoApp()
-                    }
-                }
+            }
+            if (showFolderList) {
+                Text(
+                    text = stringResource(R.string.external_import_choose_folder),
+                    color = AppColors.TextPrimary,
+                    fontSize = AppType.Footnote,
+                    fontWeight = FontWeight.SemiBold
+                )
             } else {
-                ExternalImportOption(
-                    title = stringResource(R.string.external_import_copy),
-                    detail = stringResource(R.string.external_import_copy_detail),
-                    primary = true
-                ) {
-                    onCopyIntoApp()
-                }
-                folders.firstOrNull()?.let { folder ->
-                    ExternalImportOption(
-                        title = stringResource(R.string.external_import_move_to_folder, folder.name),
-                        detail = stringResource(R.string.external_import_move_detail),
-                        primary = false
-                    ) {
-                        onMoveToFolder(folder)
-                    }
+                CopyIntoAppOption(primary = true) {
+                    onChoose(ExternalImportDestination.CopyIntoApp, rememberChoice)
                 }
             }
-            Spacer(Modifier.height(2.dp))
+            folders.forEach { folder ->
+                ExternalImportOption(
+                    title = stringResource(R.string.external_import_move_to_folder, folder.name),
+                    detail = if (showFolderList) null else stringResource(R.string.external_import_move_detail),
+                    primary = false
+                ) {
+                    onChoose(folder, rememberChoice)
+                }
+            }
+            if (showFolderList) {
+                CopyIntoAppOption(primary = false) {
+                    onChoose(ExternalImportDestination.CopyIntoApp, rememberChoice)
+                }
+            }
             LiquidGlassTextButton(
                 text = stringResource(R.string.cancel),
                 onClick = onDismiss,
@@ -123,6 +126,16 @@ fun ExternalImportChoiceDialog(
             )
         }
     }
+}
+
+@Composable
+private fun CopyIntoAppOption(primary: Boolean, onClick: () -> Unit) {
+    ExternalImportOption(
+        title = stringResource(R.string.external_import_copy),
+        detail = stringResource(R.string.external_import_copy_detail),
+        primary = primary,
+        onClick = onClick
+    )
 }
 
 @Composable

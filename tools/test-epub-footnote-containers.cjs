@@ -27,6 +27,16 @@ async function verify(flow) {
   const wait = () => new Promise(r => setTimeout(r, 100));
   try {
     const config = {flow, insets:{top:24, bottom:24, left:24, right:24}};
+    const requests = [];
+    const links = [];
+    window.lumiNative.postMessage = message => {
+      if (JSON.parse(message).type === 'link') links.push(message);
+    };
+    window.fetch = async url => {
+      requests.push(url);
+      return new Response('<ol><li id="fn-ch01-001">Chapter note one<a role="doc-backlink">Back</a></li>' +
+        '<li id="fn-ch01-002">Chapter note two</li></ol>');
+    };
     LumiReader.configure(config);
     await wait(); await wait();
     for (const id of ['note1', 'note2', 'notes', 'outer', 'nested']) {
@@ -50,13 +60,24 @@ async function verify(flow) {
     LumiReader.configure({...config, insets:{top:32, bottom:32, left:32, right:32}});
     await wait();
     check(getComputedStyle(document.getElementById('notes')).display === 'none', 'repagination keeps shell hidden');
+    check(!requests.length, 'local notes need no requests');
+    for (const name of ['one', 'two']) {
+      document.getElementById('slice-' + name).click();
+      await wait();
+      check(document.getElementById('lumi-footnote-content')?.textContent === 'Chapter note ' + name,
+        'fragment resolves outside the current TOC slice');
+      LumiReader.dismissFootnote();
+      await wait(); await wait(); await wait();
+    }
+    check(requests.length === 1 && requests[0] === document.baseURI, 'fetch the physical chapter once');
+    check(!links.length && LumiReader.currentLocator().textLength === length, 'no navigation or extra locator text');
     return {checks, passed:true};
   } catch (error) { return {checks, passed:false, error:error.stack}; }
 }
 
 for (const flow of ['paginated', 'scrolled']) {
   const file = path.join(out, flow + '.html');
-  fs.writeFileSync(file, `<!doctype html><html><head><meta charset="utf-8">
+  fs.writeFileSync(file, `<!doctype html><html><head><meta charset="utf-8"><base href="physical.xhtml">
     <style>${constant('READER_CSS')}</style><style>
     body{font:20px/1.5 serif} .duokan-footnote-content{
       border:0px dashed #C108C3;margin:1em 1em .5em 1em;padding:5px!important;
@@ -76,6 +97,8 @@ for (const flow of ['paginated', 'scrolled']) {
     <div id="heading">Publisher heading <aside epub:type="footnote" id="heading-note">Heading note</aside></div>
     <p><a epub:type="noteref" href="#other">[3]</a><a epub:type="noteref" href="#image-note">[4]</a>
     <a epub:type="noteref" href="#heading-note">[5]</a></p></section>
+    <p><sup><a id="slice-one" role="doc-noteref" href="#fn-ch01-001">1</a></sup>
+      <sup><a id="slice-two" role="doc-noteref" href="#fn-ch01-002">2</a></sup></p>
     <pre id="result" style="display:none"></pre>
     <script>window.lumiNative={postMessage:()=>{}};</script><script>${script}</script>
     <script>(${verify.toString()})('${flow}').then(r=>document.getElementById('result').textContent=JSON.stringify(r));</script>

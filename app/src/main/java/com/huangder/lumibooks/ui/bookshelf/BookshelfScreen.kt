@@ -2,6 +2,8 @@
 
 package com.huangder.lumibooks.ui.bookshelf
 
+import com.huangder.lumibooks.ui.components.LiquidGlassFusionGroup
+import com.huangder.lumibooks.ui.home.needsBackupFile
 import com.huangder.lumibooks.ui.components.LumiMorphText
 import com.huangder.lumibooks.ui.bookshelf.spine.SpineArrangement
 import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
@@ -20,8 +22,11 @@ import com.huangder.lumibooks.ui.components.liquidGlassMenuAnchor
 import com.huangder.lumibooks.ui.components.shiftHue
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.huangder.lumibooks.ui.icons.AppIcons
+import com.huangder.lumibooks.ui.icons.LumiSymbols
+import com.huangder.lumibooks.ui.components.FloatingGlass
 
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -104,7 +109,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -114,7 +118,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.zIndex
@@ -130,6 +133,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -197,7 +201,6 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 import androidx.compose.runtime.rememberCoroutineScope
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -321,7 +324,8 @@ fun BookshelfScreen(
     val measureOverlayHeader = Modifier.onSizeChanged { overlayHeaderHeightPx = it.height }
     val overlayTopPadding = remember(density) { { with(density) { overlayHeaderHeightPx.toDp() } } }
     val headerState = key(effectiveLayoutMode, renderedFolderId) { rememberCollapsingPageState() }
-    val headerScroll = remember(headerState) {
+    val motionEnabled = LocalMotionEnabled.current
+    val headerScroll = remember(headerState, motionEnabled) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
                 if (available.y < 0f) Offset(0f, headerState.consumeDelta(available.y)) else Offset.Zero
@@ -332,6 +336,11 @@ fun BookshelfScreen(
                 source: NestedScrollSource
             ): Offset =
                 if (available.y > 0f) Offset(0f, headerState.consumeDelta(available.y)) else Offset.Zero
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                headerState.settleBookshelfHeader(motionEnabled)
+                return Velocity.Zero
+            }
         }
     }
     var isEditing by remember { mutableStateOf(false) }
@@ -401,7 +410,6 @@ fun BookshelfScreen(
             }
         }
     }
-    val motionEnabled = LocalMotionEnabled.current
     val liquidCollectionTopPadding = if (bookshelfHeaderHeightPx > 0) {
         with(density) { bookshelfHeaderHeightPx.toDp() } +
             if (effectiveLayoutMode == BookshelfLayout.CoverFlow && !isEditing) 2.dp else 12.dp
@@ -854,10 +862,10 @@ fun BookshelfScreen(
         }
     }
 
-    val searchBlurProgress by animateFloatAsState(
-        targetValue = if (isSearchActive && !eInkMode) 1f else 0f,
-        animationSpec = if (eInkMode) snap() else tween(if (isSearchActive) 210 else 230),
-        label = "bookshelfSearchBlur"
+    val searchProgress by animateFloatAsState(
+        targetValue = if (isSearchActive) 1f else 0f,
+        animationSpec = if (eInkMode || !motionEnabled) snap() else tween(if (isSearchActive) 210 else 230),
+        label = "bookshelfSearch"
     )
     // Both follow running animations. They are read only where they are drawn (and forwarded to
     // the navigation host from a snapshot flow), so a menu or search animation no longer
@@ -869,12 +877,14 @@ fun BookshelfScreen(
             maxOf(
                 contextMenuState.scrimAlpha.value,
                 folderContextMenuState.scrimAlpha.value,
-                searchBlurProgress,
+                searchProgress,
                 gateMotion.presence
             )
         }
     }
     val reduceTransparency = LocalReduceTransparency.current
+    val blurSearch = !tilesActive && !eInkMode && !reduceTransparency &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val contentBlurRadius: () -> Float = {
         if (eInkMode) {
             0f
@@ -882,7 +892,7 @@ fun BookshelfScreen(
             maxOf(
                 if (reduceTransparency) 0f else 20f * contextMenuState.scrimAlpha.value,
                 if (reduceTransparency) 0f else 20f * folderContextMenuState.scrimAlpha.value,
-                if (tilesActive) 0f else with(density) { 34.dp.toPx() } * searchBlurProgress,
+                if (blurSearch) with(density) { 34.dp.toPx() } * searchProgress else 0f,
                 if (reduceTransparency) 0f else with(density) { 28.dp.toPx() } * gateMotion.presence
             )
         }
@@ -1265,15 +1275,6 @@ fun BookshelfScreen(
                         }
                     }
             )
-            val dimColor = AppColors.WindowBg
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .drawBehind {
-                        val alpha = 0.6f * searchBlurProgress
-                        if (alpha > 0.001f) drawRect(dimColor.copy(alpha = alpha))
-                    }
-            )
         }
 
         if (visibleListing == null && uiState.error == null &&
@@ -1328,6 +1329,8 @@ fun BookshelfScreen(
         ProvideLiquidGlassBackdrop(bookshelfBackdrop.takeIf { isLiquidGlass }) {
             BookshelfSearchOverlay(
                 visible = isSearchActive,
+                shelfBlurred = blurSearch,
+                backgroundProgress = { searchProgress },
                 query = searchQuery,
                 books = uiState.books,
                 tagNamesByBook = tagNamesByBook,
@@ -2465,8 +2468,8 @@ private fun BookshelfTitle(
 private const val BOOKSHELF_SCREEN_TAG = "bookshelf_screen"
 
 /** Edit and More in the title row share this size. */
-private val BookshelfTitleActionSize = 36.dp
-private val BookshelfTitleActionIconSize = 17.dp
+internal val BookshelfTitleActionSize = 36.dp
+private val BookshelfTitleActionIconSize = 20.dp
 
 /** Tile-mode extras for the bookshelf "more" menu; null where the edition has no tiles. */
 internal class BookshelfTileMenuOptions(
@@ -2703,12 +2706,13 @@ private fun BookshelfHeaderActions(
         verticalAlignment = Alignment.CenterVertically
     ) {
         LiquidGlassIconButton(
-            imageVector = AppIcons.DotsThreeVertical,
+            imageVector = LumiSymbols.more,
+            floatingGlass = FloatingGlass.Action,
             contentDescription = stringResource(R.string.more_options),
             onClick = { toggleMenu(menuAnchorBounds) },
-            size = if (layoutMode == BookshelfLayout.CoverFlow) 44.dp else BookshelfTitleActionSize,
-            iconSize = if (layoutMode == BookshelfLayout.CoverFlow) 20.dp else BookshelfTitleActionIconSize,
-            pressFeedbackEnabled = layoutMode == BookshelfLayout.CoverFlow,
+            size = if (layoutMode == BookshelfLayout.CoverFlow) 44.dp else if (isLiquidGlass) 39.dp else BookshelfTitleActionSize,
+            iconSize = BookshelfTitleActionIconSize,
+            pressFeedbackEnabled = isLiquidGlass || layoutMode == BookshelfLayout.CoverFlow,
             contentColor = contentColor,
             normalContainerColor = container,
             liquidContainerColor = AppColors.CardBg,
@@ -2729,7 +2733,7 @@ private fun layoutIcon(layoutMode: Int, compact: Boolean): ImageVector = when {
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
     androidx.compose.material3.ExperimentalMaterial3Api::class)
-private fun BookshelfCapsuleHeader(
+internal fun BookshelfCapsuleHeader(
     allSelected: Boolean,
     filterTabs: List<BookshelfFilterTab>,
     selectedFilter: BookshelfFilter,
@@ -2822,7 +2826,7 @@ private fun BookshelfCapsuleHeader(
                     syncBanner()
                 }
                 Spacer(Modifier.width(8.dp))
-                LiquidGlassIconButton(imageVector = AppIcons.ListBullets,
+                LiquidGlassIconButton(imageVector = LumiSymbols.list,
                     contentDescription = stringResource(R.string.bookshelf_categories_title),
                     onClick = { if (browseAnchorBounds != Rect.Zero) onBrowseFilters(browseAnchorBounds) },
                     size = 44.dp, iconSize = 18.dp, modifier = Modifier.coverFlowEntranceItem(2)
@@ -2837,248 +2841,232 @@ private fun BookshelfCapsuleHeader(
     val headerCapsuleHeight = 48.dp
 
     val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
-    val pinnedTopGapPx = with(LocalDensity.current) { 6.dp.roundToPx() }
-    val titleModifier = if (collapseState == null) {
-        Modifier
-    } else {
-        // Keep the status bar outside the moving title. At full collapse, retain 6 dp
-        // of the title-to-capsule gap so the controls sit just below the status bar.
-        Modifier
-            .clipToBounds()
-            .layout { measurable, constraints ->
-                val title = measurable.measure(constraints)
-                val travel = (title.height - pinnedTopGapPx).coerceAtLeast(0)
-                val offset = (travel * collapseState.progress).roundToInt()
-                layout(title.width, title.height - offset) {
-                    title.placeRelative(0, -offset)
-                }
-            }
-            .onSizeChanged { collapseState.updateTitleHeight((it.height - pinnedTopGapPx).toFloat()) }
-    }
     Column(modifier.fillMaxWidth()) {
         if (collapseState != null) Spacer(Modifier.height(statusTop))
-        Column(titleModifier) {
-            // Row 1: the shared main-tab title (level with Home and Statistics). The book-count summary
-            // is the eyebrow; edit, more and sync sit where Home keeps its avatar.
-            com.huangder.lumibooks.ui.components.MainTabHeader(
-                eyebrow = if (folderPath.isEmpty()) stringResource(R.string.bookshelf_library_summary,
-                    libraryBookCount, libraryFinishedBookCount) else null,
-                includeStatusBar = collapseState == null,
-                trailing = {
-                    Spacer(Modifier.width(6.dp))
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = !isEditing,
-                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = .8f),
-                        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = .8f)
-                    ) {
-                        // Same size and fill as the "more" button beside it.
-                        LiquidGlassIconButton(
-                            imageVector = AppIcons.PencilSimple,
-                            contentDescription = stringResource(R.string.edit),
-                            onClick = onEditToggle,
-                            size = BookshelfTitleActionSize,
-                            iconSize = BookshelfTitleActionIconSize,
-                            pressFeedbackEnabled = false,
-                            contentColor = if (isLiquidGlass) AppColors.TextPrimary else Color.White,
-                            normalContainerColor = AppColors.Accent,
-                            liquidContainerColor = AppColors.CardBg,
-                            liquidScrimColor = AppColors.CardBg.copy(alpha = 0.58f)
-                        )
-                    }
-                    if (!isEditing) {
-                        Spacer(Modifier.width(6.dp))
-                        BookshelfHeaderActions(
-                            layoutMode = layoutMode,
-                            isSyncing = isWebdavSyncing,
-                            onSyncClick = onSyncClick,
-                            onRefreshClick = onRefreshClick,
-                            onLayoutModeChange = onLayoutModeChange,
-                            onCreateFolder = onCreateFolder,
-                            onAddBook = onAddBook,
-                            sortBy = sortBy,
-                            onSortByChange = onSortByChange,
-                            spineSharpCovers = spineSharpCovers,
-                            onSpineSharpCoversChange = onSpineSharpCoversChange,
-                            tileOptions = tileMenuOptions,
-                            onSyncStatusClick = onSyncStatusClick
-                        )
-                    }
+        BookshelfHeaderLayout(
+            collapseState = collapseState,
+            title = { actionSlot ->
+                com.huangder.lumibooks.ui.components.MainTabHeader(
+                    eyebrow = if (folderPath.isEmpty()) stringResource(R.string.bookshelf_library_summary,
+                        libraryBookCount, libraryFinishedBookCount) else null,
+                    includeStatusBar = collapseState == null,
+                    trailing = { if (!isEditing) actionSlot() }
+                ) {
+                    BookshelfTitle(
+                        path = folderPath,
+                        bookCount = libraryBookCount,
+                        finishedBookCount = libraryFinishedBookCount,
+                        onNavigateToFolder = onNavigateToFolder,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    syncBanner()
                 }
-            ) {
-                BookshelfTitle(
-                    path = folderPath,
-                    bookCount = libraryBookCount,
-                    finishedBookCount = libraryFinishedBookCount,
-                    onNavigateToFolder = onNavigateToFolder,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Spacer(Modifier.width(10.dp))
-                syncBanner()
-            }
 
-            Spacer(Modifier.height(12.dp))
-        }
-
-        // Row 2: search and filter (or the editing actions), all one height.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppSpace.lg)
-                .heightIn(min = headerCapsuleHeight)
-        ) {
-            Crossfade(
-                targetState = isEditing,
-                animationSpec = tween(180),
-                modifier = Modifier.fillMaxWidth()
-            ) { editing ->
-                if (editing) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LiquidGlassButton(
-                            onClick = onEditToggle,
-                            tintedColor = AppColors.CardBg.takeUnless { isLiquidGlass },
-                            contentColor = AppColors.TextPrimary,
-                            decorationModifier = Modifier,
-                            modifier = Modifier
-                                .widthIn(min = 88.dp)
-                                .heightIn(min = headerCapsuleHeight)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.done),
-                                maxLines = 1,
-                                softWrap = false,
-                                color = AppColors.TextPrimary,
-                                fontSize = AppType.BodySmall,
-                                fontWeight = FontWeight.SemiBold
+                Spacer(Modifier.height(12.dp))
+            },
+            actions = {
+                if (!isEditing) {
+                    LiquidGlassFusionGroup {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LiquidGlassIconButton(
+                                imageVector = LumiSymbols.edit,
+                                floatingGlass = FloatingGlass.Action,
+                                contentDescription = stringResource(R.string.edit),
+                                onClick = onEditToggle,
+                                size = if (isLiquidGlass) 39.dp else BookshelfTitleActionSize,
+                                iconSize = BookshelfTitleActionIconSize,
+                                pressFeedbackEnabled = isLiquidGlass,
+                                contentColor = if (isLiquidGlass) AppColors.TextPrimary else Color.White,
+                                normalContainerColor = AppColors.Accent,
+                                liquidContainerColor = AppColors.CardBg,
+                                liquidScrimColor = AppColors.CardBg.copy(alpha = 0.58f)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            BookshelfHeaderActions(
+                                layoutMode = layoutMode,
+                                isSyncing = isWebdavSyncing,
+                                onSyncClick = onSyncClick,
+                                onRefreshClick = onRefreshClick,
+                                onLayoutModeChange = onLayoutModeChange,
+                                onCreateFolder = onCreateFolder,
+                                onAddBook = onAddBook,
+                                sortBy = sortBy,
+                                onSortByChange = onSortByChange,
+                                spineSharpCovers = spineSharpCovers,
+                                onSpineSharpCoversChange = onSpineSharpCoversChange,
+                                tileOptions = tileMenuOptions,
+                                onSyncStatusClick = onSyncStatusClick
                             )
                         }
-                        LiquidGlassIconButton(
-                            imageVector = AppIcons.Trash,
-                            contentDescription = stringResource(R.string.delete),
-                            onClick = onDeleteSelected,
-                            enabled = selectedCount > 0,
-                            size = 46.dp,
-                            iconSize = 21.dp,
-                            contentColor = Color.White,
-                            normalContainerColor = AppColors.Destructive,
-                            liquidContainerColor = AppColors.Destructive,
-                            liquidScrimColor = Color(0xB8D92D3A)
-                        )
-                        LiquidGlassIconButton(
-                            imageVector = AppIcons.Tag,
-                            contentDescription = stringResource(R.string.tag_sheet_title),
-                            onClick = onTagSelected,
-                            enabled = selectedCount > 0,
-                            size = 46.dp,
-                            iconSize = 21.dp,
-                            contentColor = AppColors.TextPrimary,
-                            normalContainerColor = AppColors.CardBg,
-                            liquidContainerColor = AppColors.CardBg,
-                            liquidScrimColor = AppColors.CardBg.copy(alpha = 0.58f)
-                        )
-                        LiquidGlassIconButton(
-                            imageVector = AppIcons.EyeSlash,
-                            contentDescription = stringResource(R.string.hidden_library_hide),
-                            onClick = onHideSelected,
-                            enabled = selectedCount > 0,
-                            size = 46.dp,
-                            iconSize = 21.dp,
-                            contentColor = AppColors.TextPrimary,
-                            normalContainerColor = AppColors.CardBg,
-                            liquidContainerColor = AppColors.CardBg,
-                            liquidScrimColor = AppColors.CardBg.copy(alpha = 0.58f)
-                        )
-                        BookshelfSelectionMoreButton(
-                            enabled = selectedCount > 0,
-                            onMoveSelected = onMoveSelected,
-                            onRepairMetadata = onRepairMetadata,
-                            onExportSelected = onExportSelected
-                        )
                     }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BookshelfSearchLauncher(
-                            onClick = onSearchClick,
-                            onBoundsChanged = onSearchBoundsChanged,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        BookshelfFilterCapsule(
-                            selectedLabel = selectedLabel,
-                            expanded = filterExpanded,
-                            arrowRotation = arrowRotation,
-                            height = headerCapsuleHeight,
-                            onBrowseAnchor = { browseAnchorBounds = it },
-                            onFilterAnchor = { filterAnchorBounds = it },
-                            onFilterClick = {
-                                if (filterExpanded) {
-                                    menuHost?.dismiss()
-                                } else if (menuHost != null && filterAnchorBounds != Rect.Zero) {
-                                    filterExpanded = true
-                                    menuHost.show(
-                                        LiquidGlassMenuSpec(
-                                            anchorBounds = filterAnchorBounds,
-                                            width = 176.dp,
-                                            maxVisibleItems = 8,
-                                            onDismiss = { filterExpanded = false },
-                                            items = filterTabs.map { tab ->
-                                                LiquidGlassMenuItem(
-                                                    label = tab.label,
-                                                    selected = tab.filter == selectedFilter,
-                                                    onClick = { onFilterSelected(tab.filter) }
-                                                )
-                                            }
-                                        )
+                }
+            },
+            controls = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppSpace.lg)
+                        .heightIn(min = headerCapsuleHeight)
+                ) {
+                    Crossfade(
+                        targetState = isEditing,
+                        animationSpec = tween(180),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { editing ->
+                        if (editing) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LiquidGlassButton(
+                                    onClick = onEditToggle,
+                                    tintedColor = AppColors.CardBg.takeUnless { isLiquidGlass },
+                                    contentColor = AppColors.TextPrimary,
+                                    decorationModifier = Modifier,
+                                    modifier = Modifier
+                                        .widthIn(min = 88.dp)
+                                        .heightIn(min = headerCapsuleHeight)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.done),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        color = AppColors.TextPrimary,
+                                        fontSize = AppType.BodySmall,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                            },
-                            onBrowseClick = { if (browseAnchorBounds != Rect.Zero) onBrowseFilters(browseAnchorBounds) }
+                                LiquidGlassIconButton(
+                                    imageVector = AppIcons.Trash,
+                                    contentDescription = stringResource(R.string.delete),
+                                    onClick = onDeleteSelected,
+                                    enabled = selectedCount > 0,
+                                    size = 46.dp,
+                                    iconSize = 21.dp,
+                                    contentColor = Color.White,
+                                    normalContainerColor = AppColors.Destructive,
+                                    liquidContainerColor = AppColors.Destructive,
+                                    liquidScrimColor = Color(0xB8D92D3A)
+                                )
+                                LiquidGlassIconButton(
+                                    imageVector = AppIcons.Tag,
+                                    contentDescription = stringResource(R.string.tag_sheet_title),
+                                    onClick = onTagSelected,
+                                    enabled = selectedCount > 0,
+                                    size = 46.dp,
+                                    iconSize = 21.dp,
+                                    contentColor = AppColors.TextPrimary,
+                                    normalContainerColor = AppColors.CardBg,
+                                    liquidContainerColor = AppColors.CardBg,
+                                    liquidScrimColor = AppColors.CardBg.copy(alpha = 0.58f)
+                                )
+                                LiquidGlassIconButton(
+                                    imageVector = AppIcons.EyeSlash,
+                                    contentDescription = stringResource(R.string.hidden_library_hide),
+                                    onClick = onHideSelected,
+                                    enabled = selectedCount > 0,
+                                    size = 46.dp,
+                                    iconSize = 21.dp,
+                                    contentColor = AppColors.TextPrimary,
+                                    normalContainerColor = AppColors.CardBg,
+                                    liquidContainerColor = AppColors.CardBg,
+                                    liquidScrimColor = AppColors.CardBg.copy(alpha = 0.58f)
+                                )
+                                BookshelfSelectionMoreButton(
+                                    enabled = selectedCount > 0,
+                                    onMoveSelected = onMoveSelected,
+                                    onRepairMetadata = onRepairMetadata,
+                                    onExportSelected = onExportSelected
+                                )
+                            }
+                        } else {
+                            LiquidGlassFusionGroup {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BookshelfSearchLauncher(
+                                        onClick = onSearchClick,
+                                        onBoundsChanged = onSearchBoundsChanged,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    BookshelfFilterCapsule(
+                                        selectedLabel = selectedLabel,
+                                        expanded = filterExpanded,
+                                        arrowRotation = arrowRotation,
+                                        height = headerCapsuleHeight,
+                                        onBrowseAnchor = { browseAnchorBounds = it },
+                                        onFilterAnchor = { filterAnchorBounds = it },
+                                        onFilterClick = {
+                                            if (filterExpanded) {
+                                                menuHost?.dismiss()
+                                            } else if (menuHost != null && filterAnchorBounds != Rect.Zero) {
+                                                filterExpanded = true
+                                                menuHost.show(
+                                                    LiquidGlassMenuSpec(
+                                                        anchorBounds = filterAnchorBounds,
+                                                        width = 176.dp,
+                                                        maxVisibleItems = 8,
+                                                        onDismiss = { filterExpanded = false },
+                                                        items = filterTabs.map { tab ->
+                                                            LiquidGlassMenuItem(
+                                                                label = tab.label,
+                                                                selected = tab.filter == selectedFilter,
+                                                                onClick = { onFilterSelected(tab.filter) }
+                                                            )
+                                                        }
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onBrowseClick = { if (browseAnchorBounds != Rect.Zero) onBrowseFilters(browseAnchorBounds) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            selection = {
+                AnimatedVisibility(visible = isEditing) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppSpace.lg, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LumiMorphText(
+                            text = stringResource(R.string.selected_books_count_compact, selectedCount),
+                            color = AppColors.TextSecondary,
+                            fontSize = AppType.Caption,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
                         )
+                        LiquidGlassButton(
+                            onClick = onSelectAll,
+                            tintedColor = AppColors.Accent,
+                            contentColor = AppColors.OnAccent,
+                            prominentShadow = false,
+                            modifier = Modifier.heightIn(min = 40.dp)
+                        ) {
+                            LumiMorphText(
+                                text = stringResource(if (allSelected) R.string.selection_deselect_all else R.string.select_all),
+                                color = AppColors.OnAccent,
+                                fontSize = AppType.BodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
-        }
-
-        AnimatedVisibility(visible = isEditing) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = AppSpace.lg, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LumiMorphText(
-                    text = stringResource(R.string.selected_books_count_compact, selectedCount),
-                    color = AppColors.TextSecondary,
-                    fontSize = AppType.Caption,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                LiquidGlassButton(
-                    onClick = onSelectAll,
-                    tintedColor = AppColors.Accent,
-                    contentColor = AppColors.OnAccent,
-                    prominentShadow = false,
-                    modifier = Modifier.heightIn(min = 40.dp)
-                ) {
-                    LumiMorphText(
-                        text = stringResource(if (allSelected) R.string.selection_deselect_all else R.string.select_all),
-                        color = AppColors.OnAccent,
-                        fontSize = AppType.BodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+        )
         Spacer(Modifier.height(14.dp))
     }
 }
@@ -3097,7 +3085,7 @@ private fun BookshelfSelectionMoreButton(
     val exportLabel = stringResource(R.string.book_export_action)
 
     LiquidGlassIconButton(
-        imageVector = AppIcons.DotsThreeVertical,
+        imageVector = LumiSymbols.more,
         contentDescription = stringResource(R.string.more_options),
         onClick = {
             if (anchorBounds != Rect.Zero) {
@@ -3159,7 +3147,9 @@ private fun BookshelfFilterCapsule(
         expressive -> scheme.onSecondaryContainer
         else -> AppColors.TextPrimary
     }
+    val glass = LocalAppTheme.current == "liquid_glass"
     LiquidGlassSurface(
+        floatingGlass = FloatingGlass.Filter,
         controlEdge = true,
         shape = if (expressive) MaterialTheme.shapes.large else CircleShape,
         fallbackColor = background,
@@ -3195,7 +3185,7 @@ private fun BookshelfFilterCapsule(
                 )
                 Spacer(Modifier.width(6.dp))
                 ControlIcon(
-                    imageVector = AppIcons.CaretDown,
+                    imageVector = LumiSymbols.down,
                     contentDescription = null,
                     tint = foreground,
                     modifier = Modifier
@@ -3203,7 +3193,10 @@ private fun BookshelfFilterCapsule(
                         .graphicsLayer { rotationZ = arrowRotation }
                 )
             }
-            Box(Modifier.width(1.dp).height(22.dp).background(AppColors.Divider))
+            Box(
+                if (glass) Modifier.width(0.5.dp).height(20.dp).background(foreground.copy(alpha = 0.13f))
+                else Modifier.width(1.dp).height(22.dp).background(AppColors.Divider)
+            )
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -3216,10 +3209,10 @@ private fun BookshelfFilterCapsule(
                 contentAlignment = Alignment.Center
             ) {
                 ControlIcon(
-                    imageVector = AppIcons.ListBullets,
+                    imageVector = LumiSymbols.list,
                     contentDescription = stringResource(R.string.bookshelf_categories_title),
                     tint = foreground,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
@@ -3315,7 +3308,7 @@ private val BookshelfFilterSaver = androidx.compose.runtime.saveable.Saver<Books
     restore = { BookshelfFilter.decode(it) }
 )
 
-private data class BookshelfFilterTab(
+internal data class BookshelfFilterTab(
     val filter: BookshelfFilter,
     val label: String
 )
@@ -3633,7 +3626,7 @@ private fun BookGridItem(
         )
         if (book.isMissing) {
             Text(
-                text = stringResource(R.string.book_file_unavailable),
+                text = stringResource(if (book.needsBackupFile) R.string.backup_file_missing else R.string.book_file_unavailable),
                 fontSize = AppType.Caption,
                 color = AppColors.Destructive,
                 maxLines = 1,

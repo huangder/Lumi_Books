@@ -15,8 +15,8 @@ import androidx.compose.ui.platform.LocalView
 
 /**
  * Runtime capability used to keep Liquid Glass out of unsupported surfaces.
- * API 31 is the first Android release with the RenderEffect primitive that
- * Backdrop uses for the real blur path. The HDR flag is intentionally
+ * Older GPUs use the downsampled Backdrop blur. RenderEffect starts at
+ * API 31, and shader refraction at API 33. The HDR flag is intentionally
  * independent: a non-HDR display can still render Liquid Glass normally.
  */
 data class LiquidGlassCapability(
@@ -30,14 +30,17 @@ fun effectiveAppTheme(appTheme: String, capability: LiquidGlassCapability): Stri
     else appTheme
 
 fun detectLiquidGlassCapability(view: View, eInkMode: Boolean = false): LiquidGlassCapability {
-    if (eInkMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+    if (eInkMode || !view.isHardwareAccelerated) {
         return LiquidGlassCapability(supported = false, hdrSupported = false)
     }
 
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        return LiquidGlassCapability(supported = true, hdrSupported = false)
+    }
     val renderEffectAvailable = runCatching {
         RenderEffect.createBlurEffect(1f, 1f, Shader.TileMode.CLAMP)
     }.isSuccess
-    val supported = view.isHardwareAccelerated && renderEffectAvailable
+    val supported = renderEffectAvailable
     // Android 15 is the first release that lets the app request limited HDR headroom.
     // On older releases COLOR_MODE_HDR tone-maps the entire window, which can dim SDR
     // content and produce banding on some OEM pipelines. Keep Liquid Glass available

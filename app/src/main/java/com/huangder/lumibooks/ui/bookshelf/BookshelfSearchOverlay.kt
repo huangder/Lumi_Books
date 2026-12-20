@@ -6,6 +6,8 @@ import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.MaterialTheme
 import com.huangder.lumibooks.ui.icons.AppIcons
+import com.huangder.lumibooks.ui.icons.LumiSymbols
+import com.huangder.lumibooks.ui.components.FloatingGlass
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -69,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -129,6 +132,7 @@ internal fun BookshelfSearchLauncher(
     val shape = if (expressive) MaterialTheme.shapes.large else CircleShape
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass"
     LiquidGlassSurface(
+        floatingGlass = FloatingGlass.Search,
         controlEdge = true,
         shape = shape,
         fallbackColor = when {
@@ -168,10 +172,10 @@ internal fun BookshelfSearchLauncher(
                 modifier = Modifier.weight(1f)
             )
             ControlIcon(
-                imageVector = AppIcons.MagnifyingGlass,
+                imageVector = LumiSymbols.search,
                 contentDescription = stringResource(R.string.search),
                 tint = if (expressive) scheme.primary else AppColors.TextPrimary,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -180,6 +184,8 @@ internal fun BookshelfSearchLauncher(
 @Composable
 internal fun BookshelfSearchOverlay(
     visible: Boolean,
+    shelfBlurred: Boolean,
+    backgroundProgress: () -> Float,
     query: String,
     books: List<Book>,
     tagNamesByBook: Map<String, List<String>>,
@@ -255,6 +261,8 @@ internal fun BookshelfSearchOverlay(
         }
     }
 
+    // Cover the entire shelf even when the results only fill the first few rows.
+    val background = AppColors.WindowBg.copy(alpha = if (shelfBlurred) 0.6f else 1f)
     AnimatedVisibility(
         visible = visible,
         enter = if (reduceMotion) {
@@ -264,7 +272,9 @@ internal fun BookshelfSearchOverlay(
             fadeIn(tween(150))
         },
         exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(durationMillis = 70, delayMillis = 245)),
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize().drawBehind {
+            drawRect(background, alpha = backgroundProgress())
+        }
     ) {
         Box(
             modifier = Modifier
@@ -402,6 +412,7 @@ private fun ActiveBookshelfSearchField(
     // the filter capsule beside it.
     Box(modifier.fillMaxWidth().height(62.dp).onGloballyPositioned(onPositioned)) {
     LiquidGlassSurface(
+        floatingGlass = FloatingGlass.Search,
         controlEdge = true,
         shape = shape,
         fallbackColor = AppColors.CardBg,
@@ -459,7 +470,7 @@ private fun ActiveBookshelfSearchField(
                     }
                     Spacer(Modifier.width(12.dp))
                     ControlIcon(
-                        imageVector = AppIcons.MagnifyingGlass,
+                        imageVector = LumiSymbols.search,
                         contentDescription = stringResource(R.string.search),
                         tint = AppColors.TextPrimary,
                         modifier = Modifier.size(27.dp)

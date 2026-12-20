@@ -139,11 +139,14 @@ private fun darkAppColorScheme(accentArgb: Int, lightAccentArgb: Int) = DarkColo
     inversePrimary = Color(lightAccentArgb)
 )
 
+internal val LocalShowBottomBarLabels = androidx.compose.runtime.compositionLocalOf { true }
+
 @Composable
 fun EBookReaderTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     appTheme: String = "lumi",
+    showBottomBarLabels: Boolean = true,
     appUiIconStyle: AppUiIconStyle = AppUiIconStyle.DEFAULT,
     appAccentColor: String = DEFAULT_APP_ACCENT_HEX,
     reduceTransparencyEnabled: Boolean = LocalReduceTransparency.current,
@@ -240,6 +243,7 @@ fun EBookReaderTheme(
         LocalUseMaterial3Theme provides effectiveDynamicColor,
         LocalAppTheme provides effectiveAppTheme,
         LocalAppThemeVariant provides appTheme,
+        LocalShowBottomBarLabels provides showBottomBarLabels,
         LocalAppUiIconStyle provides appUiIconStyle,
         LocalAppAccentHex provides normalizedAccentHex,
         LocalAppAccentColor provides effectiveAccentColor,

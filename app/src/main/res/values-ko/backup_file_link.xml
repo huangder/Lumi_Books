@@ -1,0 +1,7 @@
+<resources>
+    <string name="backup_file_choose">도서 파일 연결</string>
+    <string name="backup_file_message">독서 기록이 보존되어 있습니다. 원래 %1$s 파일을 선택하면 앱에 복사하여 연결합니다. 다른 판본에서는 책갈피와 메모 위치가 달라질 수 있습니다.</string>
+    <string name="backup_file_attached">도서 파일을 연결했습니다</string>
+    <string name="backup_file_failed">파일을 연결할 수 없습니다. 같은 형식의 읽을 수 있는 도서 파일을 선택하세요.</string>
+    <string name="backup_file_missing">원본 파일 없음</string>
+</resources>

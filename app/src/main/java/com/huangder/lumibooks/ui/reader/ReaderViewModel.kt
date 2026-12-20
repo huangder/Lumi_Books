@@ -5935,7 +5935,7 @@ class ReaderViewModel @Inject constructor(
         val replacementKey = replacementProgram.cacheKey
         val spacingOverride = state.activeThemeSettingsForMode(activeReaderThemeDark).publisherParagraphSpacingOverride
         return paginationHash(state.paginationContentKey() + "|gap=$spacingOverride|" + styles +
-            if (replacementKey.isEmpty()) "" else "|replacement:$replacementKey")
+            if (replacementKey.isEmpty()) "" else "|replacement-v2:$replacementKey")
     }
 
     internal suspend fun indexBookPages(generation: Long, countMissing: Boolean = true) = kotlinx.coroutines.coroutineScope {
@@ -6183,7 +6183,11 @@ class ReaderViewModel @Inject constructor(
             replacement.styledDisplay(aligned)
         } else aligned
         if (trackReplacement != null) return display
-        val styledDisplay = applyHighlightRuleStyles(index, display)
+        // Width-less text queries (search, notes, TTS) need the actual empty result.
+        val text = if (frameworkDrawsText || contentWidthPx != null || backgroundPagination) {
+            display.forReplacedChapterLayout(txtReplacement ?: replacement)
+        } else display
+        val styledDisplay = applyHighlightRuleStyles(index, text)
         val punctuated = formatReaderPunctuation(styledDisplay, state.punctuationWidth)
         // 竖排由独立排版器逐字度量，不识别横排标点挤压 span。
         if (state.readerWritingMode.isVertical) return punctuated

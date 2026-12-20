@@ -252,6 +252,7 @@ private class DrawBackdropNode(
         }
 
     private var graphicsLayer: GraphicsLayer? = null
+    private var legacyBlur: GraphicsLayer? = null
 
     private val layoutLayerBlock: GraphicsLayerScope.() -> Unit = {
         clip = true
@@ -315,7 +316,33 @@ private class DrawBackdropNode(
             layer.topLeft =
                 if (padding != 0f) IntOffset(-padding.toInt(), -padding.toInt())
                 else IntOffset.Zero
-            drawLayer(layer)
+            val low = legacyBlur
+            if (low == null) {
+                drawLayer(layer)
+            } else {
+                // Pre-S: two filtered reductions followed by bilinear reconstruction.
+                // Force rasterization at each level, otherwise HWUI can cancel the
+                // inverse transforms and replay the original sharp display list.
+                val factor = (1f / (density * 3.5f)).coerceIn(0.0625f, 0.18f)
+                val target = IntSize(
+                    kotlin.math.ceil(logicalSize.width * factor).toInt().coerceAtLeast(1),
+                    kotlin.math.ceil(logicalSize.height * factor).toInt().coerceAtLeast(1)
+                )
+                recordLayer(low, size = target) {
+                    val canvas = drawContext.canvas
+                    canvas.save()
+                    try {
+                        canvas.scale(factor, factor)
+                        drawLayer(layer)
+                    } finally {
+                        canvas.restore()
+                    }
+                }
+                low.pivotOffset = Offset.Zero
+                low.scaleX = 1f / factor
+                low.scaleY = 1f / factor
+                drawLayer(low)
+            }
         }
     }
 
@@ -330,7 +357,7 @@ private class DrawBackdropNode(
     }
 
     override fun ContentDrawScope.draw() {
-        val scale = normalizedSamplingScale(currentValueOf(LocalBackdropSamplingScale))
+        val scale = if (legacyBlur != null) 0.35f else normalizedSamplingScale(currentValueOf(LocalBackdropSamplingScale))
         val scaleChanged = scale != effectScope.samplingScale
         effectScope.samplingScale = scale
         if (effectScope.update(this) || scaleChanged) {
@@ -389,6 +416,11 @@ private class DrawBackdropNode(
     override fun onAttach() {
         val graphicsContext = requireGraphicsContext()
         graphicsLayer = graphicsContext.createGraphicsLayer()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            val offscreen = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen
+            graphicsLayer?.compositingStrategy = offscreen
+            legacyBlur = graphicsContext.createGraphicsLayer().apply { compositingStrategy = offscreen }
+        }
 
         observeEffects()
     }
@@ -400,6 +432,8 @@ private class DrawBackdropNode(
             graphicsLayer = null
         }
 
+        legacyBlur?.let { graphicsContext.releaseGraphicsLayer(it) }
+        legacyBlur = null
         effectScope.reset()
         layoutCoordinates = null
         exportedBackdrop?.layerCoordinates = null

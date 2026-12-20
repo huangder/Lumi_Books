@@ -34,6 +34,11 @@ internal class ReplacementFormattingEdits {
 internal fun BookFormat?.supportsReplacementRules(): Boolean =
     this == BookFormat.TXT || this == BookFormat.EPUB || this == BookFormat.MOBI
 
+// Page slots and continuous scrolling treat zero-length text as a failed load.
+// Keep the blank page addressable without changing the replacement or its offsets.
+internal fun CharSequence.forReplacedChapterLayout(replacement: ReplacementResult?): CharSequence =
+    if (isEmpty() && replacement?.offsets?.changed == true) " " else this
+
 internal fun ReplacementResult.styledDisplay(text: CharSequence): CharSequence {
     if (!offsets.changed) return text
     if (text !is Spanned) return display

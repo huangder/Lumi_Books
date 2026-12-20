@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity as Item
 import com.huangder.lumibooks.ui.space.rememberSpaceColors
 import org.junit.Assert.*
@@ -50,6 +51,56 @@ class SpaceWallStressTest {
         compose.runOnIdle {
             assertNull(interaction.poppedId)
             assertEquals(1f, interaction.pop.value, 0f)
+        }
+    }
+
+    @Test fun smallPansShareCullingBoundsAndLargeOffsetsNeverClipVisibleItems() {
+        val size = IntSize(1080, 2400)
+        val start = wallWindow(Offset(110f, 110f), size, 3f)
+        repeat(90) {
+            assertEquals(start, wallWindow(Offset(110f + it, 110f + it), size, 3f))
+        }
+        for (ppu in listOf(.25f, 1f, 2.75f, 12f)) {
+            for (x in -10000..10000 step 67) {
+                val origin = Offset(x.toFloat(), -x / 2f)
+                val bounds = wallWindow(origin, size, ppu)
+                assertTrue(bounds.left <= -origin.x / ppu && bounds.top <= -origin.y / ppu)
+                assertTrue(bounds.right >= (size.width - origin.x) / ppu)
+                assertTrue(bounds.bottom >= (size.height - origin.y) / ppu)
+            }
+        }
+    }
+
+    @Test fun pinchOverAnotherItemHonorsSelectionInEditMode() {
+        val items = listOf(60f, 150f).mapIndexed { i, x ->
+            Item("$i", Item.TYPE_TEXT, x = x, y = 150f, text = "Entry $i",
+                rotation = 0f, z = i, createdAt = 1, styleJson = """{"w":80,"h":80}""")
+        }
+        val camera = WallCamera().apply { offset = Offset.Zero }
+        val interaction = WallInteraction().apply { editMode = true }
+        val commits = mutableListOf<String>()
+        val actions = WallActions({}, {}, {}, { id, _ -> commits += id }, { fail("unexpected deletion") })
+        compose.setContent {
+            WallCanvas(items, emptyMap(), rememberSpaceColors(), camera, interaction, { 1f },
+                actions, Modifier.size(300.dp, 300.dp).testTag("wall"))
+        }
+        fun pinchOverSecond() = compose.onNodeWithTag("wall").performTouchInput {
+            pinch(percentOffset(.45f, .5f), percentOffset(.55f, .5f), percentOffset(.30f, .5f), percentOffset(.70f, .5f))
+        }
+        pinchOverSecond()
+        compose.runOnIdle {
+            assertTrue(camera.scale > 1f)
+            assertTrue(commits.isEmpty())
+            camera.offset = Offset.Zero
+            camera.scale = 1f
+            interaction.selectedId = "0"
+        }
+        pinchOverSecond()
+        compose.runOnIdle {
+            assertEquals(1f, camera.scale, 0f)
+            assertEquals(listOf("0"), commits)
+            assertTrue(interaction.transformOf(items[0]).scale > 1f)
+            assertEquals(1f, interaction.transformOf(items[1]).scale, 0f)
         }
     }
 

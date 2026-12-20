@@ -131,12 +131,20 @@ internal fun settingsSearchCatalog(
     page(R.string.rules_toc, RuleManagement.TOC, Icon.Reading, Tile.Orange, "mu lu gui ze", reading)
     page(R.string.rules_highlight, RuleManagement.HIGHLIGHT, Icon.Reading, Tile.Orange, "gao liang gui ze", reading)
 
+    reading.section(R.string.external_import_title, "reading_import", "dao ru wai bu shu ji")
+    reading.row(
+        R.string.external_import_method, "dao ru fang shi | ji zhu ben ci xuan ze",
+        context.getString(R.string.external_import_remember), context.getString(R.string.external_import_ask),
+        "记住本次选择", "Remember my choice"
+    )
+
     val display = page(R.string.category_display, "display", Icon.Display, Tile.Blue, "xian shi yu wai guan")
     display.section(R.string.settings_section_app_appearance, "display_appearance", "ying yong wai guan")
     display.row(R.string.label_app_theme, "ying yong zhu ti")
     if (showAccentColor) display.row(R.string.label_app_accent_color, "zhu ti se | qiang diao se")
     display.row(R.string.label_dark_mode, "shen se mo shi | an se mo shi | ye jian mo shi", "深色模式", "夜间模式", "夜間模式", "Dark mode")
     page(R.string.icon_style_title, "icon_style", Icon.Display, Tile.Blue, "ying yong tu biao", display)
+    display.row(R.string.show_bottom_bar_labels, "xian shi di lan biao qian")
     display.row(R.string.app_ui_icon_style_title, "jie mian tu biao yang shi")
     display.section(R.string.settings_section_app_fonts, "display_fonts", "ying yong zi ti | zi ti")
     display.row(R.string.label_global_font, "quan ju zi ti | zi ti")
@@ -146,6 +154,7 @@ internal fun settingsSearchCatalog(
     )
     display.section(R.string.settings_section_startup_bookshelf, "display_startup", "qi dong yu shu jia")
     display.row(R.string.label_startup_screen, "qi dong ye mian")
+    display.row(R.string.space_haptics_enabled, "space chu gan fan kui", "震动", "振动", "震動", "振動", "haptics", "vibration")
     display.row(R.string.cover_reading_progress_enabled, "feng mian yue du jin du")
     display.row(R.string.label_splash_screen, "qi dong ping | kai ping dong hua")
     display.row(R.string.label_e_ink_mode, "mo shui ping mo shi | dian zi mo shui", "E Ink", "電子紙")
@@ -176,6 +185,7 @@ internal fun settingsSearchCatalog(
     storage.row(R.string.clear_external_tts_cache, "qing chu ting shu huan cun | qing chu tts huan cun")
     storage.row(R.string.clear_all_data, "qing chu suo you shu ju")
     val backup = page(R.string.category_backup, "backup", Icon.Backup, Tile.Teal, "bei fen yu hui fu | bei fen yu huan yuan")
+    backup.row(R.string.backup_contents_title, "bei fen nei rong | fen lei bei fen | 分类备份 | backup categories")
     backup.row(R.string.backup_data_action, "bei fen shu ju")
     backup.row(R.string.restore_data_action, "hui fu shu ju | huan yuan shu ju")
     backup.row(R.string.scheduled_backup, "ding shi ben di bei fen | zi dong bei fen | auto backup")

@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +94,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,6 +105,8 @@ import com.huangder.lumibooks.domain.model.Book
 import com.huangder.lumibooks.ui.animation.bookCoverMemoryCacheKey
 import com.huangder.lumibooks.ui.icons.AppIcons
 import com.huangder.lumibooks.ui.space.SpaceColors
+import com.huangder.lumibooks.ui.space.spaceWaveItem
+import com.huangder.lumibooks.ui.space.stickers.drawerLiftScale
 import com.huangder.lumibooks.ui.space.stickers.DieCutSticker
 import com.huangder.lumibooks.ui.space.stickers.DefaultPeelDirection
 import com.huangder.lumibooks.ui.space.stickers.peelDirection
@@ -115,6 +119,8 @@ import com.huangder.lumibooks.ui.theme.resolveAppFontFamily
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -208,7 +214,7 @@ class WallInteraction {
             if (poppedId != id) return
             when {
                 !motion -> pop.snapTo(1f)
-                fromLift || id.startsWith("sticker-") || id.startsWith("cover-") -> pop.animateTo(1f, tween(PEEL_DOWN_MS))
+                fromLift || id.startsWith("sticker-") || id.startsWith("cover-") || id.startsWith("note-") -> pop.animateTo(1f, tween(PEEL_DOWN_MS))
                 else -> pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 380f))
             }
         } finally {
@@ -296,10 +302,8 @@ fun WallCanvas(
 
     // A drop is persisted asynchronously; forget the override once the row agrees with it.
     LaunchedEffect(items) {
-        val byId = items.associateBy { it.id }
-        for (id in interaction.pending.keys.toList()) {
-            val row = byId[id]
-            val t = interaction.pending[id] ?: continue
+        for ((id, t) in interaction.pending.toMap()) {
+            val row = items.firstOrNull { it.id == id }
             if (row == null || (abs(row.x - t.x) < 0.01f && abs(row.y - t.y) < 0.01f &&
                     abs(row.rotation - t.rotation) < 0.01f && abs(row.scale - t.scale) < 0.001f)
             ) interaction.pending.remove(id)
@@ -334,23 +338,31 @@ fun WallCanvas(
             WallEntry(index, row, hypot(w, h) / 2f + 32f)
         }
     }
-    val inView by remember(entries, view, density, interaction) {
-        derivedStateOf {
+    val window by remember(view, density) {
+        derivedStateOf(structuralEqualityPolicy()) {
             val size = view.size
-            if (entries.size <= 40) entries
-            else if (size == IntSize.Zero || view.screenOffset() == Offset.Unspecified) emptyList()
-            else {
-                val start = view.toWall(Offset.Zero, density.density)
-                val end = view.toWall(Offset(size.width.toFloat(), size.height.toFloat()), density.density)
-                entries.filter { entry ->
-                    val row = entry.row
-                    if (row.id == interaction.liftedId || row.id == interaction.poppedId) true
-                    else {
-                        val t = interaction.pending[row.id]
-                        val padding = entry.radius * (t?.scale ?: row.scale) * 1.15f + 160f
-                        (t?.x ?: row.x) in (start.x - padding)..(end.x + padding) &&
-                            (t?.y ?: row.y) in (start.y - padding)..(end.y + padding)
-                    }
+            val origin = view.screenOffset()
+            if (size == IntSize.Zero || origin == Offset.Unspecified) null
+            else wallWindow(origin, size, view.screenScale() * density.density)
+        }
+    }
+    val inView by remember(entries, view, density, interaction) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            if (entries.size <= 40) return@derivedStateOf entries
+            val bounds = window ?: return@derivedStateOf emptyList()
+            val lifted = interaction.liftedId
+            val popped = interaction.poppedId
+            val pending = interaction.pending.toMap()
+            entries.filter { entry ->
+                val row = entry.row
+                if (row.id == lifted || row.id == popped) true
+                else {
+                    val t = pending[row.id]
+                    val padding = entry.radius * (t?.scale ?: row.scale) * 1.15f
+                    val x = t?.x ?: row.x
+                    val y = t?.y ?: row.y
+                    x >= bounds.left - padding && x <= bounds.right + padding &&
+                        y >= bounds.top - padding && y <= bounds.bottom + padding
                 }
             }
         }
@@ -447,6 +459,16 @@ private fun TrashCan(interaction: WallInteraction, colors: SpaceColors, modifier
     }
 }
 
+// Round outwards in wall units. Small moves reuse the same set of preloaded items
+// while the actual layer transform and hit testing stay pixel-precise.
+internal fun wallWindow(origin: Offset, size: IntSize, pixelsPerUnit: Float): IntRect {
+    val step = 128
+    val preload = 96
+    fun lower(px: Float) = floor(px / pixelsPerUnit / step).toInt() * step - preload
+    fun upper(px: Float) = ceil(px / pixelsPerUnit / step).toInt() * step + preload
+    return IntRect(lower(-origin.x), lower(-origin.y), upper(size.width - origin.x), upper(size.height - origin.y))
+}
+
 private data class WallEntry(val index: Int, val row: SpaceWallItemEntity, val radius: Float)
 
 /**
@@ -495,17 +517,22 @@ fun WallCamera.wallToScreen(wall: Offset, density: Float): Offset =
 
 /** Topmost item under a wall point, respecting each item's rotation, scale and any live drag. */
 internal fun hitTest(items: List<SpaceWallItemEntity>, interaction: WallInteraction, wall: Offset): SpaceWallItemEntity? {
-    for (item in items.asReversed()) {
-        val t = interaction.transformOf(item)
-        val dx = wall.x - t.x
-        val dy = wall.y - t.y
-        val a = Math.toRadians(-t.rotation.toDouble())
-        val lx = (dx * cos(a) - dy * sin(a)).toFloat()
-        val ly = (dx * sin(a) + dy * cos(a)).toFloat()
+    val lifted = interaction.liftedId
+    val pending = interaction.pending.toMap()
+    for (i in items.indices.reversed()) {
+        val item = items[i]
+        val t = (if (item.id == lifted) interaction.live else null) ?: pending[item.id]
+        val dx = wall.x - (t?.x ?: item.x)
+        val dy = wall.y - (t?.y ?: item.y)
         val (w, h) = WallPlacement.footprint(item.type, item.styleJson)
-        val hw = w * t.scale / 2f
-        val hh = h * t.scale / 2f
-        if (lx in -hw..hw && ly in -hh..hh) return item
+        val scale = t?.scale ?: item.scale
+        val hw = w * scale / 2f
+        val hh = h * scale / 2f
+        if (dx * dx + dy * dy > hw * hw + hh * hh + 0.01f) continue
+        val a = Math.toRadians(-(t?.rotation ?: item.rotation).toDouble())
+        val c = cos(a)
+        val s = sin(a)
+        if (abs((dx * c - dy * s).toFloat()) <= hw && abs((dx * s + dy * c).toFloat()) <= hh) return item
     }
     return null
 }
@@ -548,13 +575,13 @@ private suspend fun PointerInputScope.detectWallGestures(env: GestureEnv) = coro
             var travel = Offset.Zero
             while (true) {
                 val event = awaitPointerEvent()
-                val pressed = event.changes.filter { it.pressed }
-                if (pressed.isEmpty()) {
+                val pressed = event.changes.count { it.pressed }
+                if (pressed == 0) {
                     intent = if (event.changes.any { it.isConsumed }) Intent.Cancel else Intent.Tap
                     event.changes.forEach { it.consume() }
                     return@withTimeoutOrNull true
                 }
-                if (pressed.size > 1) {
+                if (pressed > 1) {
                     multi = true
                     intent = Intent.Pan
                     return@withTimeoutOrNull true
@@ -593,7 +620,7 @@ private suspend fun PointerInputScope.detectWallGestures(env: GestureEnv) = coro
                     consumeUntilUp()
                 } else if (hit != null) {
                     if (edit) interaction.selectedId = hit.id
-                    env.haptic(HapticFeedbackType.LongPress)
+                    env.haptic(HapticFeedbackType.SegmentTick)
                     dragItem(env, hit, this@coroutineScope, wallDown, lift = true)
                 } else {
                     env.haptic(HapticFeedbackType.LongPress)
@@ -605,9 +632,9 @@ private suspend fun PointerInputScope.detectWallGestures(env: GestureEnv) = coro
                 // With something selected, two fingers anywhere work that item.
                 edit && selected != null && !selected.locked && multi -> dragItem(env, selected, this@coroutineScope, wallDown, lift = false)
                 // In edit mode a single finger that starts on an item moves that item.
-                edit && hit != null && !hit.locked -> {
+                edit && !multi && hit != null && !hit.locked -> {
                     interaction.selectedId = hit.id
-                    dragItem(env, hit, this@coroutineScope, wallDown, lift = false)
+                    dragItem(env, hit, this@coroutineScope, wallDown, lift = false, pinchTarget = selected)
                 }
                 else -> {
                     val handOver = panWall(env, this@coroutineScope, multi, handOverOnSecondFinger = edit && selected != null && !selected.locked)
@@ -652,6 +679,12 @@ private suspend fun AwaitPointerEventScope.scaleByHandle(env: GestureEnv, item: 
     var t = t0
     while (true) {
         val event = awaitPointerEvent()
+        if (event.changes.count { it.pressed } >= 2) {
+            interaction.live = null
+            interaction.liftedId = null
+            dragItem(env, item, scope, env.view.toWall(start, density), lift = false)
+            return
+        }
         val change = event.changes.firstOrNull { it.pressed } ?: break
         t = t0.copy(scale = (t0.scale * (change.position - center).getDistance() / startDist).coerceIn(0.3f, 4f))
         interaction.live = t
@@ -699,17 +732,17 @@ private suspend fun AwaitPointerEventScope.panWall(
     var pressedCount = if (startedMulti) 2 else 1
     while (true) {
         val event = awaitPointerEvent()
-        val pressed = event.changes.filter { it.pressed }
-        if (pressed.isEmpty()) break
-        if (handOverOnSecondFinger && pressed.size >= 2) return true
-        if (pressed.size != pressedCount) {
-            pressedCount = pressed.size
+        val pressed = event.changes.count { it.pressed }
+        if (pressed == 0) break
+        if (handOverOnSecondFinger && pressed >= 2) return true
+        if (pressed != pressedCount) {
+            pressedCount = pressed
             tracker.resetTracking()
         }
         val zoom = event.calculateZoom()
         val pan = event.calculatePan()
         val centroid = event.calculateCentroid(useCurrent = true)
-        if (centroid != Offset.Unspecified) tracker.addPosition(pressed.first().uptimeMillis, centroid)
+        if (centroid != Offset.Unspecified) tracker.addPosition(event.changes.first { it.pressed }.uptimeMillis, centroid)
         val z = view.zoom()
         if (zoom != 1f) camera.zoomAround(view.toCamera(event.calculateCentroid(useCurrent = false)), camera.scale * zoom)
         camera.offset += pan / z
@@ -739,20 +772,22 @@ private suspend fun AwaitPointerEventScope.dragItem(
     item: SpaceWallItemEntity,
     scope: kotlinx.coroutines.CoroutineScope,
     wallDown: Offset,
-    lift: Boolean
+    lift: Boolean,
+    pinchTarget: SpaceWallItemEntity? = item
 ) {
     val interaction = env.interaction
     val view = env.view
     val camera = view.camera
     var t = interaction.transformOf(item)
-    val sticker = item.type == SpaceWallItemEntity.TYPE_STICKER || item.type == SpaceWallItemEntity.TYPE_BOOK
+    val sticker = item.type == SpaceWallItemEntity.TYPE_STICKER ||
+        item.type == SpaceWallItemEntity.TYPE_BOOK || item.type == SpaceWallItemEntity.TYPE_NOTE
     if (sticker) interaction.contactDirection = peelDirection(wallDown - Offset(t.x, t.y), t.rotation)
     val continuing = interaction.liftedId == item.id
     interaction.live = t
     interaction.liftedId = item.id
     interaction.overTrash = false
     interaction.trashVisible = true
-    scope.launch {
+    val lifting = scope.launch {
         if (!continuing) interaction.lift.snapTo(0f)
         val target = if (lift || sticker) 1f else 0.45f
         if (env.motion && sticker) interaction.lift.animateTo(target, tween(PEEL_UP_MS))
@@ -773,12 +808,33 @@ private suspend fun AwaitPointerEventScope.dragItem(
         changes.forEach { if (it.pressed && it.id !in order) order += it.id }
         order.removeAll { id -> changes.none { it.id == id && it.pressed } }
         if (order.isEmpty()) break
-        val byId = changes.associateBy { it.id }
-        val holders = order.take(2).mapNotNull { byId[it] }.filter { it.previousPressed }
-        val extras = order.drop(2).mapNotNull { byId[it] }.filter { it.previousPressed }
+        // The first finger may cross slop before the second arrives. Undo that
+        // provisional move and keep the selection from the start of the gesture.
+        if (order.size >= 2 && pinchTarget?.id != item.id) {
+            lifting.cancel()
+            interaction.live = null
+            interaction.liftedId = null
+            interaction.overTrash = false
+            interaction.trashVisible = false
+            interaction.tiltX = 0f
+            interaction.tiltY = 0f
+            interaction.selectedId = pinchTarget?.id
+            changes.forEach { it.consume() }
+            if (pinchTarget != null && !pinchTarget.locked) {
+                dragItem(env, pinchTarget, scope, wallDown, lift = false)
+            } else {
+                panWall(env, scope, startedMulti = true)
+            }
+            return
+        }
+        // Resolve at most two holders directly. No per-event map, sublists or filtered copies.
+        val first = changes.first { it.id == order[0] }
+        val second = if (order.size > 1) changes.first { it.id == order[1] } else null
+        val p = first.takeIf { it.previousPressed }
+        val q = second?.takeIf { it.previousPressed }
+        val holder = p ?: q
         val ppu = view.screenScale() * density
-        if (holders.size == 2) {
-            val (p, q) = holders
+        if (p != null && q != null) {
             val prevC = (p.previousPosition + q.previousPosition) / 2f
             val curC = (p.position + q.position) / 2f
             val prevV = q.previousPosition - p.previousPosition
@@ -789,14 +845,20 @@ private suspend fun AwaitPointerEventScope.dragItem(
             ).toFloat().let { if (it > 180f) it - 360f else if (it < -180f) it + 360f else it }
             val pan = curC - prevC
             t = t.copy(x = t.x + pan.x / ppu, y = t.y + pan.y / ppu, rotation = t.rotation + rot, scale = (t.scale * zoom).coerceIn(0.3f, 4f))
-        } else if (holders.size == 1) {
-            val pan = holders[0].position - holders[0].previousPosition
+        } else if (holder != null) {
+            val pan = holder.position - holder.previousPosition
             t = t.copy(x = t.x + pan.x / ppu, y = t.y + pan.y / ppu)
         }
-        if (extras.isNotEmpty() && camera.offset != Offset.Unspecified) {
+        if (order.size > 2 && camera.offset != Offset.Unspecified) {
             var d = Offset.Zero
-            extras.forEach { d += it.position - it.previousPosition }
-            d /= extras.size.toFloat()
+            var count = 0
+            for (change in changes) {
+                if (change.pressed && change.previousPressed && change !== first && change !== second) {
+                    d += change.position - change.previousPosition
+                    count++
+                }
+            }
+            if (count > 0) d /= count.toFloat()
             camera.offset += d / view.zoom()
             // Keep the held item under the fingers while the wall slides.
             t = t.copy(x = t.x - d.x / ppu, y = t.y - d.y / ppu)
@@ -804,7 +866,7 @@ private suspend fun AwaitPointerEventScope.dragItem(
         interaction.live = t
         // Lean into the motion, like a sheet held at one corner.
         val now = changes.first().uptimeMillis
-        val pos = holders.firstOrNull()?.position ?: lastPos
+        val pos = holder?.position ?: lastPos
         if (lastPos != Offset.Unspecified && pos != Offset.Unspecified && now > lastTime) {
             val dt = (now - lastTime).coerceAtLeast(1L).toFloat()
             val vx = (pos.x - lastPos.x) / dt
@@ -814,8 +876,7 @@ private suspend fun AwaitPointerEventScope.dragItem(
         }
         lastPos = pos
         lastTime = now
-        val finger = byId[order.first()]?.position
-        val over = order.size == 1 && finger != null && (finger - env.trashCenter()).getDistance() < env.trashRadius
+        val over = order.size == 1 && (first.position - env.trashCenter()).getDistance() < env.trashRadius
         if (over != interaction.overTrash) {
             interaction.overTrash = over
             if (over) env.haptic(HapticFeedbackType.TextHandleMove)
@@ -900,7 +961,8 @@ private fun WallItem(
     val selected by remember(interaction, item.id) {
         derivedStateOf { interaction.editMode && interaction.selectedId == item.id }
     }
-    val sticker = item.type == SpaceWallItemEntity.TYPE_STICKER || item.type == SpaceWallItemEntity.TYPE_BOOK
+    val sticker = item.type == SpaceWallItemEntity.TYPE_STICKER ||
+        item.type == SpaceWallItemEntity.TYPE_BOOK || item.type == SpaceWallItemEntity.TYPE_NOTE
     val motion = LocalMotionEnabled.current && !colors.eInk
     val peel: (() -> Float)? = when {
         !motion || !sticker -> null
@@ -919,6 +981,7 @@ private fun WallItem(
     Box(
         Modifier
             .size(wDp.dp, hDp.dp)
+            .spaceWaveItem(weight = if (item.type == SpaceWallItemEntity.TYPE_BOOK) .88f else 1.08f)
             .clearAndSetSemantics {
                 contentDescription = description
                 if (item.locked) stateDescription = locked
@@ -951,7 +1014,8 @@ private fun WallItem(
                     (if (fromLift) 1f else pop.coerceIn(0f, 1f).let { 0.3f + 0.7f * it }) *
                     (if (item.id == interaction.hiddenId) 0f else 1f)
                 val entranceScale = 1.12f - 0.12f * e
-                val s = t.scale * (1f + LIFT_SCALE * lift) * entranceScale * (1f - 0.45f * trash) * (1f + (if (fromLift) 0.18f else 0.3f) * (1f - pop))
+                val growth = if (fromLift) drawerLiftScale(interaction.initialBend) - 1f else .3f
+                val s = t.scale * (1f + LIFT_SCALE * lift) * entranceScale * (1f - 0.45f * trash) * (1f + growth * (1f - pop))
                 scaleX = s
                 scaleY = s
                 if (lift > 0.001f) {
@@ -989,7 +1053,11 @@ internal fun WallItemContent(
         SpaceWallItemEntity.TYPE_BOOK -> if (book != null) CoverSticker(item, book, colors, onImageReady, onClipReady, peelAmount, direction)
         SpaceWallItemEntity.TYPE_STICKER -> ImageSticker(item, colors, onImageReady, peelAmount, direction)
         SpaceWallItemEntity.TYPE_TEXT -> WallTextSticker(item, colors, Modifier.fillMaxSize())
-        SpaceWallItemEntity.TYPE_NOTE -> WallNoteSticker(item, colors, Modifier.fillMaxSize())
+        SpaceWallItemEntity.TYPE_NOTE -> {
+            val paper = if (peelAmount == null) Modifier else
+                paperPeelModifier(item, null, colors, direction, peelAmount)
+            WallNoteSticker(item, colors, Modifier.fillMaxSize().then(paper))
+        }
     }
 }
 
@@ -1135,7 +1203,7 @@ private fun CoverSticker(item: SpaceWallItemEntity, book: Book, colors: SpaceCol
     var loaded by remember(book.coverPath) { mutableStateOf(book.coverPath == null) }
     var decorated by remember(item.clip) { mutableStateOf(item.clip == null || WallPlacement.clipAsset(item.clip) == null) }
     val peel = if (peelAmount != null && loaded && decorated) {
-        bookPeelModifier(item, book, colors, direction, peelAmount)
+        paperPeelModifier(item, book, colors, direction, peelAmount)
     } else Modifier
     val outer = RoundedCornerShape(9.dp)
     val inner = RoundedCornerShape(4.dp)

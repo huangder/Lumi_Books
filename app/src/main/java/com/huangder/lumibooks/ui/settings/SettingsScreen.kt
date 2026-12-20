@@ -286,6 +286,15 @@ fun SettingsScreen(
                         context.startActivity(Intent(context, FeedbackActivity::class.java))
                     }
                 }
+                androidx.compose.material3.TextButton(
+                    onClick = { viewModel.saveSpaceHomeEnabled(!uiState.spaceHomeEnabled) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpace.page)
+                ) {
+                    Text(
+                        stringResource(if (uiState.spaceHomeEnabled) R.string.space_switch_classic else R.string.space_switch_space),
+                        color = AppColors.Accent, fontSize = AppType.BodySmall
+                    )
+                }
         }
     )
 

@@ -1,0 +1,7 @@
+<resources>
+    <string name="backup_file_choose">關聯圖書檔案</string>
+    <string name="backup_file_message">備份中保留了閱讀記錄。請選擇這本書原來的 %1$s 檔案，應用程式會複製並關聯該檔案。不同版本可能導致書籤和筆記位置偏移。</string>
+    <string name="backup_file_attached">已關聯圖書檔案</string>
+    <string name="backup_file_failed">關聯失敗，請選擇格式相同且可讀取的圖書檔案。</string>
+    <string name="backup_file_missing">缺少原始檔案</string>
+</resources>

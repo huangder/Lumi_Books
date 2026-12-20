@@ -18,6 +18,16 @@ import com.huangder.lumibooks.util.epub.EpubRenderMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ReaderPaperColorTest {
+    @Test fun `book layout corners stay readable with day ink on night paper and vice versa`() {
+        for (paper in listOf(publisherFallbackPaperColor(true), publisherFallbackPaperColor(false),
+            0xFF777777.toInt(), 0xFF142A1A.toInt())) {
+            for (ink in listOf(0xFF333333.toInt(), 0xFFCCCCCC.toInt())) {
+                val color = bookLayoutCornerColor(paper, ink)
+                assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(color, paper) >= 4.5)
+            }
+        }
+    }
+
     @Test fun `opening resolves saved night and book scoped paper before reader creation`() = kotlinx.coroutines.runBlocking {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val preferences = com.huangder.lumibooks.data.local.DataStoreManager(context)

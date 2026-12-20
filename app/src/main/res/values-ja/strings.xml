@@ -426,6 +426,8 @@
     <string name="reader_close">閉じる</string>
     <string name="reader_chapter_fallback">第%d章</string>
     <string name="reader_battery_level">バッテリー %d%%</string>
+    <string name="reader_battery_charging">バッテリー %d%%、充電中</string>
+    <string name="reader_battery_full">バッテリー %d%%、充電完了</string>
     <string name="show_reader_chapter_progress">章の進捗を表示</string>
     <string name="show_reader_chapter_progress_hint">現在の章名と本全体の進捗率</string>
     <string name="show_reader_page_number">ページ番号を表示</string>
@@ -477,7 +479,8 @@
     <string name="reader_corner_content_chapter_progress">章＋パーセント</string>
     <string name="reader_corner_content_page_number">章内ページ番号</string>
     <string name="reader_corner_content_global_page_number">全体ページ番号</string>
-    <string name="reader_corner_content_battery">バッテリー</string>
+    <string name="reader_corner_content_battery_inside">電池（残量を内側に表示）</string>
+    <string name="reader_corner_content_battery">電池（残量を外側に表示）</string>
     <string name="reader_corner_content_time">時刻</string>
     <string name="search_placeholder">キーワードを入力</string>
     <string name="search_results_found">%d件見つかりました</string>
@@ -1140,6 +1143,10 @@
     <string name="import_folder_books_empty">このフォルダの内容はまだ記録されていません。右上の更新をタップしてください。</string>
     <string name="import_folder_books_imported">取込済み</string>
     <string name="import_folder_books_new_found">新しい書籍を %1$d 冊検出</string>
+    <string name="external_import_remember">今回の選択を記憶する</string>
+    <string name="external_import_remember_hint">「%1$s → %2$s」で変更できます</string>
+    <string name="external_import_method">取り込み方法</string>
+    <string name="external_import_ask">毎回確認する</string>
     <string name="external_import_title">外部の書籍を取り込む</string>
     <string name="external_import_message">書籍フォルダが許可されています。この書籍の保存方法を選択してください：</string>
     <string name="external_import_message_multiple">書籍フォルダが許可されています。この %1$d 件のファイルの保存方法を選択してください：</string>

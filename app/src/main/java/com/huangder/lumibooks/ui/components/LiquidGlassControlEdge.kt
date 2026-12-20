@@ -88,7 +88,8 @@ internal fun Modifier.liquidGlassControlEdge(
     material: Color,
     isDark: Boolean,
     // Used by the debug comparison fixture to exercise Android 12 rendering on newer devices.
-    forceCanvas: Boolean = false
+    forceCanvas: Boolean = false,
+    soft: Boolean = false
 ): Modifier = drawWithCache {
     // Created inside the cache block: a shape that reads animation state (see DrawTimeShape)
     // invalidates only this cache, not the composition.
@@ -96,18 +97,18 @@ internal fun Modifier.liquidGlassControlEdge(
     val palette = controlEdgePalette(material, isDark)
     val darkWidth = ControlEdgeDarkWidth.toPx()
     val lightWidth = ControlEdgeLightWidth.toPx()
-    val reflectionWidth = ControlEdgeReflectionWidth.toPx()
+    val reflectionWidth = (if (soft) 4.dp else ControlEdgeReflectionWidth).toPx()
     val outerPath = outline.edgePath()
     val shader = if (!forceCanvas && controlEdgeUsesShader(Build.VERSION.SDK_INT, outline)) {
         createControlEdgeShader(
             (outline as Outline.Rounded).roundRect, palette,
-            darkWidth, lightWidth, reflectionWidth
+            darkWidth, lightWidth, reflectionWidth, soft
         )
     } else null
     // A normally accelerated View may also be drawn into a software screenshot bitmap.
     // Defer the fallback geometry until needed, retaining it for subsequent software draws.
     val canvasRings by lazy(LazyThreadSafetyMode.NONE) {
-        buildControlEdgeRings(outerPath, outline, palette, darkWidth, lightWidth, reflectionWidth)
+        buildControlEdgeRings(outerPath, outline, palette, darkWidth, lightWidth, reflectionWidth, soft)
     }
     onDrawWithContent {
         drawContent()
@@ -156,7 +157,8 @@ private fun buildControlEdgeRings(
     palette: ControlEdgePalette,
     darkWidth: Float,
     lightWidth: Float,
-    reflectionWidth: Float
+    reflectionWidth: Float,
+    soft: Boolean
 ): List<ControlEdgeRing> {
     // Paint's stroked fill follows caller-supplied paths; Canvas clips each band
     // to the inside of the outline and outside the preceding band.
@@ -178,9 +180,9 @@ private fun buildControlEdgeRings(
         return band
     }
     val rings = mutableListOf(
-        ring(darkWidth, palette.dark) { nx, _ -> controlEdgeDarkAlpha(nx) * palette.darkStrength },
+        ring(darkWidth, palette.dark) { nx, _ -> (if (soft) 0.018f + 0.09f * nx * nx else controlEdgeDarkAlpha(nx)) * palette.darkStrength },
         ring(darkWidth + lightWidth, palette.light) { nx, ny ->
-            controlEdgeLightAlpha(nx, ny) * palette.lightStrength
+            (if (soft) 0.025f + 0.34f * ny * ny else controlEdgeLightAlpha(nx, ny)) * palette.lightStrength
         }
     )
     // Three faint bands approximate the inward fade without a new blur/offscreen layer.
@@ -234,8 +236,10 @@ private fun createControlEdgeShader(
     palette: ControlEdgePalette,
     darkWidth: Float,
     lightWidth: Float,
-    reflectionWidth: Float
+    reflectionWidth: Float,
+    soft: Boolean
 ): Brush = ShaderBrush(RuntimeShader(ControlEdgeShader).apply {
+    setFloatUniform("soft", if (soft) 1f else 0f)
     setFloatUniform("bounds", rect.left, rect.top, rect.width, rect.height)
     setFloatUniform("radius", rect.topLeftCornerRadius.x.coerceAtMost(minOf(rect.width, rect.height) / 2f))
     setFloatUniform("widths", darkWidth, lightWidth, reflectionWidth)
@@ -245,6 +249,7 @@ private fun createControlEdgeShader(
 })
 
 private const val ControlEdgeShader = """
+uniform float soft;
 uniform float4 bounds;
 uniform float radius;
 uniform float3 widths;
@@ -266,9 +271,14 @@ half4 main(float2 coord) {
     if (depth > widths.x + widths.y + widths.z + 0.5) return half4(0.0);
     float2 n = len > 0.0001 ? outside / max(len, 0.0001) * sign(p)
         : (q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
-    float dark = (0.08 + 0.19 * n.x * n.x) * strength.x * band(depth, 0.0, widths.x);
+    float along = p.x / max(bounds.z * 0.5, 1.0);
+    float shade = mix(0.08 + 0.19 * n.x * n.x, 0.018 + 0.09 * n.x * n.x, soft);
+    float dark = shade * strength.x * band(depth, 0.0, widths.x);
     float facing = max(0.0, n.x * 0.55 - n.y * 0.8351647);
-    float bright = (0.12 + 0.52 * n.y * n.y + 0.08 * pow(facing, 8.0)) * strength.y
+    float glint = pow(facing, 8.0);
+    float highlight = mix(0.12 + 0.52 * n.y * n.y + 0.08 * glint,
+        0.025 + 0.34 * n.y * n.y * (0.88 - 0.32 * along * n.y) + 0.10 * glint, soft);
+    float bright = highlight * strength.y
         * band(depth, widths.x, widths.x + widths.y);
     float fade = clamp(1.0 - (depth - widths.x - widths.y) / widths.z, 0.0, 1.0);
     float reflection = 0.055 * fade * (0.4 + 0.6 * n.y * n.y) * strength.y

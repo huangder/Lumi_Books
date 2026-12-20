@@ -209,3 +209,44 @@ internal fun drawListeningFocus(canvas: Canvas, bounds: RectF, color: Int, verti
     canvas.drawColor(color)
     canvas.restoreToCount(save)
 }
+
+/** Source offsets select display lines. Only the viewport determines the horizontal edges. */
+internal fun continuousListeningBand(
+    layout: Layout, start: Int, end: Int, textTop: Float, width: Float,
+    visibleTop: Float, visibleBottom: Float, density: Float
+): RectF? {
+    val inset = 8f * density
+    if (end <= start || width <= inset * 2 || visibleBottom <= visibleTop) return null
+    val lines = readableGuideLines(layout.text, layout, inset, width - inset, textTop,
+        visibleTop, visibleBottom, density, start until end)
+    if (lines.isEmpty()) return null
+    return RectF(inset, maxOf(visibleTop, lines.first().bounds.top), width - inset,
+        minOf(visibleBottom, lines.last().bounds.bottom)).takeUnless { it.isEmpty }
+}
+
+internal fun drawContinuousListeningBackground(
+    canvas: Canvas, band: RectF, appearance: TtsHighlightAppearance, density: Float
+) {
+    if (appearance.style.lineBand) {
+        drawReaderGuideBand(canvas, band, density, appearance.color)
+    } else {
+        val radius = continuousBandRadius(band, appearance, density)
+        canvas.drawRoundRect(band, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = appearance.color })
+    }
+}
+
+private fun continuousBandRadius(band: RectF, appearance: TtsHighlightAppearance, density: Float) =
+    minOf((if (appearance.style.lineBand) 20f else 8f) * density, band.width() / 2f, band.height() / 2f)
+
+internal fun drawContinuousListeningShade(
+    canvas: Canvas, width: Float, height: Float, band: RectF, appearance: TtsHighlightAppearance, density: Float
+) {
+    if (!appearance.style.focus || band.isEmpty) return
+    val radius = continuousBandRadius(band, appearance, density)
+    val mask = Path().apply {
+        fillType = Path.FillType.EVEN_ODD
+        addRect(0f, 0f, width, height, Path.Direction.CW)
+        addRoundRect(band, radius, radius, Path.Direction.CW)
+    }
+    canvas.drawPath(mask, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = appearance.shade })
+}

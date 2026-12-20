@@ -1,6 +1,8 @@
 package com.huangder.lumibooks.ui.reader
 
 import android.app.Application
+import android.content.Intent
+import android.os.BatteryManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.CompositionLocalProvider
@@ -107,6 +109,33 @@ class ReaderCornerCombinationRenderTest {
         compose.onNodeWithText("50.00%").assertIsDisplayed()
     }
 
+    @Suppress("DEPRECATION")
+    @Test fun batteryIndicatorFollowsChargingChangesAtTheSamePercentage() {
+        val context = RuntimeEnvironment.getApplication()
+        fun sendBattery(status: Int, plugged: Int) {
+            context.sendStickyBroadcast(
+                Intent(Intent.ACTION_BATTERY_CHANGED)
+                    .putExtra(BatteryManager.EXTRA_LEVEL, 100)
+                    .putExtra(BatteryManager.EXTRA_SCALE, 100)
+                    .putExtra(BatteryManager.EXTRA_STATUS, status)
+                    .putExtra(BatteryManager.EXTRA_PLUGGED, plugged)
+            )
+        }
+
+        sendBattery(BatteryManager.BATTERY_STATUS_CHARGING, BatteryManager.BATTERY_PLUGGED_WIRELESS)
+        compose.setContent { ReaderBatteryStatus(Color.Black) }
+        compose.onNodeWithContentDescription("Battery 100%, charging").assertIsDisplayed()
+
+        sendBattery(BatteryManager.BATTERY_STATUS_FULL, BatteryManager.BATTERY_PLUGGED_WIRELESS)
+        compose.onNodeWithContentDescription("Battery 100%, fully charged").assertIsDisplayed()
+
+        sendBattery(BatteryManager.BATTERY_STATUS_FULL, 0)
+        compose.onNodeWithContentDescription("Battery 100%").assertIsDisplayed()
+
+        sendBattery(BatteryManager.BATTERY_STATUS_NOT_CHARGING, BatteryManager.BATTERY_PLUGGED_USB)
+        compose.onNodeWithContentDescription("Battery 100%").assertIsDisplayed()
+    }
+
     @Test fun timeBatteryCombinationUsesTheExistingClockAndBattery() {
         compose.setContent {
             Box(Modifier.width(160.dp)) {
@@ -116,8 +145,31 @@ class ReaderCornerCombinationRenderTest {
             }
         }
         compose.onNodeWithText(" · ").assertIsDisplayed()
-        compose.onAllNodes(hasText("%", substring = true), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasText("%", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Battery ", substring = true)).assertIsDisplayed()
         compose.onNode(hasText(":", substring = true)).assertIsDisplayed()
+    }
+
+    @Test fun onlyExternalBatteryShowsSeparatePercentage() {
+        val choice = mutableStateOf(ReaderCornerContent.BATTERY)
+        compose.setContent {
+            ReaderCornerContentValue(choice.value, "", 0f, "", currentPage = 1,
+                chapterPageCount = 1, contentColor = Color.Black, alignEnd = false)
+        }
+        val percentages = compose.onAllNodes(hasText("%", substring = true), useUnmergedTree = true)
+        percentages.assertCountEquals(1)
+        compose.runOnIdle { choice.value = ReaderCornerContent.BATTERY_INSIDE }
+        percentages.assertCountEquals(0)
+        compose.onNode(hasContentDescription("Battery ", substring = true)).assertIsDisplayed()
+    }
+
+    @Test fun batteryPaletteFollowsPaperAndPowerState() {
+        assertEquals(Color.White, batteryInk(Color(0xFF1A1A1A)))
+        assertEquals(Color.Black, batteryInk(Color(0xFFF5E6D3)))
+        assertEquals(Color(0xFF34C759), batteryFill(10, true, true, Color.Black))
+        assertEquals(Color(0xFFFFCC00), batteryFill(10, false, true, Color.Black))
+        assertEquals(Color(0xFFFF453A), batteryFill(20, false, false, Color.Black))
+        assertEquals(Color.Black, batteryFill(21, false, false, Color.Black))
     }
 
     @Test fun clockRespectsSystem12And24HourPreference() {

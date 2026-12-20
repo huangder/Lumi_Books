@@ -567,7 +567,7 @@ class EpubDocumentTransformerTest {
         assertTrue(output.contains("var publisherHorizontalInset = state.fixed ? Math.max(0,"))
         assertEquals(2, Regex("clearPublisherRootHorizontalInset\\(\\);").findAll(output).count())
         assertTrue(output.contains("function fitReflowableTextOverflow(inset, availableWidth, tolerance)"))
-        assertTrue(output.contains("textNodeOverflowsReaderBox(node, inset, availableWidth, tolerance)"))
+        assertTrue(output.contains("textNodeOverflowsReaderBox(node, inset, availableWidth, tolerance, range)"))
         assertTrue(output.contains("target.style.setProperty('overflow-wrap', 'anywhere', 'important')"))
         assertTrue(output.contains("target.style.setProperty('white-space', 'normal', 'important')"))
         assertTrue(output.contains("current.hasAttribute('data-lumi-bleed')"))

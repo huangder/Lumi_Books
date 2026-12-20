@@ -5,6 +5,7 @@ import com.huangder.lumibooks.replacement.ReplacementRule
 import com.huangder.lumibooks.replacement.SharedReplacementRules
 
 import com.huangder.lumibooks.domain.model.AppFontSize
+import com.huangder.lumibooks.util.ExternalImportDestination
 import com.huangder.lumibooks.domain.model.LongPressSelectionRange
 import com.huangder.lumibooks.domain.model.ReaderControlSettings
 import com.huangder.lumibooks.domain.model.SelectionMenuSettings
@@ -561,6 +562,7 @@ class DataStoreManager @Inject constructor(
 
         // 应用设置
         private val APP_ICON_STYLE = stringPreferencesKey("app_icon_style")
+        private val SHOW_BOTTOM_BAR_LABELS = booleanPreferencesKey("show_bottom_bar_labels")
         private val APP_UI_ICON_STYLE = stringPreferencesKey("app_ui_icon_style")
         private val APP_THEME = stringPreferencesKey("app_theme")
         private val LUMI_EASTER_EGG_UNLOCKED = booleanPreferencesKey("lumi_easter_egg_unlocked")
@@ -584,8 +586,8 @@ class DataStoreManager @Inject constructor(
         private val MENU_ANIMATION_STYLE = stringPreferencesKey("menu_animation_style")
         private val BOOK_OPEN_TRANSITION = stringPreferencesKey("book_open_transition")
         private val COVER_READING_PROGRESS_ENABLED = booleanPreferencesKey("cover_reading_progress_enabled")
+        private val SPACE_HAPTICS_ENABLED = booleanPreferencesKey("space_haptics_enabled")
         private val SPACE_HOME_ENABLED = booleanPreferencesKey("space_home_enabled")
-        private val SPACE_HOME_UNLOCKED = booleanPreferencesKey("space_home_unlocked")
         private val E_INK_MODE_ENABLED = booleanPreferencesKey("e_ink_mode_enabled")
         private val TWO_PAGE_SPREAD_ENABLED = booleanPreferencesKey("two_page_spread_enabled")
         private val PAGE_RENDER_MODE = stringPreferencesKey("page_render_mode")
@@ -658,6 +660,7 @@ class DataStoreManager @Inject constructor(
 
         // 个人信息
         private val AVATAR_URI = stringPreferencesKey("avatar_uri")
+        private val EXTERNAL_IMPORT_DESTINATION = stringPreferencesKey("external_import_destination")
         private val AUTHORIZED_BOOK_DIRECTORIES = stringPreferencesKey("authorized_book_directories")
         private val NICKNAME = stringPreferencesKey("nickname")
 
@@ -1238,6 +1241,8 @@ class DataStoreManager @Inject constructor(
         )
     }
 
+    val showBottomBarLabels: Flow<Boolean> = context.dataStore.data.map { it[SHOW_BOTTOM_BAR_LABELS] ?: true }
+
     val appUiIconStyle: Flow<String> = context.dataStore.data.map { preferences ->
         AppUiIconStyle.normalize(preferences[APP_UI_ICON_STYLE])
     }
@@ -1333,29 +1338,23 @@ class DataStoreManager @Inject constructor(
         preferences[COVER_READING_PROGRESS_ENABLED] ?: false
     }.distinctUntilChanged()
 
-    /**
-     * LUMI Space replaces the classic home tab only on devices where it was unlocked (it is still
-     * in closed testing), and then unless the reader switched back.
-     */
     val spaceHomeEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[SPACE_HOME_UNLOCKED] == true && (preferences[SPACE_HOME_ENABLED] ?: true)
-    }.distinctUntilChanged()
-
-    val spaceHomeUnlocked: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[SPACE_HOME_UNLOCKED] == true
-    }.distinctUntilChanged()
-
-    /** Unlocking also turns LUMI Space on. */
-    suspend fun unlockSpaceHome() {
-        context.dataStore.edit { preferences ->
-            preferences[SPACE_HOME_UNLOCKED] = true
-            preferences[SPACE_HOME_ENABLED] = true
-        }
+        preferences[SPACE_HOME_ENABLED] ?: true
     }
 
     suspend fun saveSpaceHomeEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[SPACE_HOME_ENABLED] = enabled
+        }
+    }
+
+    val spaceHapticsEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[SPACE_HAPTICS_ENABLED] ?: true
+    }
+
+    suspend fun saveSpaceHapticsEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[SPACE_HAPTICS_ENABLED] = enabled
         }
     }
 
@@ -1769,6 +1768,24 @@ class DataStoreManager @Inject constructor(
     // 个人信息
     val avatarUri: Flow<String?> = context.dataStore.data.map { preferences ->
         preferences[AVATAR_URI]
+    }
+
+    internal val externalImportDestinationKey: Flow<String?> = context.dataStore.data
+        .map { it[EXTERNAL_IMPORT_DESTINATION] }
+        .distinctUntilChanged()
+
+    internal suspend fun saveExternalImportDestination(destination: ExternalImportDestination?) {
+        context.dataStore.edit { preferences ->
+            when (destination) {
+                null -> preferences.remove(EXTERNAL_IMPORT_DESTINATION)
+                is ExternalImportDestination.Folder -> {
+                    val trees = preferences[AUTHORIZED_BOOK_DIRECTORIES].orEmpty().lineSequence()
+                    if (destination.treeUri in trees) preferences[EXTERNAL_IMPORT_DESTINATION] = destination.key
+                }
+                ExternalImportDestination.CopyIntoApp ->
+                    preferences[EXTERNAL_IMPORT_DESTINATION] = ExternalImportDestination.CopyIntoApp.key
+            }
+        }
     }
 
     val authorizedBookDirectories: Flow<List<String>> = context.dataStore.data.map { preferences ->
@@ -3294,6 +3311,10 @@ class DataStoreManager @Inject constructor(
         return LaunchThemeController.applyIconStyle(context, normalized)
     }
 
+    suspend fun saveShowBottomBarLabels(show: Boolean) {
+        context.dataStore.edit { it[SHOW_BOTTOM_BAR_LABELS] = show }
+    }
+
     suspend fun saveAppUiIconStyle(style: String) {
         context.dataStore.edit { preferences ->
             preferences[APP_UI_ICON_STYLE] = AppUiIconStyle.normalize(style)
@@ -3723,6 +3744,9 @@ class DataStoreManager @Inject constructor(
                 .sorted()
                 .toList()
             preferences[AUTHORIZED_BOOK_DIRECTORIES] = directories.joinToString("\n")
+            if (preferences[EXTERNAL_IMPORT_DESTINATION] == uri) {
+                preferences.remove(EXTERNAL_IMPORT_DESTINATION)
+            }
         }
     }
 
@@ -4053,7 +4077,7 @@ class DataStoreManager @Inject constructor(
         if (key == TTS_READER_RESUME_HINT_MIGRATED.name) return false
         if (key.startsWith("webdav_")) return false
         if (key.startsWith(com.huangder.lumibooks.reading.journal.ReadingJournalSettings.LOCAL_KEY_PREFIX)) return false
-        if (key == "authorized_book_directories") return false
+        if (key == AUTHORIZED_BOOK_DIRECTORIES.name || key == EXTERNAL_IMPORT_DESTINATION.name) return false
         if (key in nonPortablePreferenceKeys) return false
         return true
     }

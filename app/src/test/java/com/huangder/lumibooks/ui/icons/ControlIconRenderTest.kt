@@ -55,9 +55,9 @@ class ControlIconRenderTest {
     }
 
     @Test fun smallControlOutlinesGainWeightWithoutClippingInLightDarkAndDisabledStates() {
-        val icons = listOf(AppIcons.ArrowLeft, AppIcons.Plus, AppIcons.MagnifyingGlass,
-            AppIcons.SortAscending, AppIcons.CaretDown, AppIcons.Bookmark.regular, AppIcons.Tag)
-        val names = listOf("Back", "Add", "Search", "Sort", "Chevron", "Bookmark", "Tag")
+        val icons = listOf(AppIcons.File, AppIcons.FolderPlus, AppIcons.Link,
+            AppIcons.SortAscending, AppIcons.LockOpen, AppIcons.Key, AppIcons.Microphone)
+        val names = listOf("File", "Folder", "Link", "Sort", "Unlock", "Key", "Mic")
         lateinit var painters: List<Painter>
         compose.setContent {
             painters = icons.flatMap { listOf(it, controlIcon(it)) }.map { rememberVectorPainter(it) }

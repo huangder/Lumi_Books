@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,7 +95,7 @@ internal fun SpacePanelHeader(
         nickname
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).spaceWaveItem(weight = .88f)) {
             Text(greeting, color = colors.cardInkSoft, fontSize = AppType.Footnote, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(AppSpace.xs))
             Text(
@@ -106,6 +107,7 @@ internal fun SpacePanelHeader(
         Box(
             Modifier
                 .size(44.dp)
+                .spaceWaveItem(weight = 1.1f)
                 .clip(CircleShape)
                 .background(colors.card)
                 .clickable(onClick = onAvatarClick),
@@ -132,13 +134,13 @@ internal fun SpacePanelPair(
         val spacing = Arrangement.spacedBy(AppSpace.md)
         if (maxWidth < 280.dp || LocalDensity.current.fontScale > 1.25f) {
             Column(verticalArrangement = spacing) {
-                first(Modifier.fillMaxWidth())
-                second(Modifier.fillMaxWidth())
+                first(Modifier.fillMaxWidth().spaceWaveItem())
+                second(Modifier.fillMaxWidth().spaceWaveItem())
             }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
-                first(Modifier.weight(1f))
-                second(Modifier.weight(1f))
+                first(Modifier.weight(1f).spaceWaveItem())
+                second(Modifier.weight(1f).spaceWaveItem(weight = .92f))
             }
         }
     }
@@ -160,14 +162,17 @@ internal fun SpaceTodayRow(
         if (books.isEmpty()) {
             ContinueCard(colors, null, onOpenBook, onImportClick, slot)
         } else {
-            // A pile of the recent books: swipe sideways to bring an earlier one to the front.
-            SpaceCardStack(
-                count = books.size,
-                colors = colors,
-                corner = 24.dp,
-                modifier = slot.aspectRatio(1f)
-            ) { index, isFront ->
-                ContinueCard(colors, books[index], onOpenBook, onImportClick, Modifier.fillMaxSize(), interactive = isFront)
+            // Reset the pile and its dots together when a different book becomes most recent.
+            // Progress updates for the same book should leave a manual swipe intact.
+            key(books.first().id) {
+                SpaceCardStack(
+                    count = books.size,
+                    colors = colors,
+                    corner = 24.dp,
+                    modifier = slot.aspectRatio(1f)
+                ) { index, isFront ->
+                    ContinueCard(colors, books[index], onOpenBook, onImportClick, Modifier.fillMaxSize(), interactive = isFront)
+                }
             }
         }
     }) { slot ->

@@ -91,6 +91,7 @@ enum class ReaderCornerContent(val key: String, val isCombination: Boolean = fal
     CHAPTER_PROGRESS("chapter_progress"),
     PAGE_NUMBER("page_number"),
     GLOBAL_PAGE_NUMBER("global_page_number"),
+    BATTERY_INSIDE("battery_inside"),
     BATTERY("battery"),
     TIME("time"),
     TIME_BATTERY("time_battery", true),

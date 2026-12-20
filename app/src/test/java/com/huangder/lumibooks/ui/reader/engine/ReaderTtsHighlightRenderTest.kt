@@ -21,6 +21,50 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ReaderTtsHighlightRenderTest {
+    @Test fun continuousFocusFollowsWholeLinesAndShadesAcrossMargins() {
+        val text = "远处传来一阵歌声。\n每首歌，都有自己的旋律。\n小路一直通向山顶。\n风吹过树梢。"
+        val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 32f
+            color = Color.DKGRAY
+        }
+        val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 480)
+            .setLineSpacing(18f, 1f).build()
+        fun band(start: Int, end: Int, y: Float = 48f) =
+            continuousListeningBand(layout, start, end, y, 640f, 40f, 320f, 2f)
+        val start = text.indexOf("歌，")
+        val rect = requireNotNull(band(start, start + 1))
+        assertEquals(band(layout.getLineStart(1), layout.getLineEnd(1)), rect)
+        assertEquals(16f, rect.left)
+        assertEquals(624f, rect.right)
+        assertTrue(requireNotNull(band(start, layout.getLineStart(2) + 1)).bottom > rect.bottom)
+        assertEquals(null, band(start, start + 1, -320f))
+        for (lineBand in listOf(true, false)) {
+            val bitmap = Bitmap.createBitmap(640, 380, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val paper = Color.rgb(210, 224, 243)
+            bitmap.eraseColor(paper)
+            canvas.drawCircle(420f, 245f, 215f, android.graphics.Paint().apply { color = 0x22357598 })
+            val appearance = TtsHighlightAppearance.onPaper(paper, TtsHighlightStyle(lineBand, 3))
+            drawContinuousListeningBackground(canvas, rect, appearance, 2f)
+            canvas.save()
+            canvas.translate(80f, 48f)
+            layout.draw(canvas)
+            canvas.restore()
+            drawContinuousListeningShade(canvas, 640f, 380f, rect, appearance, 2f)
+            val y = rect.centerY().toInt()
+            assertEquals(bitmap.getPixel(0, 0), bitmap.getPixel(0, y))
+            assertEquals(bitmap.getPixel(0, 0), bitmap.getPixel(639, y))
+            assertEquals(bitmap.getPixel(17, y), bitmap.getPixel(622, y))
+            assertTrue(bitmap.getPixel(17, y) != paper)
+            assertEquals(bitmap.getPixel(0, 0), bitmap.getPixel(110, 379))
+            assertEquals(bitmap.getPixel(110, 319), bitmap.getPixel(110, 321))
+            assertTrue(Color.red(bitmap.getPixel(110, 379)) > Color.red(paper))
+            val file = File("build/reports/replacement/scroll-focus-$lineBand.png")
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
     @Test fun visiblePageDimsOnlyOutsideTheSpokenLine() {
         val view = JustifiedTextView(RuntimeEnvironment.getApplication())
         view.setTextSize(36f)

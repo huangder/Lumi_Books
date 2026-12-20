@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity
 import com.huangder.lumibooks.ui.icons.AppIcons
+import com.huangder.lumibooks.ui.space.stickers.drawerLiftScale
 import com.huangder.lumibooks.ui.space.stickers.DieCutSticker
 import com.huangder.lumibooks.ui.space.stickers.StickerPayload
 import com.huangder.lumibooks.ui.space.stickers.stickerAssetModel
@@ -422,7 +423,7 @@ internal fun StickerGhost(payload: StickerPayload?, position: () -> Offset, pixe
                 val at = position()
                 translationX = at.x - size.width / 2f
                 translationY = at.y - size.height / 2f
-                scaleX = pixelsPerUnit / density * 1.18f
+                scaleX = pixelsPerUnit / density * if (motion) drawerLiftScale(bend()) else 1f
                 scaleY = scaleX
             }
     ) {

@@ -10,7 +10,8 @@
     <string name="space_zoom_fit">全体を表示</string>
     <string name="space_import_first_book">最初の本を取り込む</string>
     <string name="space_week_checkin">今週の記録</string>
-    <string name="space_home_enabled">ホームを LUMI Space の書斎にする</string>
+    <string name="space_haptics_enabled">Space の触覚フィードバック</string>
+    <string name="space_haptics_summary">カードの切り替えやステッカーを持ち上げたり置いたりするときに軽く振動します</string>
     <string name="space_reunion_title">今日の再会</string>
     <string name="space_reunion_past_title">以前の便箋</string>
     <string name="space_reunion_empty">まだ再会できる一文はありません。読みながら線を引けば、いつか戻ってきます。</string>
@@ -96,9 +97,6 @@
     <string name="space_change_clip">クリップを変更</string>
     <string name="space_pinned_to_wall">手帳に貼りました</string>
     <string name="space_pin_to_wall">手帳に貼る</string>
-    <string name="space_gate_title">テストコード</string>
-    <string name="space_gate_wrong">コードが違います</string>
-    <string name="space_gate_opened">LUMI Space をオンにしました</string>
     <string name="space_font_wenkai">霞鶩文楷</string>
     <string name="space_auto_cutout">背景を自動で削除</string>
     <string name="space_cutout_fallback">被写体を識別できなかったため、元の写真を表示しています。</string>
@@ -123,4 +121,8 @@
     <string name="space_pack_empty">「整理」をタップし、下のタブからステッカーを選んでください。</string>
     <string name="space_pack_hint">タップして「%1$s」に追加・解除</string>
     <string name="space_pack_invalid">20文字以内で異なる名前を入力してください</string>
+    <string name="space_switch_classic">従来のホームに切り替え</string>
+    <string name="space_switch_space">LUMI Space に切り替え</string>
+    <string name="space_discover">新しくなった</string>
+    <string name="space_enter">LUMI Space を開く</string>
 </resources>

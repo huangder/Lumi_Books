@@ -10,11 +10,10 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -79,11 +78,11 @@ internal val LocalReaderStatusBarVisible = compositionLocalOf { false }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Modifier.readerStatusBarPadding(): Modifier =
+internal fun readerStatusBarInset(): Dp =
     if (LocalReaderStatusBarVisible.current) {
-        windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top))
+        WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     } else {
-        this
+        0.dp
     }
 
 /** Restores edge-to-edge system bars after leaving the reader route. */
@@ -104,18 +103,18 @@ fun MainSystemBarStyle() {
     }
 }
 
-/** Keeps transient system bars visually continuous with the active reader theme. */
+/** Let the page paint behind the system icons, including on pre-Android 15 devices. */
 @Composable
-fun ReaderSystemBarStyle(
-    backgroundColor: Color,
-    useDarkIcons: Boolean
-) {
+fun ReaderSystemBarStyle(useDarkIcons: Boolean) {
     val view = LocalView.current
     if (view.isInEditMode) return
 
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
-        window.statusBarColor = backgroundColor.toArgb()
+        window.statusBarColor = Color.Transparent.toArgb()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+        }
         window.applyTransparentNavigationBar()
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = useDarkIcons

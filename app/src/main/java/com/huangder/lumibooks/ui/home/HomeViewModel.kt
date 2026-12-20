@@ -217,7 +217,9 @@ class HomeViewModel @Inject constructor(
     private val openingSnapshotStore: com.huangder.lumibooks.ui.reader.ReaderOpeningSnapshotStore
 ) : ViewModel() {
     /** True while LUMI Space is the home page; the home tab is then labelled "Space". */
-    val spaceHomeEnabled: StateFlow<Boolean> = dataStoreManager.spaceHomeEnabled
+    val spaceHomeChoice: StateFlow<Boolean?> = dataStoreManager.spaceHomeEnabled
+        .map<Boolean, Boolean?> { it }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val spaceHomeEnabled: StateFlow<Boolean> = spaceHomeChoice.map { it == true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Live WebDAV sync progress for the bookshelf banner and status sheet. */
@@ -1687,6 +1689,18 @@ class HomeViewModel @Inject constructor(
             .trim('/')
             .substringAfterLast('/')
             .ifBlank { context.getString(R.string.bookshelf_title) }
+    }
+
+    suspend fun attachBackupFile(bookId: String, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val name = FileUtils.getBookImportName(application, uri) ?: return@withContext false
+        importPipeline.import(
+            context = application,
+            documents = listOf(BookImportPipeline.Document(uri, name)),
+            copyIntoApp = true,
+            targetFolderId = null,
+            groupByAuthorizedSource = false,
+            manualBackupBookId = bookId
+        ).imported == 1
     }
 
     private suspend fun importDocuments(

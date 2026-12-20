@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -59,6 +60,7 @@ class LumiSpaceViewModel @Inject constructor(
     val imported: StateFlow<List<com.huangder.lumibooks.ui.space.stickers.ImportedSticker>> = _imported.asStateFlow()
 
     private val _recentStickers = MutableStateFlow<List<String>>(emptyList())
+    val spaceHapticsEnabled = dataStoreManager.spaceHapticsEnabled.distinctUntilChanged()
     val recentStickers: StateFlow<List<String>> = _recentStickers.asStateFlow()
     private val prefs = context.getSharedPreferences("lumi_space", android.content.Context.MODE_PRIVATE)
 
@@ -81,9 +83,12 @@ class LumiSpaceViewModel @Inject constructor(
     val nickname: StateFlow<String> = dataStoreManager.nickname
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
+    // Observe Room once. Cover seeding needs tombstones, the on-screen wall does not.
+    private val wallRows = wallDao.observeAll().shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
     /** Live wall rows (deleted ones filtered out), in paint order. */
     val wallItems: StateFlow<List<com.huangder.lumibooks.data.local.entity.SpaceWallItemEntity>> =
-        wallDao.observeAll().map { rows -> rows.filterNot { it.deleted } }
+        wallRows.map { rows -> rows.filterNot { it.deleted } }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -105,7 +110,7 @@ class LumiSpaceViewModel @Inject constructor(
         refreshSlogan()
         prefs.edit().putLong(KEY_LAST_OPEN, System.currentTimeMillis()).apply()
         viewModelScope.launch(Dispatchers.Default) {
-            combine(wallDao.observeAll(), bookDao.observeVisibleBooks()) { rows, books -> rows to books }
+            combine(wallRows, bookDao.observeVisibleBooks()) { rows, books -> rows to books }
                 .collect { (rows, books) -> pinNewCovers(rows, books) }
         }
     }
@@ -507,11 +512,6 @@ class LumiSpaceViewModel @Inject constructor(
                 }
             }
     }
-
-    /** Null until the stored choice is known, so the wrong home never flashes. */
-    val spaceHomeEnabled: StateFlow<Boolean?> = dataStoreManager.spaceHomeEnabled
-        .map<Boolean, Boolean?> { it }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val today = MutableStateFlow(LocalDate.now())
     private val selectedDate = MutableStateFlow(today.value)

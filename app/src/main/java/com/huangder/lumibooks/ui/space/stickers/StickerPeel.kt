@@ -17,6 +17,12 @@ import kotlin.math.sin
 internal const val PEEL_UP_MS = 833
 internal const val PEEL_DOWN_MS = 742
 
+// The drawer and wall must agree even if the finger releases halfway through pickup.
+internal fun drawerLiftScale(bend: Float): Float {
+    val t = (bend * 2.4f).coerceIn(0f, 1f)
+    return .76f + .42f * t * (2f - t)
+}
+
 /** Unit vector from the sticker centre to the contact, in the unrotated artwork. */
 internal fun peelDirection(contact: Offset, rotation: Float): Offset {
     if (contact.getDistanceSquared() < 1f) return DefaultPeelDirection

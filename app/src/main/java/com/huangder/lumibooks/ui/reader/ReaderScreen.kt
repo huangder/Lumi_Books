@@ -30,12 +30,9 @@ import com.huangder.lumibooks.ui.icons.AppIcons
 
 import android.Manifest
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.os.BatteryManager
 import android.os.Build
 import androidx.compose.foundation.systemGestureExclusion
 import android.os.Handler
@@ -257,7 +254,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import android.app.Activity
 import com.huangder.lumibooks.ui.navigation.Screen
 import androidx.core.graphics.ColorUtils
-import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -314,8 +310,7 @@ import com.huangder.lumibooks.ui.components.LiquidGlassSheetContainer
 import com.huangder.lumibooks.ui.components.materialBottomSheetMotion
 import com.huangder.lumibooks.ui.components.adaptiveSheetFrame
 import com.huangder.lumibooks.ui.components.ReaderSystemBarStyle
-import com.huangder.lumibooks.ui.components.LocalReaderStatusBarVisible
-import com.huangder.lumibooks.ui.components.readerStatusBarPadding
+import com.huangder.lumibooks.ui.components.readerStatusBarInset
 import com.huangder.lumibooks.ui.reader.engine.ReadView
 import com.huangder.lumibooks.ui.reader.engine.ReaderNoteMarkerSpan
 import com.huangder.lumibooks.ui.reader.engine.hasReaderNoteMarker
@@ -331,7 +326,10 @@ import com.huangder.lumibooks.ui.reader.engine.layoutReaderIllustrations
 import com.huangder.lumibooks.ui.reader.engine.ReaderHighlightSpan
 import com.huangder.lumibooks.ui.reader.engine.ReaderSearchHighlightSpan
 import com.huangder.lumibooks.ui.reader.engine.TtsHighlightRange
-import com.huangder.lumibooks.ui.reader.engine.TtsSentenceHighlightSpan
+import androidx.compose.ui.draw.drawWithContent
+import com.huangder.lumibooks.ui.reader.engine.continuousListeningBand
+import com.huangder.lumibooks.ui.reader.engine.drawContinuousListeningBackground
+import com.huangder.lumibooks.ui.reader.engine.drawContinuousListeningShade
 import com.huangder.lumibooks.ui.reader.engine.TtsHighlightAppearance
 import com.huangder.lumibooks.tts.TtsHighlightStyle
 import com.huangder.lumibooks.ui.reader.engine.WaveUnderlineSpan
@@ -1498,11 +1496,14 @@ private fun ReaderScreenContent(
         viewModel.applyReaderThemeMode(nightDisplay)
     }
     val useWideLayout = viewport.width >= 600.dp
+    // Only text and controls avoid the status bar. EPUB top-bleed art cancels the
+    // full text margin, and page backgrounds keep the full window as their viewport.
+    val statusBarInset = readerStatusBarInset()
+    val textMarginTopDp = uiState.marginTopDp + statusBarInset.value
     val menuLayout = resolveReaderMenuLayout(
         viewport = viewport,
         preferredRailItemSize = rememberReaderSideRailItemSize(),
-        statusBarInset = if (LocalReaderStatusBarVisible.current) 0.dp
-            else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        statusBarInset = maxOf(statusBarInset, WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
     )
     val sideRailItemSize = menuLayout.sideRailItemSize
     val useSideReaderMenu = sideRailItemSize != null
@@ -1618,7 +1619,7 @@ private fun ReaderScreenContent(
     val rendererPageKey: Any = if (isBookLayout) originalPaginationSignature.orEmpty() else
         listOf(bookId, uiState.paginationContentKey(), uiState.fontType, uiState.customFontPath,
             uiState.bodyFontWeight, uiState.lineHeight, uiState.letterSpacing,
-            uiState.marginLeftDp, uiState.marginRightDp, uiState.marginTopDp, uiState.marginBottomDp,
+            uiState.marginLeftDp, uiState.marginRightDp, textMarginTopDp, uiState.marginBottomDp,
             LocalConfiguration.current.screenWidthDp, LocalConfiguration.current.screenHeightDp,
             density.density, (LocalAppBaseDensity.current ?: density).fontScale)
     val setOriginalPaginationSignature: (String) -> Unit = { signature ->
@@ -3482,7 +3483,6 @@ private fun ReaderScreenContent(
     // overwrite the home screen's system-bar style after navigation has switched.
     if (readerActive) {
         ReaderSystemBarStyle(
-            backgroundColor = composeBgColor,
             useDarkIcons = ColorUtils.calculateLuminance(customBackgroundThemeColorInt) >= 0.42
         )
     }
@@ -3588,7 +3588,8 @@ private fun ReaderScreenContent(
                         .map { it.copy(color = resolveReaderHighlightColor(it.color)) } + currentRulePreviewNotes
                 }
                 MarkdownNativeReader(
-                    source = markdownSource, state = uiState, typeface = continuousTypeface.typeface,
+                    source = markdownSource, state = uiState.copy(marginTopDp = textMarginTopDp),
+                    typeface = continuousTypeface.typeface,
                     color = readerTextColorInt, paperColor = readerBackgroundColorInt, dark = nightDisplay,
                     continuous = true,
                     navigation = epubNavigationRequest, notes = markdownNotes, ttsSentence = ttsCurrentSentence,
@@ -3748,7 +3749,7 @@ private fun ReaderScreenContent(
                     pageTransitionDurationMs = VisualMotion.durationMillis(
                         uiState.pageAnimationSettings.durationFor(effectivePageTransition)
                     ),
-                    marginTopDp = uiState.marginTopDp,
+                    marginTopDp = textMarginTopDp,
                     marginRightDp = uiState.marginRightDp,
                     marginBottomDp = uiState.marginBottomDp,
                     marginLeftDp = uiState.marginLeftDp,
@@ -4094,7 +4095,7 @@ private fun ReaderScreenContent(
                     backgroundImageBlurDp = readerBackgroundImageBlurDp,
                     marginLeft = uiState.marginLeftDp,
                     marginRight = uiState.marginRightDp,
-                    marginTop = uiState.marginTopDp,
+                    marginTop = textMarginTopDp,
                     marginBottom = uiState.marginBottomDp,
                     paragraphSpacing = uiState.paragraphSpacing,
                     paragraphSpacingOverridden = activeThemeSettings.publisherParagraphSpacingOverride != null,
@@ -4596,7 +4597,7 @@ private fun ReaderScreenContent(
                                 customFontPath = uiState.customFontPath,
                                 marginLeftDp = uiState.marginLeftDp,
                                 marginRightDp = uiState.marginRightDp,
-                                marginTopDp = uiState.marginTopDp,
+                                marginTopDp = textMarginTopDp,
                                 marginBottomDp = uiState.marginBottomDp,
                                 paragraphSpacingDp = uiState.paragraphSpacing,
                                 firstLineIndent = uiState.firstLineIndent,
@@ -4821,6 +4822,7 @@ private fun ReaderScreenContent(
         supportsChineseConversion = !isMarkdownNative,
         supportsPageTransitions = !isMarkdownNative,
         currentDisplayMode = uiState.readerDisplayMode,
+        nightDisplay = nightDisplay,
         editingDark = uiState.themeEditingDark,
         onFontSizeChange = { viewModel.saveFontSize(it) },
         onFontSizePreview = viewModel::previewFontSize,
@@ -5429,6 +5431,7 @@ private fun ReaderScreenContent(
                 exit = if (eInkMode) ExitTransition.None else fadeOut(animationSpec = tween(150)),
                 modifier = Modifier
                     .align(if (returnSide == ReaderReturnSide.RIGHT) Alignment.TopEnd else Alignment.TopStart)
+                    .statusBarsPadding()
                     .padding(
                         start = uiState.readerCornerMargins.resolvedLeftDp(uiState.marginLeftDp).coerceAtLeast(0f).dp,
                         end = uiState.readerCornerMargins.resolvedRightDp(uiState.marginRightDp).coerceAtLeast(0f).dp,
@@ -5823,7 +5826,7 @@ private fun ReaderScreenContent(
                         // 四角信息区边距独立可调；未设置过的边沿用正文边距 / 旧版默认位置。
                         leftMarginDp = uiState.readerCornerMargins.resolvedLeftDp(uiState.marginLeftDp),
                         rightMarginDp = uiState.readerCornerMargins.resolvedRightDp(uiState.marginRightDp),
-                        topMarginDp = uiState.readerCornerMargins.resolvedTopDp(),
+                        topMarginDp = uiState.readerCornerMargins.resolvedTopDp() + statusBarInset.value,
                         bottomMarginDp = uiState.readerCornerMargins.resolvedBottomDp(),
                         topLeft = if (!cornerButtonVisible || returnSide != ReaderReturnSide.LEFT) {
                             uiState.readerTopLeftContent
@@ -5834,7 +5837,11 @@ private fun ReaderScreenContent(
                             ReaderCornerContent.NONE else uiState.readerTopRightContent,
                         bottomLeft = uiState.readerBottomLeftContent,
                         bottomRight = uiState.readerBottomRightContent,
-                        contentColor = Color(readerTextColorInt).copy(alpha = 0.45f),
+                        contentColor = if (isBookLayout) {
+                            Color(bookLayoutCornerColor(customBackgroundThemeColorInt, readerTextColorInt))
+                        } else {
+                            Color(readerTextColorInt).copy(alpha = 0.45f)
+                        },
                         selectionHintText = selectionHintText,
                         onFooterTopChanged = { ttsFooterTop = it },
                         padForNavigationBar = !isBookLayout,
@@ -6070,6 +6077,7 @@ private fun ReaderScreenContent(
     }
 
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalBatteryPaperColor provides composeBgColor,
         LocalLiquidGlassContrastEnabled provides (uiState.readerButtonContrastEnabled && !eInkMode),
         com.huangder.lumibooks.ui.components.LocalLiquidGlassBackdrop provides activeReaderGlassBackdrop
     ) {
@@ -6080,7 +6088,6 @@ private fun ReaderScreenContent(
         Modifier
             .fillMaxSize()
             .background(composeBgColor)
-            .readerStatusBarPadding()
             .semantics { testTagsAsResourceId = true }
             .testTag(
                 if (firstContentReported) READER_CONTENT_READY_TAG else READER_CONTENT_LOADING_TAG
@@ -6916,6 +6923,7 @@ internal fun ReaderCornerContentValue(
     )
     when (content) {
         ReaderCornerContent.NONE -> Unit
+        ReaderCornerContent.BATTERY_INSIDE -> ReaderBatteryStatus(contentColor, inside = true)
         ReaderCornerContent.BATTERY -> ReaderBatteryStatus(contentColor)
         ReaderCornerContent.TIME -> ReaderTimeStatus(contentColor)
         ReaderCornerContent.TIME_BATTERY -> Row(
@@ -6925,7 +6933,7 @@ internal fun ReaderCornerContentValue(
         ) {
             ReaderTimeStatus(contentColor, Modifier.weight(1f, fill = false))
             ReaderCornerSeparator(contentColor)
-            ReaderBatteryStatus(contentColor)
+            ReaderBatteryStatus(contentColor, inside = true)
         }
         ReaderCornerContent.CHAPTER_INFO_PAGE_NUMBER,
         ReaderCornerContent.CHAPTER_INFO_BOOK_PROGRESS -> Row(
@@ -7006,113 +7014,6 @@ internal fun formatReaderClock(context: Context, timestampMillis: Long): String 
     val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "hh:mm a"
     return java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault())
         .format(java.util.Date(timestampMillis))
-}
-
-@Composable
-internal fun ReaderBatteryStatus(contentColor: Color, modifier: Modifier = Modifier) {
-    val batteryPercent = rememberBatteryPercentage()
-    val batteryDescription = stringResource(R.string.reader_battery_level, batteryPercent)
-    Row(
-        modifier = modifier.semantics(mergeDescendants = true) {
-            contentDescription = batteryDescription
-        },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        HorizontalBatteryIcon(
-            batteryPercent = batteryPercent,
-            color = contentColor,
-            modifier = Modifier
-                .alignBy { it.measuredHeight }
-                .offset(y = 1.dp)
-        )
-        Spacer(Modifier.width(3.dp))
-        Text(
-            text = "$batteryPercent%",
-            color = contentColor,
-            fontSize = AppType.Caption,
-            lineHeight = AppType.Caption,
-            maxLines = 1,
-            modifier = Modifier.alignByBaseline()
-        )
-    }
-}
-
-@Composable
-private fun HorizontalBatteryIcon(
-    batteryPercent: Int,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    val bodyShape = AppRoundedCornerShape(3.dp)
-    val fillShape = AppRoundedCornerShape(1.5.dp)
-    val terminalShape = AppRoundedCornerShape(0.75.dp)
-    Canvas(modifier = modifier.width(21.dp).height(11.dp)) {
-        val strokeWidth = 1.dp.toPx()
-        val terminalWidth = 1.5.dp.toPx()
-        val terminalGap = 0.75.dp.toPx()
-        val bodyWidth = size.width - terminalWidth - terminalGap
-        drawAppShape(
-            shape = bodyShape,
-            color = color.copy(alpha = 0.62f),
-            size = Size(bodyWidth, size.height),
-            style = Stroke(width = strokeWidth)
-        )
-        val innerPadding = 1.75.dp.toPx()
-        val fillWidth = ((bodyWidth - innerPadding * 2f) *
-            (batteryPercent.coerceIn(0, 100) / 100f)).coerceAtLeast(0f)
-        if (fillWidth > 0f) {
-            drawAppShape(
-                shape = fillShape,
-                color = if (batteryPercent <= 20) Color(0xFFFF453A) else color,
-                topLeft = Offset(innerPadding, innerPadding),
-                size = Size(fillWidth, (size.height - innerPadding * 2f).coerceAtLeast(0f))
-            )
-        }
-        drawAppShape(
-            shape = terminalShape,
-            color = color.copy(alpha = 0.62f),
-            topLeft = Offset(bodyWidth + terminalGap, size.height * 0.32f),
-            size = Size(terminalWidth, size.height * 0.4f)
-        )
-    }
-}
-
-@Composable
-private fun rememberBatteryPercentage(): Int {
-    val context = LocalContext.current.applicationContext
-    val batteryManager = remember(context) {
-        context.getSystemService(BatteryManager::class.java)
-    }
-    var batteryPercent by remember(context) {
-        mutableIntStateOf(
-            batteryManager
-                ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                ?.takeIf { it in 0..100 }
-                ?: 0
-        )
-    }
-
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(receiverContext: Context?, intent: Intent?) {
-                val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-                val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-                if (level >= 0 && scale > 0) {
-                    batteryPercent = ((level * 100f) / scale).toInt().coerceIn(0, 100)
-                }
-            }
-        }
-        ContextCompat.registerReceiver(
-            context,
-            receiver,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-        onDispose {
-            runCatching { context.unregisterReceiver(receiver) }
-        }
-    }
-    return batteryPercent
 }
 
 private fun isEpubLocatorForChapter(locatorJson: String, chapterHref: String): Boolean {
@@ -8530,46 +8431,20 @@ internal fun CatalogCapsule(
                             .background(AppColors.Accent.copy(alpha = 0.82f))
                     )
                 }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(AppRoundedCornerShape(24.dp))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth((displayProgress / 100f).coerceIn(0f, 1f))
-                            .clip(AppRoundedCornerShape(24.dp))
-                            .background(progressColor)
-                    )
-                }
             }
-            val leftColor = if (isLiquidGlass) {
-                contentColor
-            } else if (displayProgress > 5f) {
-                Color.White
-            } else {
-                contentColor
-            }
-            val rightColor = if (isLiquidGlass) {
-                contentColor.copy(alpha = 0.62f)
-            } else if (displayProgress > 70f) {
-                Color.White.copy(alpha = 0.9f)
-            } else {
-                contentColor.copy(alpha = 0.5f)
-            }
+            val progressModifier = if (isLiquidGlass) Modifier else Modifier.readerProgressFill(
+                fill = progressColor,
+                shape = AppRoundedCornerShape(24.dp)
+            ) { displayProgress / 100f }
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 64.dp),
+                modifier = Modifier.fillMaxSize().then(progressModifier).padding(horizontal = 64.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ControlIcon(AppIcons.List, contentDescription = null, tint = leftColor, modifier = Modifier.size(18.dp))
+                ControlIcon(AppIcons.List, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.reader_toc), fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, color = leftColor)
+                Text(stringResource(R.string.reader_toc), fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, color = contentColor)
                 Spacer(Modifier.weight(1f))
-                DragPercent(displayProgress, isDragging, rightColor)
+                DragPercent(displayProgress, isDragging, contentColor.copy(alpha = if (isLiquidGlass) 0.62f else 0.8f))
             }
         }
 
@@ -8642,7 +8517,7 @@ internal fun CatalogCapsule(
         CatalogChapterButton(
             icon = AppIcons.CaretLeft,
             contentDescription = stringResource(R.string.reader_previous_chapter),
-            contentColor = if (isLiquidGlass || displayProgress <= 5f) contentColor else Color.White,
+            contentColor = if (isLiquidGlass || displayProgress <= 5f) contentColor else readerOnFill(progressColor),
             fallbackColor = contentColor.copy(alpha = 0.14f),
             glassContentScrimColor = glassContentScrimColor,
             forceSolid = !isLiquidGlass,
@@ -8654,7 +8529,7 @@ internal fun CatalogCapsule(
         CatalogChapterButton(
             icon = AppIcons.CaretRight,
             contentDescription = stringResource(R.string.reader_next_chapter),
-            contentColor = if (isLiquidGlass || displayProgress <= 95f) contentColor else Color.White,
+            contentColor = if (isLiquidGlass || displayProgress <= 95f) contentColor else readerOnFill(progressColor),
             fallbackColor = contentColor.copy(alpha = 0.14f),
             glassContentScrimColor = glassContentScrimColor,
             forceSolid = !isLiquidGlass,
@@ -9842,6 +9717,32 @@ internal fun ContinuousScrollReaderContent(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                // Draw outside the chapter's asymmetric note padding and the list's vertical clip.
+                .drawWithContent {
+                    val sentence = ttsCurrentSentence
+                    val view = sentence?.let { position ->
+                        if (listState.layoutInfo.visibleItemsInfo.none { it.index == position.chapterIndex }) null
+                        else chapterTextViews[position.chapterIndex]?.get()?.takeIf { it.isAttachedToWindow }
+                    }
+                    val layout = view?.layout
+                    val band = if (sentence != null && view != null && layout != null) {
+                        val location = IntArray(2).also(view::getLocationInWindow)
+                        continuousListeningBand(layout, sentence.startOffset, sentence.endOffset,
+                            location[1] + view.totalPaddingTop - view.scrollY - guideViewportOrigin.y,
+                            size.width, selectionViewportBounds.top - guideViewportOrigin.y,
+                            selectionViewportBounds.bottom - guideViewportOrigin.y, density)
+                    } else null
+                    if (band == null) {
+                        drawContent()
+                    } else {
+                        val appearance = TtsHighlightAppearance.onPaper(backgroundColor, ttsHighlightStyle)
+                        drawIntoCanvas { drawContinuousListeningBackground(it.nativeCanvas, band, appearance, density) }
+                        drawContent()
+                        if (ttsHighlightStyle.focus) drawIntoCanvas {
+                            drawContinuousListeningShade(it.nativeCanvas, size.width, size.height, band, appearance, density)
+                        }
+                    }
+                }
                 .onSizeChanged { size ->
                     viewportWidthPx = size.width
                     viewportHeightPx = size.height
@@ -10136,11 +10037,8 @@ internal fun ContinuousScrollReaderContent(
                         textView.setReaderText(displayText)
                         val chapterNotes = notes.filter { it.chapterIndex == chapterIndex }
                         val highlight = searchHighlight?.takeIf { it.chapterIndex == chapterIndex }
-                        val sentence = ttsCurrentSentence?.takeIf { it.chapterIndex == chapterIndex }
-                        val appearance = sentence?.let { TtsHighlightAppearance.onPaper(backgroundColor, ttsHighlightStyle) }
-                        textView.updateReaderAnnotations(listOf(chapterNotes, highlight, searchHighlightAlpha.value, sentence, appearance)) { liveText ->
-                            updateContinuousAnnotations(liveText, chapterNotes, highlight, searchHighlightAlpha.value,
-                                sentence, appearance)
+                        textView.updateReaderAnnotations(listOf(chapterNotes, highlight, searchHighlightAlpha.value)) { liveText ->
+                            updateContinuousAnnotations(liveText, chapterNotes, highlight, searchHighlightAlpha.value)
                         }
                         updateReaderImages(textView.text, imageAdjustments, chapterLoadScope) { textView.invalidate() }
                     },
@@ -10319,15 +10217,12 @@ internal fun updateContinuousAnnotations(
     content: Spannable,
     notes: List<com.huangder.lumibooks.domain.model.Note>,
     searchHighlight: ContinuousSearchHighlight?,
-    searchHighlightAlpha: Float,
-    ttsCurrentSentence: TtsSentencePosition? = null,
-    ttsHighlight: TtsHighlightAppearance? = null
+    searchHighlightAlpha: Float
 ) {
     content.getSpans(0, content.length, ReaderHighlightSpan::class.java).forEach(content::removeSpan)
     content.getSpans(0, content.length, WaveUnderlineSpan::class.java)
         .filter { it.fromSavedAnnotation }.forEach(content::removeSpan)
     content.getSpans(0, content.length, ReaderSearchHighlightSpan::class.java).forEach(content::removeSpan)
-    content.getSpans(0, content.length, TtsSentenceHighlightSpan::class.java).forEach(content::removeSpan)
     content.getSpans(0, content.length, ReaderNoteMarkerSpan::class.java).forEach(content::removeSpan)
     notes.forEach { note ->
         val start = note.startPosition.coerceIn(0, content.length)
@@ -10355,19 +10250,6 @@ internal fun updateContinuousAnnotations(
                     Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
             }
-        }
-    }
-    // TTS 当前句淡高亮：低对比度标记，浅色主题比背景稍深，深色主题比背景稍浅
-    ttsCurrentSentence?.let { sentence ->
-        val start = sentence.startOffset.coerceIn(0, content.length)
-        val end = sentence.endOffset.coerceIn(0, content.length)
-        if (start < end) {
-            content.setSpan(
-                TtsSentenceHighlightSpan(ttsHighlight ?: TtsHighlightAppearance.onPaper(0xFFFBFBFC.toInt())),
-                start,
-                end,
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
         }
     }
     searchHighlight?.let { highlight ->

@@ -634,6 +634,8 @@
     <string name="tts_notification_channel_description">文字转语音播放控制</string>
     <string name="tts_notification_chapter">第%d章</string>
     <string name="reader_battery_level">电量 %d%%</string>
+    <string name="reader_battery_charging">电量 %d%%，正在充电</string>
+    <string name="reader_battery_full">电量 %d%%，已充满</string>
     <string name="show_reader_chapter_progress">显示章节进度</string>
     <string name="show_reader_chapter_progress_hint">当前章节名和全书百分比</string>
     <string name="show_reader_page_number">显示页码</string>
@@ -685,7 +687,8 @@
     <string name="reader_corner_content_chapter_progress">章节＋百分比</string>
     <string name="reader_corner_content_page_number">本章页码</string>
     <string name="reader_corner_content_global_page_number">全局页码</string>
-    <string name="reader_corner_content_battery">电量</string>
+    <string name="reader_corner_content_battery_inside">电量（内百分比）</string>
+    <string name="reader_corner_content_battery">电量（外百分比）</string>
     <string name="reader_corner_content_time">时间</string>
     <string name="search_placeholder">输入关键词</string>
     <string name="search_results_found">找到 %d 条结果</string>
@@ -1239,6 +1242,10 @@
     <string name="import_folder_books_empty">还没有记住这个文件夹的内容，点右上角刷新试一次吧</string>
     <string name="import_folder_books_imported">已导入</string>
     <string name="import_folder_books_new_found">新发现 %1$d 本书籍</string>
+    <string name="external_import_remember">记住本次选择</string>
+    <string name="external_import_remember_hint">可在「%1$s → %2$s」中更改</string>
+    <string name="external_import_method">导入方式</string>
+    <string name="external_import_ask">每次询问</string>
     <string name="external_import_title">导入外部书籍</string>
     <string name="external_import_message">你已授权书籍文件夹，选择如何处理这本书：</string>
     <string name="external_import_message_multiple">你已授权书籍文件夹，选择如何处理这 %1$d 个文件：</string>

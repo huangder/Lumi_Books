@@ -10,7 +10,8 @@
     <string name="space_zoom_fit">전체 보기</string>
     <string name="space_import_first_book">첫 책 가져오기</string>
     <string name="space_week_checkin">이번 주 기록</string>
-    <string name="space_home_enabled">홈을 LUMI Space 서재로 사용</string>
+    <string name="space_haptics_enabled">Space 햅틱 피드백</string>
+    <string name="space_haptics_summary">카드를 넘기거나 스티커를 들어 올리고 내려놓을 때 가볍게 진동합니다</string>
     <string name="space_reunion_title">오늘의 재회</string>
     <string name="space_reunion_past_title">지난 편지</string>
     <string name="space_reunion_empty">아직 다시 만날 문장이 없어요. 읽다가 밑줄을 그으면 언젠가 돌아올 거예요.</string>
@@ -96,9 +97,6 @@
     <string name="space_change_clip">클립 바꾸기</string>
     <string name="space_pinned_to_wall">다이어리에 붙였어요</string>
     <string name="space_pin_to_wall">다이어리에 붙이기</string>
-    <string name="space_gate_title">테스트 코드</string>
-    <string name="space_gate_wrong">코드가 맞지 않아요</string>
-    <string name="space_gate_opened">LUMI Space를 켰어요</string>
     <string name="space_font_wenkai">LXGW WenKai</string>
     <string name="space_auto_cutout">배경 자동 제거</string>
     <string name="space_cutout_fallback">피사체를 찾지 못해 원본 사진을 표시합니다.</string>
@@ -123,4 +121,8 @@
     <string name="space_pack_empty">정리를 누른 뒤 아래 탭에서 스티커를 선택하세요.</string>
     <string name="space_pack_hint">탭하여 “%1$s”에 추가하거나 제거하세요</string>
     <string name="space_pack_invalid">중복되지 않는 이름을 20자 이내로 입력하세요</string>
+    <string name="space_switch_classic">기존 홈으로 전환</string>
+    <string name="space_switch_space">LUMI Space로 전환</string>
+    <string name="space_discover">새롭게 만나는</string>
+    <string name="space_enter">LUMI Space 열기</string>
 </resources>

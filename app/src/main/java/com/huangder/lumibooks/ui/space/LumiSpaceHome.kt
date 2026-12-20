@@ -50,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import kotlinx.coroutines.flow.debounce
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -152,7 +153,7 @@ private fun <T> settleSpec(): AnimationSpec<T> = spring(dampingRatio = 0.82f, st
  * opens to full, or slides away entirely to hand the screen to the wall (the handbook page,
  * where the tab bar steps aside and a back button appears).
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, kotlinx.coroutines.FlowPreview::class)
 @Composable
 internal fun LumiSpaceHome(
     lastReadBook: Book?,
@@ -198,7 +199,11 @@ internal fun LumiSpaceHome(
     val motion = LocalMotionEnabled.current && !eInk
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !eInk
     val canBlur = Build.VERSION.SDK_INT >= 31 && !LocalReduceTransparency.current && !eInk
-    val entrance = remember { Animatable(if (SpaceEntrance.played || !motion) 1f else 0f) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val savedView = remember { context.getSharedPreferences("space_view", 0) }
+    val restored = remember { savedView.contains("zoom") }
+    val underWelcome = LocalSpaceWave.current != null
+    val entrance = remember { Animatable(if (underWelcome || restored || SpaceEntrance.played || !motion) 1f else 0f) }
     val camera = remember { WallCamera() }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -220,7 +225,6 @@ internal fun LumiSpaceHome(
     val unlocked by viewModel.unlocked.collectAsStateWithLifecycle()
     val stickerGate = com.huangder.lumibooks.edition.rememberSpaceStickerGate()
     val canImportPhoto = com.huangder.lumibooks.edition.editionHasSpaceStickerImport
-    val context = androidx.compose.ui.platform.LocalContext.current
     var addOpen by remember { mutableStateOf(false) }
     var addAtWall by remember { mutableStateOf<Offset?>(null) }
     var composer by remember { mutableStateOf<ComposerMode?>(null) }
@@ -270,13 +274,20 @@ internal fun LumiSpaceHome(
         val fullTop = statusTop + with(density) { 64.dp.toPx() }
         val halfTop = height * HALF_FRACTION
         val hiddenTop = height
+        val restoredTop = remember(height, sidePanel) {
+            when (savedView.getInt("panel", 0)) {
+                1 -> hiddenTop
+                2 -> if (sidePanel) halfTop else fullTop
+                else -> halfTop
+            }
+        }
         val collapsePx = with(density) { CollapseDistance.toPx() }
         val rubberPx = with(density) { RubberLimit.toPx() }
 
-        var panelTop by remember(height, sidePanel) { mutableFloatStateOf(if (entrance.value < 1f) hiddenTop else halfTop) }
+        var panelTop by remember(height, sidePanel) { mutableFloatStateOf(if (entrance.value < 1f) hiddenTop else restoredTop) }
         var panelJob by remember(height, sidePanel) { mutableStateOf<Job?>(null) }
         androidx.compose.runtime.DisposableEffect(height, sidePanel) { onDispose { panelJob?.cancel() } }
-        var settledTarget by remember(height, sidePanel) { mutableFloatStateOf(if (entrance.value < 1f) hiddenTop else halfTop) }
+        var settledTarget by remember(height, sidePanel) { mutableFloatStateOf(if (entrance.value < 1f) hiddenTop else restoredTop) }
         fun settle(target: Float, velocity: Float = 0f) {
             panelJob?.cancel()
             settledTarget = target
@@ -352,11 +363,27 @@ internal fun LumiSpaceHome(
         }
 
         var previousCenter by remember { mutableStateOf(Offset.Unspecified) }
-        LaunchedEffect(width, height) {
+        androidx.compose.runtime.DisposableEffect(width, height, density.density) {
             val center = Offset(width / 2f, height / 2f)
-            camera.offset = if (previousCenter == Offset.Unspecified || camera.offset == Offset.Unspecified) center
-                else camera.offset + (center - previousCenter)
+            val unit = density.density
+            if (previousCenter == Offset.Unspecified || camera.offset == Offset.Unspecified) {
+                camera.scale = savedView.getFloat("zoom", 1f).coerceIn(WALL_MIN_SCALE, WALL_MAX_SCALE)
+                camera.offset = center + Offset(savedView.getFloat("x", 0f), savedView.getFloat("y", 0f)) * unit
+            } else camera.offset += center - previousCenter
             previousCenter = center
+            onDispose { saveSpaceView(savedView, camera, center, unit, settledTarget, hiddenTop, fullTop) }
+        }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+            if (entrance.value >= 1f) saveSpaceView(savedView, camera, Offset(width / 2f, height / 2f),
+                density.density, settledTarget, hiddenTop, fullTop)
+        }
+        LaunchedEffect(width, height, density.density, sidePanel) {
+            val center = Offset(width / 2f, height / 2f)
+            androidx.compose.runtime.snapshotFlow { Triple(camera.offset, camera.scale, settledTarget) }
+                .debounce(220L)
+                .collect {
+                    if (entrance.value >= 1f) saveSpaceView(savedView, camera, center, density.density, settledTarget, hiddenTop, fullTop)
+                }
         }
         LaunchedEffect(height, sidePanel) {
             SpaceEntrance.played = true
@@ -468,6 +495,7 @@ internal fun LumiSpaceHome(
             modifier = Modifier
                 .padding(end = if (handbook) 0.dp else sideWidth)
                 .padding(top = with(density) { statusTop.toDp() })
+                .spaceWaveItem(weight = .74f)
                 .graphicsLayer {
                     alpha = (entrance.value * 3f).coerceAtMost(1f)
                     memoryBackdropBlur(memory, canBlur)
@@ -585,7 +613,8 @@ internal fun LumiSpaceHome(
                     motion = motion,
                     onOpenBook = { id -> booksById[id]?.let { onOpenBook(it, null) } },
                     onSaveReply = viewModel::saveReply,
-                    onDeleteReply = viewModel::deleteReflection
+                    onDeleteReply = viewModel::deleteReflection,
+                    modifier = Modifier.spaceWaveItem()
                 )
                 Spacer(Modifier.height(AppSpace.md))
                 SpaceShelfRow(
@@ -623,6 +652,7 @@ internal fun LumiSpaceHome(
             }
         } else Modifier.offset { IntOffset(0, panelTop.roundToInt()) }.fillMaxWidth())
             .height(panelHeight)
+            .spaceWaveItem(weight = .32f, anchorY = .12f)
             .graphicsLayer { memoryBackdropBlur(memory, canBlur) }
         if (isLiquidGlass) {
             LiquidGlassSurface(
@@ -780,6 +810,7 @@ internal fun LumiSpaceHome(
                 releasing = true
                 composer = null
                 if (payload != null) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     ghostPos = root - rootOffset
                     val wall = interaction.toWall(root - rootOffset)
                     // The ghost stays under the finger until the real sticker is there to take over.
@@ -1140,4 +1171,14 @@ private fun fitAll(
             camera.offset = fromOffset + (targetOffset - fromOffset) * t
         }
     }
+}
+
+private fun saveSpaceView(
+    prefs: android.content.SharedPreferences, camera: WallCamera, center: Offset, unit: Float,
+    top: Float, hidden: Float, full: Float
+) {
+    if (camera.offset == Offset.Unspecified) return
+    val delta = (camera.offset - center) / unit
+    prefs.edit().putFloat("zoom", camera.scale).putFloat("x", delta.x).putFloat("y", delta.y)
+        .putInt("panel", when (top) { hidden -> 1; full -> 2; else -> 0 }).apply()
 }

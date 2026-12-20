@@ -232,10 +232,7 @@ class DetailActivity : ComponentActivity() {
                             )
                         }
                         "changelog" -> DetailPage(stringResource(R.string.title_changelog), onBack) {
-                            ChangelogDetail(
-                                spaceUnlocked = uiState.spaceHomeUnlocked,
-                                onSpaceCode = viewModel::tryUnlockSpaceHome
-                            )
+                            ChangelogDetail()
                         }
                         ReaderCustomization.CATEGORY -> ReaderCustomizationOverview(
                             onOpen = { target ->

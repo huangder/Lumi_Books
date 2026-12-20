@@ -61,6 +61,8 @@ import com.huangder.lumibooks.domain.repository.BookRepository
 import com.huangder.lumibooks.ui.navigation.MainNavGraph
 import com.huangder.lumibooks.ui.navigation.Screen
 import com.huangder.lumibooks.ui.home.BookImportPipeline
+import com.huangder.lumibooks.ui.home.findCloudBookForImport
+import com.huangder.lumibooks.ui.home.needsBackupFile
 import com.huangder.lumibooks.ui.home.findBookAtExternalLocation
 import com.huangder.lumibooks.ui.home.findMatchingAuthorizedBook
 import com.huangder.lumibooks.util.word.WordEpubCache
@@ -76,7 +78,8 @@ import com.huangder.lumibooks.ui.splash.awaitBrandedSplashExit
 import com.huangder.lumibooks.ui.splash.brandedSplashFrame
 import com.huangder.lumibooks.ui.components.AppUpdateDialog
 import com.huangder.lumibooks.ui.components.ExternalImportChoiceDialog
-import com.huangder.lumibooks.ui.components.ExternalImportFolder
+import com.huangder.lumibooks.util.ExternalImportDestination
+import com.huangder.lumibooks.util.externalImportFolders
 import com.huangder.lumibooks.ui.components.LiquidGlassDialogHost
 import com.huangder.lumibooks.ui.components.rememberLocalNetworkPermissionGate
 import com.huangder.lumibooks.ui.components.PolicyUpdateDialog
@@ -276,7 +279,7 @@ class MainActivity : ComponentActivity() {
 
     /** Externally opened files waiting for a copy/move decision. */
     private var pendingExternalImportUris by mutableStateOf<List<Uri>>(emptyList())
-    private var pendingExternalImportFolders by mutableStateOf<List<ExternalImportFolder>>(emptyList())
+    private var pendingExternalImportFolders by mutableStateOf<List<ExternalImportDestination.Folder>>(emptyList())
     private val externalImportMutex = Mutex()
 
     override fun onNewIntent(intent: Intent) {
@@ -321,13 +324,18 @@ class MainActivity : ComponentActivity() {
         val uris = intent.extractImportUris()
         if (uris.isEmpty()) return
         lifecycleScope.launch {
+            val savedKey = runCatching { dataStoreManager.externalImportDestinationKey.first() }.getOrNull()
+            if (savedKey == ExternalImportDestination.CopyIntoApp.key) {
+                runExternalImport(uris, ExternalImportDestination.CopyIntoApp)
+                return@launch
+            }
             val directories = runCatching { dataStoreManager.authorizedBookDirectories.first() }
                 .getOrDefault(emptyList())
             val folders = if (directories.isNotEmpty()) {
                 withContext(Dispatchers.IO) {
                     val knownBooks = bookRepository.getAllBooks().first()
                     if (uris.any { uri -> needsExternalImportChoice(uri, knownBooks) }) {
-                        resolveAuthorizedFolderChoices(directories)
+                        externalImportFolders(directories)
                     } else {
                         emptyList()
                     }
@@ -335,8 +343,9 @@ class MainActivity : ComponentActivity() {
             } else {
                 emptyList()
             }
-            if (folders.isEmpty()) {
-                runExternalImport(uris, ExternalImportMode.COPY_INTO_APP, targetTreeUri = null)
+            val destination = ExternalImportDestination.resolve(savedKey, folders)
+            if (destination != null || folders.isEmpty()) {
+                runExternalImport(uris, destination ?: ExternalImportDestination.CopyIntoApp)
             } else {
                 pendingExternalImportFolders = folders
                 pendingExternalImportUris = uris
@@ -350,31 +359,10 @@ class MainActivity : ComponentActivity() {
         return findDirectExternalBook(uri, authorizedStorageManager.documentKey(uri), knownBooks) == null
     }
 
-    /** 授权文件夹的展示名，读取失败时退回树 URI 的最后一段路径。 */
-    private fun resolveAuthorizedFolderChoices(directories: List<String>): List<ExternalImportFolder> =
-        directories.map { value ->
-            val name = runCatching {
-                val treeUri = Uri.parse(value)
-                authorizedStorageManager.queryDisplayName(
-                    this,
-                    authorizedStorageManager.treeRootUri(treeUri)
-                )
-            }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallbackAuthorizedFolderName(value)
-            ExternalImportFolder(name = name, treeUri = value)
-        }
-
-    private fun fallbackAuthorizedFolderName(treeUri: String): String = runCatching {
-        DocumentsContract.getTreeDocumentId(Uri.parse(treeUri))
-            .substringAfter(':', missingDelimiterValue = "")
-            .trim('/')
-            .substringAfterLast('/')
-            .ifBlank { treeUri }
-    }.getOrDefault(treeUri)
-
     private fun runExternalImport(
         uris: List<Uri>,
-        mode: ExternalImportMode,
-        targetTreeUri: String?
+        destination: ExternalImportDestination,
+        rememberChoice: Boolean = false
     ) {
         if (uris.isEmpty()) return
         lifecycleScope.launch(Dispatchers.IO) {
@@ -384,7 +372,7 @@ class MainActivity : ComponentActivity() {
             var wordFailure: String? = null
             externalImportMutex.withLock {
                 uris.forEach { uri ->
-                    runCatching { importBookFromUri(uri, mode, targetTreeUri) }
+                    runCatching { importBookFromUri(uri, destination) }
                         .onSuccess { outcome ->
                             when (outcome) {
                                 ImportOutcome.IMPORTED -> imported++
@@ -403,6 +391,13 @@ class MainActivity : ComponentActivity() {
                             Log.e("MainActivity", "Unable to import shared book: $uri", error)
                         }
                 }
+                if (rememberChoice && imported > 0) {
+                    try {
+                        dataStoreManager.saveExternalImportDestination(destination)
+                    } catch (error: java.io.IOException) {
+                        Log.w("MainActivity", "Unable to remember external import destination", error)
+                    }
+                }
             }
             withContext(Dispatchers.Main) {
                 val message = when {
@@ -420,9 +415,6 @@ class MainActivity : ComponentActivity() {
 
     private enum class ImportOutcome { IMPORTED, OPENED, UNSUPPORTED }
     private class WordImportFailed(message: String) : java.io.IOException(message)
-
-    /** 外部文件的保存方式：复制进应用目录，或移动进授权文件夹。 */
-    private enum class ExternalImportMode { COPY_INTO_APP, MOVE_TO_AUTHORIZED }
 
     private fun findDirectExternalBook(uri: Uri, documentKey: String?, books: List<Book>): Book? =
         findAppManagedBook(uri, books) ?: findBookAtExternalLocation(uri, documentKey, books)
@@ -458,8 +450,7 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun importBookFromUri(
         uri: Uri,
-        mode: ExternalImportMode = ExternalImportMode.COPY_INTO_APP,
-        targetTreeUri: String? = null
+        destination: ExternalImportDestination
     ): ImportOutcome {
         val fileName = FileUtils.getBookImportName(this, uri) ?: return ImportOutcome.UNSUPPORTED
         val extension = FileUtils.getFileExtension(fileName)
@@ -474,11 +465,9 @@ class MainActivity : ComponentActivity() {
         }
 
         if (format.isWord) {
-            return if (mode == ExternalImportMode.COPY_INTO_APP) {
-                externalWordOutcome(importExternalWord(uri, fileName, copy = true))
-            } else {
-                val treeUri = targetTreeUri?.let(Uri::parse) ?: return ImportOutcome.UNSUPPORTED
-                importMovedWord(uri, fileName, treeUri)
+            return when (destination) {
+                ExternalImportDestination.CopyIntoApp -> externalDocumentOutcome(importExternalDocument(uri, fileName, copy = true), word = true)
+                is ExternalImportDestination.Folder -> importMovedWord(uri, fileName, Uri.parse(destination.treeUri))
             }
         }
 
@@ -493,29 +482,33 @@ class MainActivity : ComponentActivity() {
         } else null
         if (existing != null) return openExistingBook(existing.id)
 
-        return when (mode) {
-            ExternalImportMode.COPY_INTO_APP -> importCopiedBook(
+        if (sourceHash != null && findCloudBookForImport(sourceHash, format, knownBooks)?.needsBackupFile == true) {
+            return when (destination) {
+                ExternalImportDestination.CopyIntoApp ->
+                    externalDocumentOutcome(importExternalDocument(uri, fileName, copy = true), word = false)
+                is ExternalImportDestination.Folder ->
+                    importVerifiedMove(uri, fileName, Uri.parse(destination.treeUri), sourceHash, word = false)
+            }
+        }
+
+        return when (destination) {
+            ExternalImportDestination.CopyIntoApp -> importCopiedBook(
                 uri = uri,
                 fileName = fileName,
                 extension = extension,
                 sourceKey = sourceKey,
                 sourceHash = sourceHash
             )
-            ExternalImportMode.MOVE_TO_AUTHORIZED -> {
-                val treeUri = targetTreeUri
-                    ?.let { value -> runCatching { Uri.parse(value) }.getOrNull() }
-                    ?: return ImportOutcome.UNSUPPORTED
-                importMovedBook(
-                    uri = uri,
-                    fileName = fileName,
-                    extension = extension,
-                    treeUri = treeUri
-                )
-            }
+            is ExternalImportDestination.Folder -> importMovedBook(
+                uri = uri,
+                fileName = fileName,
+                extension = extension,
+                treeUri = Uri.parse(destination.treeUri)
+            )
         }
     }
 
-    private suspend fun importExternalWord(
+    private suspend fun importExternalDocument(
         uri: Uri,
         name: String,
         copy: Boolean,
@@ -534,11 +527,13 @@ class MainActivity : ComponentActivity() {
         inheritHighlightSwitches = true
     ).outcomes.single()
 
-    private suspend fun externalWordOutcome(outcome: BookImportPipeline.Outcome): ImportOutcome = when (outcome.status) {
+    private suspend fun externalDocumentOutcome(outcome: BookImportPipeline.Outcome, word: Boolean): ImportOutcome = when (outcome.status) {
         BookImportPipeline.Status.IMPORTED -> ImportOutcome.IMPORTED
         BookImportPipeline.Status.DUPLICATE -> openExistingBook(checkNotNull(outcome.bookId))
         BookImportPipeline.Status.UNSUPPORTED -> ImportOutcome.UNSUPPORTED
-        BookImportPipeline.Status.FAILED -> throw WordImportFailed(outcome.failureMessage ?: getString(R.string.word_error_io))
+        BookImportPipeline.Status.FAILED -> if (word) {
+            throw WordImportFailed(outcome.failureMessage ?: getString(R.string.word_error_io))
+        } else ImportOutcome.UNSUPPORTED
     }
 
     private suspend fun openExistingBook(bookId: String): ImportOutcome = withContext(Dispatchers.Main) {
@@ -551,20 +546,27 @@ class MainActivity : ComponentActivity() {
         val hash = runInterruptible { WordEpubCache.sourceHash(this, uri.toString()) }
         bookImportPipeline.findExisting(this, null, authorizedStorageManager.documentKey(uri), hash)
             ?.takeUnless { it.isCloudOnly }?.let { return openExistingBook(it.id) }
+        return importVerifiedMove(uri, name, treeUri, hash, word = true)
+    }
+
+    private suspend fun importVerifiedMove(uri: Uri, name: String, treeUri: Uri, hash: String, word: Boolean): ImportOutcome {
         val root = authorizedStorageManager.treeRootUri(treeUri)
         val move = authorizedStorageManager.copyThenDelete(this, uri.toString(), root, name, deleteSource = false)
         val destination = move.destinationUri
         var keepDestination = false
         try {
-            if (move.sha256 != hash) throw WordImportFailed(getString(R.string.word_error_io))
-            val outcome = importExternalWord(destination, name, copy = false, parent = root)
+            if (move.sha256 != hash) {
+                if (word) throw WordImportFailed(getString(R.string.word_error_io))
+                return ImportOutcome.UNSUPPORTED
+            }
+            val outcome = importExternalDocument(destination, name, copy = false, parent = root)
             if (outcome.status == BookImportPipeline.Status.IMPORTED) {
                 keepDestination = true
                 runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
                 rememberAuthorizedCopy(treeUri, root, destination, name,
                     authorizedStorageManager.documentKey(destination), authorizedStorageManager.queryLastModified(this, destination))
             }
-            return externalWordOutcome(outcome)
+            return externalDocumentOutcome(outcome, word)
         } finally {
             if (!keepDestination) runCatching { DocumentsContract.deleteDocument(contentResolver, destination) }
         }
@@ -821,6 +823,7 @@ class MainActivity : ComponentActivity() {
         val startupNavigationAtLaunch: StartupNavigationSnapshot? = LaunchThemeController.startupNavigationSnapshot(this)
         setContent {
             val appTheme by dataStoreManager.appTheme.collectAsState(initial = launchTheme.appTheme)
+            val showBottomBarLabels by dataStoreManager.showBottomBarLabels.collectAsState(initial = true)
             val appUiIconStyle by dataStoreManager.appUiIconStyle.collectAsState(initial = AppUiIconStyle.DEFAULT.storedValue)
             // The mirrored value decides this launch; the Application collector refreshes
             // it from DataStore, so a stale mirror is corrected for the next launch.
@@ -943,6 +946,7 @@ class MainActivity : ComponentActivity() {
                 darkTheme = isDark,
                 dynamicColor = effectiveAppTheme == "material3",
                 appTheme = appTheme,
+                showBottomBarLabels = showBottomBarLabels,
                 appUiIconStyle = AppUiIconStyle.fromStoredValue(appUiIconStyle),
                 appAccentColor = appAccentColor,
                 liquidGlassTransparency = liquidGlassTransparency,
@@ -1158,30 +1162,16 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // 外部打开书籍：授权过文件夹时先问用户复制进应用还是移动进授权夹。
+                    // 没有可用的默认目标时，询问本次导入方式。
                     if (pendingExternalImportUris.isNotEmpty()) {
                         ExternalImportChoiceDialog(
                             fileCount = pendingExternalImportUris.size,
                             folders = pendingExternalImportFolders,
-                            onCopyIntoApp = {
+                            onChoose = { destination, rememberChoice ->
                                 val uris = pendingExternalImportUris
                                 pendingExternalImportUris = emptyList()
                                 pendingExternalImportFolders = emptyList()
-                                runExternalImport(
-                                    uris = uris,
-                                    mode = ExternalImportMode.COPY_INTO_APP,
-                                    targetTreeUri = null
-                                )
-                            },
-                            onMoveToFolder = { folder ->
-                                val uris = pendingExternalImportUris
-                                pendingExternalImportUris = emptyList()
-                                pendingExternalImportFolders = emptyList()
-                                runExternalImport(
-                                    uris = uris,
-                                    mode = ExternalImportMode.MOVE_TO_AUTHORIZED,
-                                    targetTreeUri = folder.treeUri
-                                )
+                                runExternalImport(uris, destination, rememberChoice)
                             },
                             onDismiss = {
                                 pendingExternalImportUris = emptyList()

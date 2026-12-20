@@ -82,6 +82,7 @@ data class SettingsUiState(
 
     // 显示与外观
     val appIconStyle: String = AppIconStyle.LUMI_2.storedValue,
+    val showBottomBarLabels: Boolean = true,
     val appUiIconStyle: String = AppUiIconStyle.DEFAULT.storedValue,
     val appTheme: String = "lumi",         // "lumi" / "material3" / "liquid_glass" / "lumi_chan"
     val lumiEasterEggUnlocked: Boolean = false,
@@ -101,8 +102,8 @@ data class SettingsUiState(
     val entranceAnimationsEnabled: Boolean = true,
     val bookOpenTransition: String = BookOpenTransition.HERO.storedValue, // "hero" / "loading_page"
     val coverReadingProgressEnabled: Boolean = false,
-    val spaceHomeEnabled: Boolean = false,
-    val spaceHomeUnlocked: Boolean = false,
+    val spaceHomeEnabled: Boolean = true,
+    val spaceHapticsEnabled: Boolean = true,
     val eInkModeEnabled: Boolean = false,
     val twoPageSpreadEnabled: Boolean = true,
     val predictiveBackEnabled: Boolean = true,

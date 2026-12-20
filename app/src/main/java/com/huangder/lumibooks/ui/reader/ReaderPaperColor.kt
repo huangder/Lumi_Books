@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.reader
 
+import androidx.core.graphics.ColorUtils
 import com.huangder.lumibooks.domain.model.ReaderBackgroundType
 import com.huangder.lumibooks.domain.model.ReaderThemeSuites
 import com.huangder.lumibooks.data.local.ReaderPreferencesSnapshot
@@ -31,6 +32,22 @@ internal fun ReaderPreferencesSnapshot.resolveOpeningPaperColor(book: Book, appI
 
 internal fun publisherFallbackPaperColor(nightDisplay: Boolean): Int =
     if (nightDisplay) 0xFF111111.toInt() else 0xFFFBFBFC.toInt()
+
+// The WebView applies the publisher night shade and text override internally.
+// The Compose header and footer are outside it and may still inherit day ink.
+internal fun bookLayoutCornerColor(paper: Int, ink: Int): Int {
+    val background = readerTransitionPaperColor(paper)
+    val opaqueInk = ink or 0xFF000000.toInt()
+    val preferred = ColorUtils.setAlphaComponent(opaqueInk, 166)
+    if (ColorUtils.calculateContrast(preferred, background) >= 4.5) return preferred
+    val fallback = if (ColorUtils.calculateLuminance(background) < 0.18) {
+        0xFFFFFFFF.toInt()
+    } else {
+        0xFF000000.toInt()
+    }
+    val minimum = ColorUtils.calculateMinimumAlpha(fallback, background, 4.5f)
+    return ColorUtils.setAlphaComponent(fallback, minimum.coerceAtLeast(166))
+}
 
 /** The shell must match the live page; darkening it creates a flash at the handoff. */
 internal fun readerTransitionPaperColor(color: Int): Int = color or 0xFF000000.toInt()

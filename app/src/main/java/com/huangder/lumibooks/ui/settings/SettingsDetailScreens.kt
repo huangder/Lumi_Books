@@ -12,6 +12,7 @@ import com.huangder.lumibooks.ui.components.liquidGlassMenuAnchor
 import com.huangder.lumibooks.ui.icons.AppIcons
 import com.huangder.lumibooks.domain.model.LongPressSelectionRange
 import com.huangder.lumibooks.domain.model.CatalogProgressScope
+import com.huangder.lumibooks.util.ExternalImportDestination
 import com.huangder.lumibooks.domain.model.ReaderThemeSettings
 
 import android.content.Intent
@@ -458,6 +459,26 @@ fun ReadingSettingsDetail(viewModel: SettingsViewModel) {
         SettingsNavigationRow(label = stringResource(R.string.rules_highlight)) {
             context.startActivity(RuleManagement.intent(context, RuleManagement.HIGHLIGHT))
         }
+    }
+
+    val importFolders by viewModel.importFolders.collectAsState()
+    val destinationKey by viewModel.externalImportDestinationKey.collectAsState()
+    SettingsSectionTitle(stringResource(R.string.external_import_title), "reading_import")
+    DetailCard {
+        DropdownSettingRow(
+            label = stringResource(R.string.external_import_method),
+            searchLabel = R.string.external_import_method,
+            options = listOf(
+                "" to stringResource(R.string.external_import_ask),
+                ExternalImportDestination.CopyIntoApp.key to stringResource(R.string.external_import_copy)
+            ) + importFolders.map { folder ->
+                folder.key to stringResource(R.string.external_import_move_to_folder, folder.name)
+            },
+            selected = ExternalImportDestination.resolve(destinationKey, importFolders)?.key.orEmpty(),
+            onSelect = { key ->
+                viewModel.saveExternalImportDestination(ExternalImportDestination.resolve(key, importFolders))
+            }
+        )
     }
 
     if (showEngineDialog) {
@@ -1088,6 +1109,13 @@ fun DisplayDetail(viewModel: SettingsViewModel) {
             selected = AppUiIconStyle.normalize(uiState.appUiIconStyle),
             onSelect = viewModel::saveAppUiIconStyle
         )
+        SettingsDivider()
+        SettingsSwitchRow(
+            label = stringResource(R.string.show_bottom_bar_labels),
+            searchLabel = R.string.show_bottom_bar_labels,
+            checked = uiState.showBottomBarLabels,
+            onCheckedChange = viewModel::saveShowBottomBarLabels
+        )
     }
 
     SettingsSectionTitle(stringResource(R.string.settings_section_app_fonts), "display_fonts")
@@ -1131,16 +1159,14 @@ fun DisplayDetail(viewModel: SettingsViewModel) {
             selected = DataStoreManager.normalizeStartupScreen(uiState.startupScreen),
             onSelect = viewModel::saveStartupScreen
         )
-        // LUMI Space is in closed testing: the switch only exists once it was unlocked.
-        if (uiState.spaceHomeUnlocked) {
-            SettingsDivider()
-            SettingsSwitchRow(
-                label = stringResource(R.string.space_home_enabled),
-                searchLabel = R.string.space_home_enabled,
-                checked = uiState.spaceHomeEnabled,
-                onCheckedChange = viewModel::saveSpaceHomeEnabled
-            )
-        }
+        SettingsDivider()
+        SettingsSwitchRow(
+            label = stringResource(R.string.space_haptics_enabled),
+            supportingText = stringResource(R.string.space_haptics_summary),
+            searchLabel = R.string.space_haptics_enabled,
+            checked = uiState.spaceHapticsEnabled,
+            onCheckedChange = viewModel::saveSpaceHapticsEnabled
+        )
         SettingsDivider()
         SettingsSwitchRow(
             label = stringResource(R.string.cover_reading_progress_enabled),
@@ -2350,6 +2376,9 @@ fun BackupRestoreDetail(viewModel: SettingsViewModel) {
         }
     }
 
+    BackupScopeSettings()
+    Spacer(Modifier.height(AppSpace.md))
+
     DetailCard {
         // 备份
         ActionRow(AppIcons.UploadSimple, stringResource(R.string.backup_data_action), searchLabel = R.string.backup_data_action) {
@@ -2382,39 +2411,18 @@ fun BackupRestoreDetail(viewModel: SettingsViewModel) {
     ScheduledBackupSettings(viewModel.backupSchedule)
     Spacer(Modifier.height(AppSpace.md))
 
-    // 备份说明
-    DetailCard {
-        Column(Modifier.fillMaxWidth().padding(AppSpace.md)) {
-            Text(stringResource(R.string.backup_contents_title), fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
-            Spacer(Modifier.height(AppSpace.xs))
-            listOf(
-                R.string.backup_content_profile_settings,
-                R.string.backup_content_library,
-                R.string.backup_content_reading,
-                R.string.backup_content_resources,
-                R.string.space_backup_photos,
-                R.string.backup_content_books
-            ).forEach { item ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-                    Text("·", fontSize = AppType.Caption, color = AppColors.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
-                    Text(stringResource(item), fontSize = AppType.Caption, color = AppColors.TextSecondary)
-                }
-            }
-            Spacer(Modifier.height(AppSpace.sm))
-            Text(
-                stringResource(R.string.backup_advice),
-                fontSize = AppType.Caption,
-                color = AppColors.Accent,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
+    Text(
+        stringResource(R.string.backup_advice),
+        modifier = Modifier.padding(horizontal = AppSpace.md),
+        fontSize = AppType.Caption,
+        color = AppColors.TextSecondary
+    )
 
     if (showRestoreConfirmation) {
         LiquidGlassAlertDialog(
             onDismissRequest = { showRestoreConfirmation = false },
-            titleText = stringResource(R.string.restore_replace_title),
-            text = { Text(stringResource(R.string.restore_replace_message)) },
+            titleText = stringResource(R.string.restore_data_action),
+            text = { Text(stringResource(R.string.backup_scope_restore)) },
             actions = listOf(
                 AppDialogAction(
                     text = stringResource(R.string.restore_confirm_action),
@@ -2583,67 +2591,8 @@ fun AboutDetail(viewModel: SettingsViewModel) {
 data class ChangelogEntry(val version: String, val items: List<String>)
 
 @Composable
-private fun SpaceCodeDialog(onDismiss: () -> Unit, onSubmit: (String) -> Boolean) {
-    var input by remember { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
-    LiquidGlassAlertDialog(
-        onDismissRequest = onDismiss,
-        titleText = stringResource(R.string.space_gate_title),
-        text = {
-            com.huangder.lumibooks.ui.components.LumiTextField(
-                value = input,
-                onValueChange = { input = it.take(32); wrong = false },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                isError = wrong,
-                supportingText = if (wrong) ({ Text(stringResource(R.string.space_gate_wrong)) }) else null,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.NumberPassword,
-                    imeAction = ImeAction.Done
-                )
-            )
-        },
-        actions = listOf(
-            AppDialogAction(
-                text = stringResource(R.string.confirm),
-                onClick = { if (!onSubmit(input)) wrong = true },
-                role = AppDialogActionRole.Primary,
-                enabled = input.isNotBlank(),
-                tintedColor = AppColors.Accent
-            ),
-            AppDialogAction(
-                text = stringResource(R.string.cancel),
-                onClick = onDismiss,
-                role = AppDialogActionRole.Cancel
-            )
-        )
-    )
-}
-
-@Composable
-fun ChangelogDetail(
-    spaceUnlocked: Boolean = false,
-    onSpaceCode: (String) -> Boolean = { false }
-) {
+fun ChangelogDetail() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    // Tapping a version heading several times asks for the LUMI Space testing code.
-    var versionTaps by remember { mutableStateOf(0) }
-    var lastTap by remember { mutableStateOf(0L) }
-    var askCode by remember { mutableStateOf(false) }
-    if (askCode) {
-        SpaceCodeDialog(
-            onDismiss = { askCode = false },
-            onSubmit = { code ->
-                val ok = onSpaceCode(code)
-                if (ok) {
-                    askCode = false
-                    android.widget.Toast.makeText(context, context.getString(R.string.space_gate_opened), android.widget.Toast.LENGTH_SHORT).show()
-                }
-                ok
-            }
-        )
-    }
     val entries = remember {
         try {
             val text = context.assets.open("changelog.md").bufferedReader().readText()
@@ -2675,22 +2624,6 @@ fun ChangelogDetail(
                             fontSize = AppType.Body,
                             fontWeight = FontWeight.Bold,
                             color = AppColors.TextPrimary,
-                            modifier = Modifier.clickable(
-                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                val now = android.os.SystemClock.uptimeMillis()
-                                versionTaps = if (now - lastTap < 600L) versionTaps + 1 else 1
-                                lastTap = now
-                                if (versionTaps >= SpaceGate.TAPS) {
-                                    versionTaps = 0
-                                    if (spaceUnlocked) {
-                                        android.widget.Toast.makeText(context, context.getString(R.string.space_gate_opened), android.widget.Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        askCode = true
-                                    }
-                                }
-                            }
                         )
                         if (isLatest) {
                             Spacer(Modifier.width(AppSpace.sm))

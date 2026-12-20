@@ -11,7 +11,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,6 +39,12 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 /** Coil model for a bundled sticker asset. */
 fun stickerAssetModel(assetPath: String): String = "file:///android_asset/$assetPath"
@@ -46,13 +53,36 @@ fun stickerAssetModel(assetPath: String): String = "file:///android_asset/$asset
  * Finished stickers (border, shadow and tint baked in), keyed by everything that changes the
  * pixels. A wall or a sheet full of stickers then costs one bitmap draw each per frame.
  */
-private val rendered = object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+private val renderSlots = Semaphore(2)
+
+// A fast scroll must not evict the wall, or queue a decode per cell for the same asset.
+internal class StickerRenderCache(maxBytes: Int) {
+    private val images = object : LruCache<String, ImageBitmap>(maxBytes) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.asAndroidBitmap().allocationByteCount
+    }
+    // Bounded, even after browsing thousands of different imported stickers.
+    private val locks = Array(32) { Mutex() }
+
+    suspend fun getOrRender(key: String, render: suspend () -> ImageBitmap?): ImageBitmap? {
+        images.get(key)?.let { return it }
+        val lock = locks[key.hashCode() and (locks.size - 1)]
+        return lock.withLock {
+            images.get(key) ?: renderSlots.withPermit {
+                currentCoroutineContext().ensureActive()
+                render()?.also { images.put(key, it) }
+            }
+        }
+    }
 }
 
-/** Render at up to this many times the on-screen size, so zooming in and lifting stay crisp. */
-private const val OVERSAMPLE = 2f
-private const val MAX_SIDE = 720
+private val trayImages = StickerRenderCache(8 * 1024 * 1024)
+private val wallImages = StickerRenderCache(24 * 1024 * 1024)
+
+// Only the wall needs zoom headroom. Grid cells are never enlarged in place.
+internal fun stickerRasterScale(size: IntSize, thumbnail: Boolean): Float {
+    val longest = max(size.width, size.height).coerceAtLeast(1)
+    return if (thumbnail) min(1f, 256f / longest) else min(2f, 720f / longest)
+}
 
 /**
  * A transparent sticker image printed with a die-cut border: the silhouette is stamped in
@@ -81,16 +111,17 @@ fun DieCutSticker(
     direction: Offset = DefaultPeelDirection,
     preview: ImageBitmap? = null,
     onRendered: ((ImageBitmap) -> Unit)? = null,
-    onReady: ((Boolean) -> Unit)? = null
+    onReady: ((Boolean) -> Unit)? = null,
+    thumbnail: Boolean = false
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val spec = remember(model, size, edgeColor, edgeWidth, dim, desaturate, shadowColor, shadowOffset, silhouette, photoVeil, density) {
+    val spec = remember(model, size, thumbnail, decodeSize, edgeColor, edgeWidth, dim, desaturate, shadowColor, shadowOffset, silhouette, photoVeil, density) {
         if (size.width <= 0 || size.height <= 0) null else {
-            val k = min(OVERSAMPLE, MAX_SIDE / max(size.width, size.height).toFloat()).coerceAtLeast(0.5f)
-            RenderSpec(
-                key = "$model|${(size.width * k).roundToInt()}x${(size.height * k).roundToInt()}|${edgeColor.toArgb()}|$edgeWidth|$dim|$desaturate|" +
+            val k = stickerRasterScale(size, thumbnail)
+            StickerRenderSpec(
+                key = "$model|$decodeSize|$k|${(size.width * k).roundToInt()}x${(size.height * k).roundToInt()}|${edgeColor.toArgb()}|$edgeWidth|$dim|$desaturate|" +
                     "${shadowColor.toArgb()}|$shadowOffset|${silhouette?.toArgb()}|$photoVeil|$density",
                 width = (size.width * k).roundToInt().coerceAtLeast(1),
                 height = (size.height * k).roundToInt().coerceAtLeast(1),
@@ -106,19 +137,25 @@ fun DieCutSticker(
             )
         }
     }
-    val image by produceState(initialValue = spec?.let { rendered.get(it.key) }, spec, decodeSize) {
-        val s = spec ?: return@produceState
-        rendered.get(s.key)?.let { value = it; onRendered?.invoke(it); onReady?.invoke(true); return@produceState }
-        val source = withContext(Dispatchers.IO) {
-            if (model is Bitmap) return@withContext model
-            val request = ImageRequest.Builder(context).data(model).size(decodeSize).allowHardware(false).build()
-            ((context.imageLoader.execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
-        } ?: run { onReady?.invoke(false); return@produceState }
-        val out = withContext(Dispatchers.Default) { renderDieCut(source, s) }
-        rendered.put(s.key, out)
-        value = out
-        onRendered?.invoke(out)
-        onReady?.invoke(true)
+    val latestRendered by rememberUpdatedState(onRendered)
+    val latestReady by rememberUpdatedState(onReady)
+    var image by remember(model) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(spec) {
+        val s = spec ?: return@LaunchedEffect
+        val cache = if (thumbnail) trayImages else wallImages
+        val result = cache.getOrRender(s.key) {
+            withContext(Dispatchers.Default) {
+                val source = if (model is Bitmap) model else {
+                    val request = ImageRequest.Builder(context).data(model).size(decodeSize).allowHardware(false).build()
+                    ((context.imageLoader.execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+                } ?: return@withContext null
+                ensureActive()
+                renderDieCut(source, s)
+            }
+        }
+        image = result
+        if (result != null) latestRendered?.invoke(result)
+        latestReady?.invoke(result != null)
     }
     val mesh = if (peelAmount != null) remember { StickerPeelMesh() } else null
     Canvas(modifier.onSizeChanged { size = it }) {
@@ -145,7 +182,7 @@ fun DieCutSticker(
     }
 }
 
-private class RenderSpec(
+internal class StickerRenderSpec(
     val key: String,
     val width: Int,
     val height: Int,
@@ -160,7 +197,7 @@ private class RenderSpec(
     val silhouette: Int?
 )
 
-private fun renderDieCut(src: Bitmap, s: RenderSpec): ImageBitmap {
+internal suspend fun renderDieCut(src: Bitmap, s: StickerRenderSpec): ImageBitmap {
     val out = Bitmap.createBitmap(s.width, s.height, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(out)
     if (s.photoVeil != null) {
@@ -191,31 +228,43 @@ private fun renderDieCut(src: Bitmap, s: RenderSpec): ImageBitmap {
     val left = (s.width - w) / 2f
     val top = (s.height - h - s.shadowPx) / 2f
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    val rect = RectF()
-    fun stamp(dx: Float, dy: Float, filter: android.graphics.ColorFilter?) {
-        paint.colorFilter = filter
-        rect.set(left + dx, top + dy, left + dx + w, top + dy + h)
+    val rect = RectF(left, top, left + w, top + h)
+    val shadow = android.graphics.Color.alpha(s.shadow) > 0
+    if (shadow || s.edgePx > 0f) {
+        // Resample just once for all border/shadow passes. Integer translations of an
+        // alpha mask avoid scaling and colour-filtering the full artwork 80 times.
         canvas.drawBitmap(src, null, rect, paint)
-    }
-    val silhouette = s.silhouette?.let { PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) }
-    if (android.graphics.Color.alpha(s.shadow) > 0) {
-        val f = PorterDuffColorFilter(s.shadow, PorterDuff.Mode.SRC_IN)
-        for (i in 0 until 8) {
-            val a = Math.PI * 2 * i / 8
-            stamp((cos(a) * s.edgePx).toFloat(), (sin(a) * s.edgePx).toFloat() + s.shadowPx, f)
-        }
-    }
-    if (s.edgePx > 0f) {
-        val f = silhouette ?: PorterDuffColorFilter(s.edge, PorterDuff.Mode.SRC_IN)
-        val steps = 24
-        for (ring in floatArrayOf(s.edgePx, s.edgePx * 0.6f, s.edgePx * 0.3f)) {
+        val mask = out.extractAlpha()
+        out.eraseColor(android.graphics.Color.TRANSPARENT)
+        val tint = Paint()
+        fun ring(radius: Float, y: Float, steps: Int) {
             for (i in 0 until steps) {
                 val a = Math.PI * 2 * i / steps
-                stamp((cos(a) * ring).toFloat(), (sin(a) * ring).toFloat(), f)
+                val dx = (cos(a) * radius).roundToInt()
+                val dy = (sin(a) * radius + y).roundToInt()
+                canvas.drawBitmap(mask, dx.toFloat(), dy.toFloat(), tint)
             }
         }
+        try {
+            if (shadow) {
+                tint.color = s.shadow
+                ring(s.edgePx, s.shadowPx, 8)
+            }
+            if (s.edgePx > 0f) {
+                tint.color = s.silhouette ?: s.edge
+                for (factor in floatArrayOf(1f, .6f, .3f)) {
+                    currentCoroutineContext().ensureActive()
+                    ring(s.edgePx * factor, 0f, 24)
+                }
+            }
+        } finally {
+            // This temporary mask is only ever read by the software canvas above.
+            mask.recycle()
+        }
     }
-    stamp(0f, 0f, silhouette ?: artFilter(s.dim, s.desaturate))
+    paint.colorFilter = s.silhouette?.let { PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) }
+        ?: artFilter(s.dim, s.desaturate)
+    canvas.drawBitmap(src, null, rect, paint)
     return out.asImageBitmap()
 }
 

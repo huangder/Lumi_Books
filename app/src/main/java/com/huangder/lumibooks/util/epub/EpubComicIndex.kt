@@ -90,7 +90,8 @@ data class EpubComicPosition(
 /** Uses the same anchored logical chapter convention as the EPUB text engines. */
 internal object EpubComicIndexer {
     private val bitmapExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif")
-    fun annotate(book: EpubPackage, path: String, chapter: Int, bytes: ByteArray): String {
+    fun annotate(book: EpubPackage, path: String, chapter: Int, bytes: ByteArray,
+                 startAnchor: String? = null, endAnchor: String? = null): String {
         val document = Jsoup.parse(bytes.inputStream(), null, path, Parser.xmlParser())
         var occurrence = 0
         document.select("img,image").forEach { element ->
@@ -100,6 +101,8 @@ internal object EpubComicIndexer {
             val anchor = (listOf(element) + element.parents()).firstOrNull { it.id().isNotBlank() }?.id()
             element.attr("data-lumi-comic-image", EpubComicPosition(path, image, occurrence++, chapter, anchor).encode())
         }
+        // Number images across the physical chapter before trimming the DOM.
+        if (startAnchor != null) document.retainEpubChapter(startAnchor, endAnchor)
         return document.outerHtml()
     }
 

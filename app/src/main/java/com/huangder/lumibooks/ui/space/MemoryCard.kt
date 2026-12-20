@@ -3,6 +3,7 @@ package com.huangder.lumibooks.ui.space
 import android.os.Build
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
@@ -181,6 +182,13 @@ internal enum class MemoryStage { Closed, Opening, Open, Closing, Removing, Hand
 
 /** Same lift as a sticker picked off the wall. */
 private const val LIFT_SCALE = 0.22f
+private val CarryEase = CubicBezierEasing(.33f, .02f, .22f, 1f)
+private val TurnEase = CubicBezierEasing(.36f, .04f, .39f, 1f)
+
+internal fun coverDepth(progress: Float): Float {
+    val t = progress.coerceIn(0f, 1f)
+    return 4f * t * (1f - t)
+}
 private const val REDUCED_MS = 150
 private const val HAND_OFF_TIMEOUT_MS = 1500L
 private val CardMargin = 24.dp
@@ -265,24 +273,24 @@ internal class MemoryCardState(private val interaction: WallInteraction, private
                     appear.animateTo(1f, tween(REDUCED_MS))
                 }
                 MemoryMotion.Full -> coroutineScope {
-                    val flyDelay = if (fly.value < 0.05f) 70L else 0L
-                    val flipDelay = if (fly.value < 0.5f && flip.value < 0.3f) 170L else 0L
+                    val flyDelay = if (fly.value < 0.05f) 95L else 0L
+                    val flipDelay = if (fly.value < 0.5f && flip.value < 0.3f) 210L else 0L
                     appear.snapTo(1f)
                     away.snapTo(0f)
                     // ① off the paper — ② to the middle — ③ turned over, overlapping like one gesture.
-                    launch { lift.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 520f)) }
+                    launch { lift.animateTo(1f, tween(320, easing = CarryEase)) }
                     if (fresh) launch {
                         sheen.snapTo(0f)
-                        sheen.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+                        sheen.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
                     }
                     launch { clean.animateTo(0f, spring(dampingRatio = 1f, stiffness = 500f)) }
                     launch {
                         delay(flyDelay)
-                        fly.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 240f))
+                        fly.animateTo(1f, tween(690, easing = CarryEase))
                     }
                     launch {
                         delay(flipDelay)
-                        flip.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 220f))
+                        flip.animateTo(1f, tween(670, easing = TurnEase))
                     }
                 }
             }
@@ -301,18 +309,18 @@ internal class MemoryCardState(private val interaction: WallInteraction, private
                 MemoryMotion.Reduced -> appear.animateTo(0f, tween(REDUCED_MS))
                 MemoryMotion.Full -> coroutineScope {
                     val flyDelay = if (flip.value > 0.5f) 120L else 0L
-                    launch { flip.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 260f)) }
+                    launch { flip.animateTo(0f, tween(560, easing = TurnEase)) }
                     launch { clean.animateTo(0f, spring(dampingRatio = 1f, stiffness = 420f)) }
                     launch { away.animateTo(0f, spring(dampingRatio = 1f, stiffness = 420f)) }
                     launch { appear.animateTo(1f, tween(120)) }
                     launch {
                         delay(flyDelay)
-                        fly.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 260f))
+                        fly.animateTo(0f, tween(610, easing = CarryEase))
                     }
                     launch {
                         // Set down just before it arrives: the wall's 1.0 → 0.98 → 1.0 press.
                         snapshotFlow { fly.value }.first { it < 0.12f }
-                        lift.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 650f))
+                        lift.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 300f))
                     }
                 }
             }
@@ -489,12 +497,19 @@ internal fun MemoryCardOverlay(
             val start = o?.first ?: center
             val lift = state.lift.value
             val liftScale = 1f + LIFT_SCALE * lift * (1f - p.coerceIn(0f, 1f))
-            val scale = (startScale + (1f - startScale) * p) * liftScale * (1f - 0.22f * state.away.value)
+            val depth = if (motion == MemoryMotion.Full) coverDepth(p) else 0f
+            val side = ((start.x - center.x) / center.x.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+            val vertical = ((start.y - center.y) / (height * .5f).coerceAtLeast(1f)).coerceIn(-1f, 1f)
+            val scale = (startScale + (1f - startScale) * p) * liftScale * (1f + .08f * depth) * (1f - 0.22f * state.away.value)
             scaleX = scale
             scaleY = scale
             translationX = (start.x - center.x) * (1f - p)
             translationY = (start.y - center.y) * (1f - p) - imeShift() * p.coerceIn(0f, 1f)
-            rotationZ = (o?.third ?: 0f) * (1f - p)
+            // Pitch the near edge towards the reader, then level out at the centre.
+            translationY -= min(cardH * .08f, 38.dp.toPx()) * depth
+            rotationX = (5f + 15f * vertical) * depth
+            rotationZ = (o?.third ?: 0f) * (1f - p) - 8f * side * depth
+            cameraDistance = 18f * this.density
             return scale
         }
 

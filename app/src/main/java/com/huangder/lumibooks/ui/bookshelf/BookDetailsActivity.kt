@@ -103,6 +103,7 @@ import com.huangder.lumibooks.ui.components.LiquidGlassButton
 import com.huangder.lumibooks.ui.components.LiquidGlassTextButton
 import com.huangder.lumibooks.ui.components.ProvideLiquidGlassBackdrop
 import com.huangder.lumibooks.ui.home.HomeViewModel
+import com.huangder.lumibooks.ui.home.needsBackupFile
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.AppRadius
 import com.huangder.lumibooks.ui.theme.AppSpace
@@ -484,6 +485,7 @@ fun BookDetailsScreen(
             DetailRow(
                 stringResource(R.string.book_detail_storage),
                 when {
+                    book.needsBackupFile -> stringResource(R.string.backup_file_missing)
                     book.isCloudOnly -> stringResource(R.string.book_detail_cloud_only)
                     book.remoteFileName != null -> stringResource(R.string.book_detail_synced)
                     cloudRemoved -> stringResource(R.string.book_detail_cloud_removed)

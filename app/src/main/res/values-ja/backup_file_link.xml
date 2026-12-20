@@ -1,0 +1,7 @@
+<resources>
+    <string name="backup_file_choose">書籍ファイルを関連付ける</string>
+    <string name="backup_file_message">読書記録は保存されています。元の %1$s ファイルを選択すると、アプリにコピーして関連付けます。別の版ではしおりやメモの位置がずれることがあります。</string>
+    <string name="backup_file_attached">書籍ファイルを関連付けました</string>
+    <string name="backup_file_failed">関連付けに失敗しました。同じ形式の読み取り可能なファイルを選択してください。</string>
+    <string name="backup_file_missing">元ファイルなし</string>
+</resources>

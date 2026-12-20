@@ -39,7 +39,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -90,6 +92,7 @@ internal fun SpaceCardStack(
     val motion = LocalMotionEnabled.current && !colors.eInk
     // Reduce motion still crossfades the swap; e-ink simply switches.
     val fadeOnly = !LocalMotionEnabled.current && !colors.eInk
+    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val stepPx = with(density) { StackPeekStep.toPx() }
     val cornerPx = with(density) { corner.toPx() }
@@ -259,7 +262,12 @@ internal fun SpaceCardStack(
                     if (!claimed) return@awaitEachGesture
                     val velocity = tracker.calculateVelocity().x
                     val flung = abs(velocity) > 900f * density.density && sign(velocity) == sign(dragX)
-                    if (abs(dragX) > widthPx * 0.35f || flung) advance() else settleBack(velocity)
+                    if (abs(dragX) > widthPx * 0.35f || flung) {
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        advance()
+                    } else {
+                        settleBack(velocity)
+                    }
                 }
             },
         content = {

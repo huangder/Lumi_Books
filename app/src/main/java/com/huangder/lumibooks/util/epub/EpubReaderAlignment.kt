@@ -174,8 +174,8 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
     });
   }
 
-  function readerLineRect(index, start, end) {
-    var range = rangeAtOffsets(index, start, end);
+  function readerLineRect(index, start, end, measurementRange) {
+    var range = rangeAtOffsets(index, start, end, measurementRange);
     var rects = range && range.getClientRects();
     return rects && rects.length === 1 && rects[0].width > 0 ? rects[0] : null;
   }
@@ -187,6 +187,7 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
 
   function adjustReaderPunctuationLines() {
     if (readerAlignmentMode !== 'natural' || state.fixed || state.writingMode.indexOf('horizontal') !== 0) return;
+    var measurementRange = document.createRange();
     readerProseBlocks().forEach(function (block) {
       if (block.querySelector('img,ruby,svg,math,pre,code,script,style')) return;
       var style = getComputedStyle(block);
@@ -199,7 +200,7 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
       var rightInset = (parseFloat(style.paddingRight) || 0) + (parseFloat(style.borderRightWidth) || 0);
       function rectAt(at, textIndex) {
         var item = graphemes[at];
-        return readerLineRect(textIndex, item.index, item.index + item.segment.length);
+        return readerLineRect(textIndex, item.index, item.index + item.segment.length, measurementRange);
       }
       var adjustments = [];
       var lowerBound = 0;
@@ -220,7 +221,7 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
         var after = i + 2;
         while (after < graphemes.length && readerLineStartPunctuation.includes(graphemes[after].segment) &&
             !index.breaks.has(graphemes[after].index)) after++;
-        var group = readerLineRect(index, first.index, after < graphemes.length ? graphemes[after].index : index.text.length);
+        var group = readerLineRect(index, first.index, after < graphemes.length ? graphemes[after].index : index.text.length, measurementRange);
         if (gap >= (group ? group.width : punctuation.right - next.left) - 0.5) continue;
         var lo = lowerBound, hi = i - 1;
         while (lo < hi) {
@@ -380,11 +381,30 @@ internal const val EPUB_READER_ALIGNMENT_SCRIPT = """
       lines.forEach(function (line, index) { line.shift = slack * index / gaps; });
     });
 
+    // Relative offsets move the glyphs but never grow the publisher's clip box.
+    // Range rects still report the *unclipped* text, so the post-shift geometry
+    // check alone cannot catch a half-hidden final line in a nested quotation.
+    var clipping = new Map();
+    function clipsText(element) {
+      if (!element || element === document.body) return false;
+      if (!clipping.has(element)) {
+        var style = getComputedStyle(element);
+        clipping.set(element, style.overflowY !== 'visible' || style.clipPath !== 'none' ||
+          /\b(paint|strict|content)\b/.test(style.contain) || clipsText(element.parentElement));
+      }
+      return clipping.get(element);
+    }
+    parts.forEach(function (part) {
+      if (part.line.shift && !part.page.blocked && clipsText(part.node.parentElement)) {
+        part.page.blocked = true;
+      }
+    });
+
     // Move only the inline fragments, leaving Chromium's column breaks intact.
     // Work backwards so splitting a text node cannot invalidate earlier offsets.
     for (var i = parts.length - 1; i >= 0; i--) {
       var part = parts[i];
-      if (!part.line.shift) continue;
+      if (part.page.blocked || !part.line.shift) continue;
       var target = part.node;
       if (part.end < target.length) splitReaderSpacingText(target, part.end);
       if (part.start > 0) target = splitReaderSpacingText(target, part.start);

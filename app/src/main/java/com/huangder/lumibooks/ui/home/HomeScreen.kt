@@ -148,6 +148,8 @@ import com.huangder.lumibooks.ui.statistics.styledFigure
 
 @Composable
 fun HomeScreen(
+    spaceHomeEnabled: Boolean?,
+    coverPendingSpace: Boolean,
     onNavigateToReader: (book: Book, sourceBounds: Rect?) -> Unit,
     onNavigateToStatistics: () -> Unit,
     onNavigateToBookshelf: () -> Unit,
@@ -162,7 +164,6 @@ fun HomeScreen(
 ) {
     val screenState by viewModel.homeScreenState.collectAsStateWithLifecycle()
     val spaceViewModel: com.huangder.lumibooks.ui.space.LumiSpaceViewModel = hiltViewModel()
-    val spaceHomeEnabled by spaceViewModel.spaceHomeEnabled.collectAsStateWithLifecycle()
     val (uiState, readingOverview) = screenState
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
     val tabBackdrop = LocalMainTabBackground.current?.backdrop
@@ -221,7 +222,7 @@ fun HomeScreen(
     }
 
     val today = remember { java.time.LocalDate.now() }
-    val reportStartupDraw = if (onStartupContentDrawn != null && !uiState.isLoading) {
+    val reportStartupDraw = if (onStartupContentDrawn != null && !uiState.isLoading && spaceHomeEnabled != null) {
         Modifier.drawWithContent {
             drawContent()
             onStartupContentDrawn()
@@ -231,6 +232,12 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .then(reportStartupDraw)
+            // The pager starts drawing the incoming page before its tab settles.
+            // Keep recording it for startup, but cover that first partial swipe.
+            .drawWithContent {
+                drawContent()
+                if (coverPendingSpace) drawRect(Color(0xfffaf9f6))
+            }
             .semantics { testTagsAsResourceId = true }
             .testTag(HOME_SCREEN_TAG)
     ) {
@@ -259,34 +266,37 @@ fun HomeScreen(
                 uiState.weeklyData.map { if (goalMs > 0L) it.duration >= goalMs else it.duration > 0L }
             }
             val todayIndex = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1
-            com.huangder.lumibooks.ui.space.LumiSpaceHome(
-                lastReadBook = lastReadBook,
-                booksById = booksById,
-                todayReadingTimeMs = uiState.todayReadingTime,
-                dailyGoalMinutes = uiState.dailyGoal,
-                weekRead = weekRead,
-                todayIndex = todayIndex,
-                streakDays = uiState.streakDays,
-                avatarUri = uiState.avatarUri,
-                onOpenBook = { book, bounds -> onNavigateToReader(book, bounds) },
-                onOpenNotes = { book ->
-                    context.startActivity(
-                        android.content.Intent(context, com.huangder.lumibooks.ui.bookshelf.BookNotesActivity::class.java)
-                            .putExtra(com.huangder.lumibooks.ui.bookshelf.BookNotesActivity.EXTRA_BOOK_ID, book.id)
-                    )
-                },
-                onImportClick = onImportClick,
-                onOpenGoal = { setShowGoalSheet(true) },
-                onAvatarClick = {
-                    context.startActivity(
-                        android.content.Intent(context, com.huangder.lumibooks.ui.settings.SettingsActivity::class.java)
-                    )
-                },
-                onTabBarVisibleChange = onTabBarVisibleChange,
-                viewModel = spaceViewModel,
-                recentBooks = remember(recentBooks) { recentBooks.filter { it.lastReadTime > 0L } },
-                onOpenDrawer = { com.huangder.lumibooks.ui.bookshelf.AnnotationFeedActivity.start(context) }
-            )
+            val hapticsEnabled by spaceViewModel.spaceHapticsEnabled.collectAsStateWithLifecycle(initialValue = false)
+            com.huangder.lumibooks.ui.space.SpaceHaptics(hapticsEnabled) {
+                com.huangder.lumibooks.ui.space.LumiSpaceHome(
+                    lastReadBook = lastReadBook,
+                    booksById = booksById,
+                    todayReadingTimeMs = uiState.todayReadingTime,
+                    dailyGoalMinutes = uiState.dailyGoal,
+                    weekRead = weekRead,
+                    todayIndex = todayIndex,
+                    streakDays = uiState.streakDays,
+                    avatarUri = uiState.avatarUri,
+                    onOpenBook = { book, bounds -> onNavigateToReader(book, bounds) },
+                    onOpenNotes = { book ->
+                        context.startActivity(
+                            android.content.Intent(context, com.huangder.lumibooks.ui.bookshelf.BookNotesActivity::class.java)
+                                .putExtra(com.huangder.lumibooks.ui.bookshelf.BookNotesActivity.EXTRA_BOOK_ID, book.id)
+                        )
+                    },
+                    onImportClick = onImportClick,
+                    onOpenGoal = { setShowGoalSheet(true) },
+                    onAvatarClick = {
+                        context.startActivity(
+                            android.content.Intent(context, com.huangder.lumibooks.ui.settings.SettingsActivity::class.java)
+                        )
+                    },
+                    onTabBarVisibleChange = onTabBarVisibleChange,
+                    viewModel = spaceViewModel,
+                    recentBooks = remember(recentBooks) { recentBooks.filter { it.lastReadTime > 0L } },
+                    onOpenDrawer = { com.huangder.lumibooks.ui.bookshelf.AnnotationFeedActivity.start(context) }
+                )
+            }
         }
         if (spaceHomeEnabled == false) {
         OverscrollBounce(

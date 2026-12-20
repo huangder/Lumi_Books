@@ -44,6 +44,9 @@ class AppIconsTest {
 
     @Test
     fun bottomTabsStayFilledInBothStatesAndDirectionsAreValid() {
+        assertSame(LumiSymbols.home, AppIcons.HomeTab.regular)
+        assertSame(LumiSymbols.library, AppIcons.BookshelfTab.regular)
+        assertSame(LumiSymbols.stats, AppIcons.StatisticsTab.regular)
         listOf(AppIcons.HomeTab, AppIcons.BookshelfTab, AppIcons.StatisticsTab).forEach { pair ->
             assertSame(pair.regular, pair.filled)
             assertTrue(pair.regular.defaultWidth.value > 0f)

@@ -54,6 +54,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -75,6 +77,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -94,6 +97,7 @@ import com.huangder.lumibooks.ui.components.LiquidGlassSurface
 import com.huangder.lumibooks.ui.components.LocalLiquidGlassMenuHost
 import com.huangder.lumibooks.ui.components.ProvideLiquidGlassBackdrop
 import com.huangder.lumibooks.ui.components.usesCardSheets
+import com.huangder.lumibooks.ui.components.quickSheetEntrance
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
 import com.huangder.lumibooks.ui.theme.AppType
@@ -221,6 +225,7 @@ fun ImportBooksActionSheet(
 ) {
     ImportBooksContainer(
         expanded = false,
+        quickEntrance = true,
         onDismiss = onDismiss
     ) { floatingContainer ->
         ImportActionsStage(
@@ -281,6 +286,7 @@ fun ImportBooksConfirmationSheet(
 private fun ImportBooksContainer(
     expanded: Boolean,
     onDismiss: () -> Unit,
+    quickEntrance: Boolean = false,
     content: @Composable (floatingContainer: Boolean) -> Unit
 ) {
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass"
@@ -308,6 +314,8 @@ private fun ImportBooksContainer(
     if (floating) {
         LiquidGlassDialog(
             onDismissRequest = onDismiss,
+            animateInHost = quickEntrance,
+            quickEntrance = quickEntrance,
             alignment = Alignment.BottomCenter,
             shape = shape,
             modifier = sizeModifier,
@@ -322,9 +330,24 @@ private fun ImportBooksContainer(
             } else content(true)
         }
     } else {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = if (quickEntrance) {
+            // Start at the final anchor so Material doesn't also animate from Hidden.
+            // Keep Material 3's drag thresholds and let it handle swipes and predictive back.
+            val density = LocalDensity.current
+            remember(density) {
+                SheetState(
+                    skipPartiallyExpanded = true,
+                    positionalThreshold = { with(density) { 56.dp.toPx() } },
+                    velocityThreshold = { with(density) { 125.dp.toPx() } },
+                    initialValue = SheetValue.Expanded
+                )
+            }
+        } else {
+            rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        }
         ModalBottomSheet(
             onDismissRequest = onDismiss,
+            modifier = if (quickEntrance) Modifier.quickSheetEntrance() else Modifier,
             sheetState = sheetState,
             shape = shape,
             containerColor = AppColors.CardBg,

@@ -9,6 +9,34 @@ import org.junit.Test
 
 class AuthorizedBookMatchingTest {
     @Test
+    fun backupPlaceholderMatchesOnlyUniqueOriginalContentAndSkipsOrdinaryDeduplication() {
+        val missing = book("old", filePath = "", sourceSha256 = "abc", isCloudOnly = true)
+            .copy(isMissing = true, remoteFileSha256 = "old-cloud-version")
+        assertNull(findMatchingAuthorizedBook(null, "content://incoming", "abc", listOf(missing)))
+        assertEquals(missing, findCloudBookForImport("ABC", BookFormat.EPUB, listOf(missing)))
+        assertNull(findCloudBookForImport("abc", BookFormat.PDF, listOf(missing)))
+        assertNull(findCloudBookForImport("old-cloud-version", BookFormat.EPUB, listOf(missing)))
+        assertNull(findCloudBookForImport("abc", BookFormat.EPUB, listOf(missing, missing.copy(id = "other"))))
+        val markdown = missing.copy(format = BookFormat.MARKDOWN)
+        assertEquals(markdown, findCloudBookForImport("abc", BookFormat.MARKDOWN, listOf(markdown)))
+    }
+
+    @Test
+    fun manualAttachmentRequiresUnresolvedTargetAndPreservesReadingState() {
+        val missing = book("saved", filePath = "", isCloudOnly = true)
+            .copy(isMissing = true, readingProgress = .4f, locatorJson = "locator", lastReadTime = 777)
+        assertNull(findCloudBookForImport("hash", BookFormat.EPUB, listOf(missing)))
+        assertEquals(missing, manualBackupTarget("saved", BookFormat.EPUB, listOf(missing)))
+        assertNull(manualBackupTarget("saved", BookFormat.PDF, listOf(missing)))
+        assertNull(manualBackupTarget("other", BookFormat.EPUB, listOf(missing)))
+        assertNull(manualBackupTarget("saved", BookFormat.EPUB, listOf(missing.copy(isMissing = false))))
+        val linked = attachImportedCloudBook(missing, book("local", sourceSha256 = "hash"))
+        assertEquals(missing.copy(filePath = "/books/local.epub", sourceSha256 = "hash",
+            isMissing = false, isCloudOnly = false), linked)
+        assertNull(manualBackupTarget("saved", BookFormat.EPUB, listOf(linked)))
+    }
+
+    @Test
     fun cloudBodyMatchRequiresUniqueExactHashAndCompatibleFormat() {
         val cloud = book("remote", isCloudOnly = true).copy(remoteFileSha256 = "abc")
         assertEquals(cloud, findCloudBookForImport("ABC", BookFormat.EPUB, listOf(cloud)))

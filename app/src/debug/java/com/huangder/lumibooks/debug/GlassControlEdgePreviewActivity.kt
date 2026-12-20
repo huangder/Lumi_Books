@@ -47,7 +47,9 @@ class GlassControlEdgePreviewActivity : ComponentActivity() {
                     LocalLiquidGlassControlEdgeForceCanvas provides intent.getBooleanExtra("canvas", false),
                     LocalLiquidGlassTransparency provides intent.getFloatExtra("transparency", 0.55f)
                 ) {
-                    Samples(
+                    if (intent.getBooleanExtra("fusion", false)) {
+                        FusionSamples(dark, intent.getBooleanExtra("labels", true))
+                    } else Samples(
                         dark = dark,
                         background = intent.getStringExtra("background") ?: "white",
                         noBackdrop = intent.getBooleanExtra("noBackdrop", false),

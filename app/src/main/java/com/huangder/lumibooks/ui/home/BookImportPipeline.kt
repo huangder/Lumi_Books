@@ -83,8 +83,10 @@ class BookImportPipeline @Inject constructor(
         copyIntoApp: Boolean,
         targetFolderId: String?,
         groupByAuthorizedSource: Boolean,
-        inheritHighlightSwitches: Boolean = false
+        inheritHighlightSwitches: Boolean = false,
+        manualBackupBookId: String? = null
     ): Result = importMutex.withLock {
+        require(manualBackupBookId == null || (documents.size == 1 && copyIntoApp))
         val outcomes = mutableListOf<Outcome>()
         var knownBooks = bookRepository.getAllBooks().first()
         var missingHashesChecked = false
@@ -106,7 +108,7 @@ class BookImportPipeline @Inject constructor(
                 sha256 = null,
                 books = knownBooks
             )
-            if (format.isWord && directDuplicate != null && !directDuplicate.isCloudOnly) {
+            if (manualBackupBookId == null && format.isWord && directDuplicate != null && !directDuplicate.isCloudOnly) {
                 outcomes += Outcome(document, Status.DUPLICATE, directDuplicate.id)
                 return@forEach
             }
@@ -130,7 +132,13 @@ class BookImportPipeline @Inject constructor(
                 sha256 = incomingHash,
                 books = knownBooks
             )
-            val cloudBook = if (duplicate == null || duplicate.isCloudOnly) {
+            val cloudBook = if (manualBackupBookId != null) {
+                // Revalidate after the system picker returns. Never create a new book on failure.
+                manualBackupTarget(manualBackupBookId, format, knownBooks) ?: run {
+                    outcomes += Outcome(document, Status.FAILED)
+                    return@forEach
+                }
+            } else if (duplicate == null || duplicate.isCloudOnly) {
                 findCloudBookForImport(incomingHash, format, knownBooks)
                     ?.takeIf { duplicate == null || it.id == duplicate.id }
             } else null
@@ -200,7 +208,12 @@ class BookImportPipeline @Inject constructor(
                         sourceLastModified = document.sourceLastModified,
                         isMissing = false
                     )
-                val book = cloudBook?.let { attachImportedCloudBook(it, importedBook) } ?: importedBook
+                // A manually chosen file may already belong to another book. Its private copy
+                // must not claim the original document's storage binding as well.
+                val local = if (manualBackupBookId != null && duplicate != null) {
+                    importedBook.copy(sourceUri = null, sourceDocumentKey = null, sourceParentUri = null)
+                } else importedBook
+                val book = cloudBook?.let { attachImportedCloudBook(it, local) } ?: local
                 insertedBook = book
                 when {
                     cloudBook != null -> bookRepository.updateBook(book)

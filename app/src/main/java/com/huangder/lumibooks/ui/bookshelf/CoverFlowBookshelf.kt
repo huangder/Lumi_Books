@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.bookshelf
 
+import com.huangder.lumibooks.ui.home.needsBackupFile
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import com.huangder.lumibooks.ui.animation.VisualMotion.spring
@@ -534,7 +535,7 @@ private fun CoverFlowLabelContent(
             BookProgressStatus(book = book, downloadState = downloadState, compact = true,
                 modifier = Modifier.padding(top = 6.dp))
         }
-        if (book.isMissing) Text(stringResource(R.string.book_file_unavailable),
+        if (book.isMissing) Text(stringResource(if (book.needsBackupFile) R.string.backup_file_missing else R.string.book_file_unavailable),
             color = AppColors.Destructive, fontSize = AppType.Caption, maxLines = 1,
             modifier = Modifier.padding(top = 2.dp))
     }

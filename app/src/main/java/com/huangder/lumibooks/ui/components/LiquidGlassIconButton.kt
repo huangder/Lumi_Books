@@ -42,7 +42,8 @@ fun LiquidGlassIconButton(
     /** Disable the liquid-glass press stretch/highlight while keeping the click action. */
     pressFeedbackEnabled: Boolean = true,
     enabled: Boolean = true,
-    forceFallback: Boolean = false
+    forceFallback: Boolean = false,
+    floatingGlass: FloatingGlass? = null
 ) {
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !forceFallback
     val isDark = LocalIsDarkTheme.current
@@ -92,6 +93,7 @@ fun LiquidGlassIconButton(
         }
     }
     LiquidGlassSurface(
+        floatingGlass = floatingGlass,
         controlEdge = decoration?.outline != false,
         shape = CircleShape,
         fallbackColor = liquidContainerColor,

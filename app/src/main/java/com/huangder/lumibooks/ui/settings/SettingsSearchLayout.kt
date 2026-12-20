@@ -77,6 +77,7 @@ import com.huangder.lumibooks.ui.components.ConfigurableBackHandler
 import com.huangder.lumibooks.ui.components.GroupedCard
 import com.huangder.lumibooks.ui.components.GroupedRowDivider
 import com.huangder.lumibooks.ui.components.GroupedSectionTitle
+import com.huangder.lumibooks.ui.components.FloatingGlass
 import com.huangder.lumibooks.ui.components.LiquidGlassSurface
 import com.huangder.lumibooks.ui.components.ProvideLiquidGlassBackdrop
 import com.huangder.lumibooks.ui.components.SettingsIconTile
@@ -245,10 +246,13 @@ private fun SettingsSearchPill(
     modifier: Modifier
 ) {
     val hint = stringResource(R.string.settings_search_hint)
+    val glass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
     LiquidGlassSurface(
+        controlEdge = glass,
+        floatingGlass = FloatingGlass.Search,
         shape = CircleShape,
         fallbackColor = AppColors.CardBg,
-        modifier = modifier.shadow(5.dp, CircleShape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow),
+        modifier = if (glass) modifier else modifier.shadow(5.dp, CircleShape, ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow),
         interactive = !expanded,
         pressFeedbackEnabled = false
     ) {

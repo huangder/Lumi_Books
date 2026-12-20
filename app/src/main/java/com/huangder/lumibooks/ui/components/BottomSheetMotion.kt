@@ -3,17 +3,39 @@ package com.huangder.lumibooks.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import com.huangder.lumibooks.ui.animation.VisualMotion.spring
 import com.huangder.lumibooks.ui.animation.VisualMotion.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.huangder.lumibooks.ui.theme.LocalAppTheme
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
 import kotlin.math.min
+
+/** Rise a fixed distance, independent of the height of the sheet or its full-screen host. */
+@Composable
+internal fun Modifier.quickSheetEntrance(centered: Boolean = false): Modifier {
+    if (!LocalMotionEnabled.current) return this
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(progress) {
+        progress.animateTo(1f, tween(190, easing = LinearOutSlowInEasing))
+    }
+    return graphicsLayer {
+        val fraction = progress.value
+        // Material places the sheet below its modifier's bounds. An offscreen alpha layer
+        // would clip the translated content until the fade completes.
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+        translationY = (if (centered) 16.dp else 48.dp).toPx() * (1f - fraction)
+        alpha = (fraction * 1.5f).coerceAtMost(1f)
+    }
+}
 
 suspend fun Animatable<Float, AnimationVector1D>.animateBottomSheetIn() {
     animateTo(

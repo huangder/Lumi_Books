@@ -2,6 +2,10 @@
 
 package com.huangder.lumibooks.ui.navigation
 
+import com.huangder.lumibooks.ui.space.LocalSpaceWave
+import com.huangder.lumibooks.ui.space.SpaceWave
+import com.huangder.lumibooks.ui.space.SpaceWelcome
+import com.huangder.lumibooks.ui.space.spaceWaveItem
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -116,6 +120,8 @@ import com.huangder.lumibooks.ui.home.toSelectedImportBook
 import com.huangder.lumibooks.ui.home.ImportDestinationSheet
 import com.huangder.lumibooks.ui.home.SelectedImportBook
 import com.huangder.lumibooks.ui.home.HomeViewModel
+import com.huangder.lumibooks.ui.home.needsBackupFile
+import com.huangder.lumibooks.ui.bookshelf.BackupFileDialog
 import com.huangder.lumibooks.ui.home.ReadingGoalSheet
 import com.huangder.lumibooks.ui.animation.VisualMotion.delayMillis
 import com.huangder.lumibooks.ui.animation.BookHeroWindowOverlay
@@ -487,14 +493,19 @@ fun MainNavGraph(
         Screen.Statistics.route -> Screen.Statistics.route
         else -> Screen.Home.route
     }
+    val lastTabPrefs = LocalContext.current.getSharedPreferences("space_view", 0)
     val mainPagerState = rememberPagerState(
         initialPage = when {
             requestedOpenBookshelf -> 1
             requestedOpenStatistics -> 2
+            mainStartDestination == Screen.Home.route -> lastTabPrefs.getInt("tab", 0).coerceIn(0, mainTabRoutes.lastIndex)
             else -> mainTabRoutes.indexOf(mainStartDestination)
         }
     ) { mainTabRoutes.size }
     val selectedTab by remember { derivedStateOf { mainPagerState.settledPage } }
+    LaunchedEffect(selectedTab, startupFinished) {
+        if (startupFinished) lastTabPrefs.edit().putInt("tab", selectedTab).apply()
+    }
     val compactShelf = !currentAdaptiveWindowInfo().usesWideLayout
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val windowWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { screenWidthDp.dp.roundToPx() }
@@ -597,6 +608,23 @@ fun MainNavGraph(
         )
     }
     var pendingCloudBook by remember { mutableStateOf<Book?>(null) }
+    var pendingBackupBook by remember { mutableStateOf<Book?>(null) }
+    var pickingBackupBookId by rememberSaveable { mutableStateOf<String?>(null) }
+    val backupFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = pickingBackupBookId
+        pickingBackupBookId = null
+        if (uri != null && target != null) readerNavigationScope.launch {
+            try {
+                if (homeViewModel.attachBackupFile(target, uri)) {
+                    transientMessage = context.getString(R.string.backup_file_attached)
+                } else transientMessage = context.getString(R.string.backup_file_failed)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                transientMessage = context.getString(R.string.backup_file_failed)
+            }
+        }
+    }
     var autoOpenDownloadedBookId by remember { mutableStateOf<String?>(null) }
     var cloudOpenSource by remember {
         mutableStateOf<Triple<String, Rect?, com.huangder.lumibooks.ui.animation.BookReaderPresentation?>?>(null)
@@ -962,6 +990,8 @@ fun MainNavGraph(
                 val latest = homeViewModel.latestBook(book.id) ?: return@launch
                 if (latest.isArchived) {
                     showArchivedNotice = true
+                } else if (latest.needsBackupFile) {
+                    pendingBackupBook = latest
                 } else if (latest.isCloudOnly) {
                     cloudOpenSource = Triple(latest.id, sourceBounds, sourcePresentation)
                     if (homeViewModel.uiState.value.downloadStates[latest.id] is com.huangder.lumibooks.data.sync.BookDownloadState.Downloading) {
@@ -992,6 +1022,8 @@ fun MainNavGraph(
                 val latest = homeViewModel.latestBook(bookId)
                 if (latest?.isArchived == true) {
                     showArchivedNotice = true
+                } else if (latest?.needsBackupFile == true) {
+                    pendingBackupBook = latest
                 } else if (latest?.isCloudOnly == true) {
                     if (homeViewModel.uiState.value.downloadStates[bookId] is com.huangder.lumibooks.data.sync.BookDownloadState.Downloading) {
                         autoOpenDownloadedBookId = bookId
@@ -1252,9 +1284,15 @@ fun MainNavGraph(
         backgroundRoute == Screen.Home.route -> com.huangder.lumibooks.ui.theme.AppPageGroup.HOME
         else -> com.huangder.lumibooks.ui.theme.AppPageGroup.GLOBAL
     }
-    val spaceHomeActive by homeViewModel.spaceHomeEnabled.collectAsStateWithLifecycle()
+    val spaceChoice by homeViewModel.spaceHomeChoice.collectAsStateWithLifecycle()
+    var welcomed by remember { mutableStateOf(lastTabPrefs.getBoolean("entered", false)) }
+    // Mount the opaque page under the splash. Only its choreography waits for startup.
+    val showWelcome = !welcomed && spaceChoice == true && selectedTab == 0 &&
+        (currentRoute == null || currentRoute == mainStartDestination)
+    val welcomeWave = remember(showWelcome) { if (showWelcome) SpaceWave() else null }
     CompositionLocalProvider(LocalPredictiveBackEnabled provides predictiveBackEnabled,
-        com.huangder.lumibooks.ui.components.LocalSpaceHomeActive provides spaceHomeActive,
+        com.huangder.lumibooks.ui.components.LocalSpaceHomeActive provides (spaceChoice == true),
+        LocalSpaceWave provides welcomeWave,
         LocalCoverFlowEntrance provides coverFlowEntrance,
         LocalReaderStatusBarVisible provides showReaderStatusBar,
         com.huangder.lumibooks.ui.theme.LocalAppPageGroup provides themePageGroup) {
@@ -1305,6 +1343,7 @@ fun MainNavGraph(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .then(welcomeWave?.incomingLayer ?: Modifier)
                     .then(
                         if (canCaptureNavigationBackdrop && isLiquidGlass && !hasThemeBackground) {
                             Modifier.layerBackdrop(liquidGlassBackdrop)
@@ -1748,6 +1787,8 @@ fun MainNavGraph(
                                     when (page) {
                                         0 -> {
                                             HomeScreen(
+                                                spaceHomeEnabled = spaceChoice,
+                                                coverPendingSpace = !welcomed && spaceChoice == true && welcomeWave == null,
                                                 onNavigateToReader = { book, sourceBounds ->
                                                     requestOpenBook(book, sourceBounds)
                                                 },
@@ -1870,6 +1911,7 @@ fun MainNavGraph(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .spaceWaveItem(weight = .42f, anchorY = .92f)
                 .bookReaderWindowClip(bookReaderTransition, outside = true)
                 .bookReaderLibraryLayer(bookReaderTransition, blurEnabled = !eInkMode)
                 .graphicsLayer {
@@ -2178,6 +2220,19 @@ fun MainNavGraph(
             )
         }
 
+        pendingBackupBook?.let { book ->
+            BackupFileDialog(book, onDismiss = { pendingBackupBook = null }, onChoose = {
+                pendingBackupBook = null
+                pickingBackupBookId = book.id
+                try {
+                    backupFilePicker.launch(arrayOf("*/*"))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    pickingBackupBookId = null
+                    transientMessage = context.getString(R.string.backup_file_failed)
+                }
+            })
+        }
+
         pendingCloudBook?.let { book ->
             CloudBookDownloadDialog(
                 book = book,
@@ -2343,6 +2398,16 @@ fun MainNavGraph(
             )
         }
 
+        if (welcomeWave != null) {
+            SpaceWelcome(
+                wave = welcomeWave,
+                ready = startupFinished && currentRoute == mainStartDestination,
+                motion = motionEnabled && !eInkMode
+            ) {
+                lastTabPrefs.edit().putBoolean("entered", true).apply()
+                welcomed = true
+            }
+        }
         }
     }
     }

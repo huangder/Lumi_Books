@@ -76,6 +76,10 @@ class ReaderCornerCombinationPersistenceTest {
         ReaderPageCorner.entries.forEach {
             assertEquals(defaultReaderCornerContent(it), store.readerCornerContent(it).first())
         }
+        assertEquals(ReaderCornerContent.BATTERY, ReaderCornerContent.fromKey("battery"))
+        store.saveReaderCornerContent(ReaderPageCorner.TOP_RIGHT, ReaderCornerContent.BATTERY_INSIDE)
+        assertEquals(ReaderCornerContent.BATTERY_INSIDE,
+            store.readerCornerContent(ReaderPageCorner.TOP_RIGHT).first())
         val oldKeys = listOf("none", "chapter_info", "book_progress", "chapter_progress",
             "page_number", "global_page_number", "battery", "time")
         for (key in oldKeys + "future_unknown") {

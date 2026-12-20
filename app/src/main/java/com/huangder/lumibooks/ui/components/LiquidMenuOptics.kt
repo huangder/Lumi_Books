@@ -98,7 +98,10 @@ internal fun NavigationLiquidMenuSurface(
         Box(
             Modifier.matchParentSize()
                 .then(if (LocalLiquidGlassControlEdgeEnabled.current) {
-                    Modifier.liquidGlassControlEdge(rimShape, baseColor, isDark, LocalLiquidGlassControlEdgeForceCanvas.current)
+                    Modifier.liquidGlassControlEdge(
+                        rimShape, baseColor, isDark, LocalLiquidGlassControlEdgeForceCanvas.current,
+                        soft = !reduceTransparency && !contrastEnabled
+                    )
                 } else Modifier.border(0.5.dp, MenuHairlineBrush, rimShape))
         )
     }
@@ -123,7 +126,8 @@ internal fun LiquidMenuSurface(
     val drawnShape = remember(shape) { DrawTimeShape(shape) }
     val edge = if (LocalLiquidGlassControlEdgeEnabled.current) {
         Modifier.liquidGlassControlEdge(
-            drawnShape, baseColor, isDark, LocalLiquidGlassControlEdgeForceCanvas.current
+            drawnShape, baseColor, isDark, LocalLiquidGlassControlEdgeForceCanvas.current,
+            soft = !reduceTransparency && !LocalLiquidGlassContrastEnabled.current
         )
     } else {
         // Without the optical rim, a plain hairline still traces the animated outline.

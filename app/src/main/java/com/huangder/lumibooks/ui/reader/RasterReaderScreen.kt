@@ -107,6 +107,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
@@ -155,7 +156,6 @@ import com.huangder.lumibooks.ui.components.LiquidGlassSegmentedControl
 import com.huangder.lumibooks.ui.components.materialBottomSheetMotion
 import com.huangder.lumibooks.ui.components.adaptiveSheetFrame
 import com.huangder.lumibooks.ui.components.ReaderSystemBarStyle
-import com.huangder.lumibooks.ui.components.readerStatusBarPadding
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.AppType
 import com.huangder.lumibooks.ui.theme.KaiTi
@@ -587,7 +587,6 @@ fun RasterReaderScreen(
     // overwrite the home screen's system-bar style after navigation has switched.
     if (readerActive) {
         ReaderSystemBarStyle(
-            backgroundColor = rasterBackgroundColor,
             useDarkIcons = eInkMode || !LocalIsDarkTheme.current
         )
     }
@@ -1479,7 +1478,6 @@ fun RasterReaderScreen(
         Modifier
             .fillMaxSize()
             .background(rasterBackgroundColor)
-            .readerStatusBarPadding()
             .onGloballyPositioned { readerViewportOrigin = it.boundsInWindow().topLeft }
     ) {
         // PDF 页面（上下连续滚动 / 上下分页 / 相册式左右分页）
@@ -3885,20 +3883,16 @@ private fun PdfCatalogCapsule(
                             .background(AppColors.Accent.copy(alpha = 0.82f))
                     )
                 }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth((displayProgress / 100f).coerceIn(0f, 1f))
-                        .clip(AppRoundedCornerShape(24.dp))
-                        .background(AppColors.Accent.copy(alpha = 0.8f))
-                )
             }
+            val progressModifier = if (isLiquidGlass) Modifier else Modifier.readerProgressFill(
+                fill = AppColors.Accent.copy(alpha = 0.8f).compositeOver(AppColors.BgGray),
+                shape = AppRoundedCornerShape(24.dp)
+            ) { displayProgress / 100f }
             Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                modifier = Modifier.fillMaxSize().then(progressModifier).padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val foreground = if (isLiquidGlass || displayProgress <= 5f) AppColors.TextPrimary else Color.White
+                val foreground = AppColors.TextPrimary
                 ControlIcon(AppIcons.Bookmark.filled, null, tint = foreground, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.pdf_toc), fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, color = foreground)
@@ -3907,8 +3901,7 @@ private fun PdfCatalogCapsule(
                     formatReadingProgressPercent(displayProgress),
                     fontSize = AppType.Footnote,
                     fontWeight = FontWeight.Bold,
-                    color = if (!isLiquidGlass && displayProgress > 70f) Color.White.copy(alpha = 0.9f)
-                    else AppColors.TextSecondary
+                    color = AppColors.TextSecondary
                 )
             }
         }

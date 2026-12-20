@@ -173,6 +173,14 @@ async function verifyAlignment() {
     equal(alignedPage.bottom - firstPage.bottom > 4, true, 'Extra space moves the last line down');
     equal(alignedPage.top, firstPage.top, 'First line stays at its original position');
     equal(pageGeometry(count - 1).bottom, chapterEnd.bottom, 'Chapter end keeps its natural height');
+    const preview = { viewport, insets: margins, pageBottomAligned: true, transition: 'none', lineHeight: 1.7 };
+    configure('paginated', { ...preview, typographyPreview: true });
+    equal(copy.querySelector('[data-lumi-page-bottom-spacing]'), null, 'Dragging skips per-line shifts');
+    const previewPages = reader.currentPosition().pageCount;
+    configure('paginated', preview);
+    equal(reader.currentPosition().pageCount, previewPages, 'Commit preserves preview pagination');
+    equal(Math.abs(pageGeometry(0).bottom - target) < 1, true, 'Commit aligns even at the same line height');
+    applyBottomAlignment(true);
     applyBottomAlignment(true, 'paginated', { ...margins, bottom: margins.bottom + 6 });
     equal(Math.abs(pageGeometry(0).bottom - (target - 6)) < 1, true, 'Alignment follows live bottom margin');
     applyBottomAlignment(false);
@@ -222,6 +230,54 @@ async function verifyAlignment() {
     applyBottomAlignment(true);
     equal(Math.abs(pageGeometry(0).bottom - target) < 1, true, 'Align text below a standalone divider');
     equal(parseFloat(image.style.translate.split(' ')[1]) > 0, true, 'Divider follows the surrounding lines');
+    applyBottomAlignment(false, 'scrolled');
+    const paragraphs = Array.from({ length: 12 }, (_, i) =>
+      '<p style="margin:0 0 12px">' + ('段' + i + '正文').repeat(12) + '</p>').join('');
+    copy.innerHTML = '<blockquote style="margin:1em 40px;overflow:hidden">' + paragraphs + '</blockquote>';
+    const longQuote = copy.firstElementChild;
+    const compact = text => text.replace(/\s/g, '');
+    const expected = compact(longQuote.textContent);
+    for (const enabled of [false, true]) {
+      applyBottomAlignment(enabled);
+      const pages = reader.currentPosition().pageCount;
+      equal(pages >= 3, true, 'Long hidden-overflow quote fragments across pages');
+      for (let i = 0; i < pages; i++) {
+        const bounds = pageGeometry(i);
+        equal(bounds.top >= margins.top - 1 && bounds.bottom <= target + 1, true,
+          'Quote stays inside content area on page ' + i + ', alignment=' + enabled);
+      }
+      equal(compact(pageContents(pages).join('')), expected, 'Every quote character appears exactly once');
+    }
+    applyBottomAlignment(false, 'scrolled');
+    equal(getComputedStyle(longQuote).overflow, 'hidden', 'Restore long quotation in scroll mode');
+    for (const overflow of ['hidden', 'clip']) {
+      applyBottomAlignment(false, 'scrolled');
+      copy.innerHTML = '<p style="margin:0">' + lines(12) + '</p>' +
+        '<blockquote style="margin:0 32px;overflow:' + overflow + ';font-family:serif">' +
+        '<p style="margin:0;text-indent:2em">' + lines(5) + '</p></blockquote>' +
+        '<p style="margin:0">' + lines(10) + '</p>';
+      applyBottomAlignment(false);
+      const before = pageContents(2);
+      applyBottomAlignment(true);
+      const last = pageGeometry(0).bottom;
+      const box = copy.querySelector('blockquote').getClientRects()[0];
+      equal(last <= box.bottom + 0.5, true, 'Last line stays inside overflow:' + overflow + ' quotation');
+      equal(JSON.stringify(pageContents(2)), JSON.stringify(before), 'Quotation keeps its page breaks');
+      applyBottomAlignment(false, 'scrolled');
+      // A fresh publisher block, before the reader takes its style snapshot.
+      const quote = document.createElement('blockquote');
+      quote.style.cssText = 'margin:0 32px;overflow:' + overflow + ';font-family:serif;max-height:134px';
+      quote.innerHTML = copy.querySelector('blockquote').innerHTML;
+      copy.querySelector('blockquote').replaceWith(quote);
+      for (const enabled of [false, true]) {
+        applyBottomAlignment(enabled);
+        equal(pageGeometry(0).bottom <= quote.getClientRects()[0].bottom + 0.5, true,
+          'Constrained quotation fits its final line, alignment=' + enabled);
+        equal(JSON.stringify(pageContents(2)), JSON.stringify(before), 'No missing text across the page turn');
+      }
+      applyBottomAlignment(false, 'scrolled');
+      equal(getComputedStyle(quote).maxHeight, '134px', 'Restore publisher height outside pagination');
+    }
     document.getElementById('alignment-result').textContent = JSON.stringify({ passed: true, checks });
   } catch (error) {
     document.getElementById('alignment-result').textContent = JSON.stringify({ passed: false, checks, error: error.message });

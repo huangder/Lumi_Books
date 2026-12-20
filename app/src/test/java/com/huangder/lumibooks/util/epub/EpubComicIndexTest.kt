@@ -89,9 +89,9 @@ class EpubComicIndexTest {
     @Test fun annotatedImagesRetainPhysicalOccurrenceAfterLogicalSlicing() {
         val fixture = fixture("""<html><body><div id="a"><img src="../Images/a.jpg"/></div>
             <div id="b"><img src="../Images/a.jpg"/></div></body></html>""")
-        val annotated = EpubComicIndexer.annotate(fixture.first, "OPS/Text/chapter 1.xhtml", 1,
-            fixture.second.getValue("OPS/Text/chapter 1.xhtml").toByteArray())
-        val sliced = sliceEpubLogicalChapter(annotated, "b", null)
+        val sliced = EpubComicIndexer.annotate(fixture.first, "OPS/Text/chapter 1.xhtml", 1,
+            fixture.second.getValue("OPS/Text/chapter 1.xhtml").toByteArray(), startAnchor = "b")
+        assertEquals(1, org.jsoup.Jsoup.parse(sliced).select("img").size)
         val image = org.jsoup.Jsoup.parse(sliced).selectFirst("img")!!
         val position = EpubComicPosition.decode(image.attr("data-lumi-comic-image"))!!
         assertEquals(1, position.occurrence)

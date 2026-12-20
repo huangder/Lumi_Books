@@ -86,6 +86,49 @@ class ScheduledBackupTest {
         assertEquals(3, provider.entries.size)
     }
 
+    @Test fun sharedScopeDefaultsToFullAndPersistsEveryNonemptySelection() {
+        assertTrue(BackupScope.read(app).isFull)
+        for (mask in 1..7) {
+            val choice = BackupScope(mask and 1 != 0, mask and 2 != 0, mask and 4 != 0)
+            choice.save(app)
+            assertEquals(choice, BackupScope.read(app))
+        }
+        assertTrue(runCatching { BackupScope(false, false, false).save(app) }.isFailure)
+        assertTrue(BackupScope.read(app).isFull)
+    }
+
+    private suspend fun savePartial() = files.writeAndRotate({ uri ->
+        val (result, sha) = write(uri)
+        result.copy(isFull = false) to sha
+    }) { 3 }
+
+    @Test fun protectLegacyFullUntilVerifiedReplacement() = runBlocking {
+        save(3)
+        val full = provider.entries.values.single()
+        val rows = org.json.JSONArray(prefs.getString("files:$tree", "[]"))
+        rows.getJSONObject(0).remove("full")
+        prefs.edit().putString("files:$tree", rows.toString()).apply()
+        repeat(5) { savePartial() }
+        assertEquals(4, provider.entries.size)
+        assertTrue(full.exists())
+        assertTrue(runCatching { files.writeAndRotate({ write(it).first to "bad" }) { 3 } }.isFailure)
+        assertTrue(full.exists())
+        save(3)
+        assertFalse(full.exists())
+        assertEquals(3, provider.entries.size)
+    }
+
+    @Test fun alteredFullArchiveCannotDisplaceOlderIntactFull() = runBlocking {
+        save(3)
+        val full = provider.entries.values.single()
+        save(3)
+        val altered = provider.entries.values.last()
+        altered.writeText("X")
+        repeat(5) { savePartial() }
+        assertTrue(full.exists())
+        assertTrue(altered.exists())
+    }
+
     private suspend fun save(count: Int) = files.writeAndRotate(::write) { count }
 
     private fun write(uri: Uri): Pair<BackupArchiveResult, String> {

@@ -354,8 +354,14 @@ fun LiquidGlassSegmentedControl(
     val appTheme = LocalAppTheme.current
     val edgeEnabled = customTrack?.outline ?: controlEdge
     val useControlEdge = edgeEnabled && appTheme == "liquid_glass" && LocalLiquidGlassControlEdgeEnabled.current
+    val softTrack = appTheme == "liquid_glass" && !reduceTransparency &&
+        !LocalLiquidGlassContrastEnabled.current && customTrack == null
+    val profile = FloatingGlass.Filter
+    val wash = remember(softTrack, transparency, isDark) {
+        if (softTrack) profile.wash(transparency, isDark) else null
+    }
     val trackEdge = when {
-        useControlEdge -> Modifier.liquidGlassControlEdge(trackShape, AppColors.CardBg, isDark)
+        useControlEdge -> Modifier.liquidGlassControlEdge(trackShape, AppColors.CardBg, isDark, soft = softTrack)
         edgeEnabled && appTheme != "liquid_glass" -> Modifier.border(LiquidGlassOutlineWidth, AppColors.Divider, trackShape)
         else -> Modifier
     }
@@ -365,14 +371,18 @@ fun LiquidGlassSegmentedControl(
             shape = { trackShape },
             effects = {
                 vibrancy()
-                if (transparency < 1f) blur((6.dp * (1f - transparency)).toPx())
-                if (!reduceTransparency) {
-                    lens(10.dp.toPx(), 18.dp.toPx())
+                if (softTrack) {
+                    blur(profile.blurRadius(transparency).toPx())
+                    lens(profile.lensHeight.toPx(), profile.lensAmount.toPx())
+                } else {
+                    if (transparency < 1f) blur((6.dp * (1f - transparency)).toPx())
+                    if (!reduceTransparency) lens(10.dp.toPx(), 18.dp.toPx())
                 }
             },
             highlight = if (useControlEdge) null else ({ liquidGlassHighlight() }),
+            shadow = { if (softTrack) profile.shadow else com.kyant.backdrop.shadow.Shadow.Default },
             exportedBackdrop = trackSurfaceBackdrop,
-            onDrawSurface = { drawRect(trackScrim) }
+            onDrawSurface = { if (wash != null) drawRect(wash) else drawRect(trackScrim) }
         ).then(trackEdge)
     } else {
         Modifier
