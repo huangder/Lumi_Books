@@ -213,7 +213,6 @@
     <string name="backup_content_reading">閱讀進度、統計、書籤、筆記與標註</string>
     <string name="backup_content_resources">自訂字型與閱讀背景</string>
     <string name="backup_content_books">所有可讀取的書籍原檔，包括 SAF 書籍</string>
-    <string name="backup_advice">備份不包含密碼、令牌、目錄授權和設備狀態。</string>
     <string name="restore_replace_title">還原並取代本機資料？</string>
     <string name="restore_replace_message">還原會完整取代目前書庫、閱讀資料、可移轉設定及自訂資源。密碼、權杖、WebDAV 憑證、資料夾權限及裝置識別碼會保留。</string>
     <string name="restore_confirm_action">選擇備份</string>
@@ -729,8 +728,6 @@
     <string name="title_external_tts">第三方 TTS 服務</string>
     <string name="title_external_tts_configuration">設定第三方 TTS 服務</string>
     <string name="external_tts_enabled_status">已啟用</string>
-    <string name="external_tts_selected_status">目前使用中</string>
-    <string name="external_tts_configured_status">已設定</string>
     <string name="external_tts_not_configured">未設定</string>
     <string name="external_tts_service_status">目前狀態</string>
     <string name="external_tts_configure">設定第三方 TTS 服務</string>

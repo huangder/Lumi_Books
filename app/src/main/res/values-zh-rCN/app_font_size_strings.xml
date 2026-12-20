@@ -7,5 +7,4 @@
     <string name="app_font_size_medium">中</string>
     <string name="app_font_size_large">大</string>
     <string name="app_font_size_extra_large">超大</string>
-    <string name="app_font_size_hint">仅调整界面文字，阅读正文使用独立字号设置</string>
 </resources>

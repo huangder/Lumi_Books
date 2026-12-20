@@ -44,7 +44,6 @@
     <string name="reader_control_none">None</string>
     <string name="reader_control_slider_system">System</string>
     <string name="reader_customization_title">Customize</string>
-    <string name="reader_customization_summary">Top bar, bottom bar and tap zones</string>
     <string name="reader_custom_top_title">Top Bar</string>
     <string name="reader_custom_bottom_title">Bottom Bar</string>
     <string name="reader_custom_taps_title">Tap Zones</string>

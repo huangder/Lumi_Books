@@ -3,7 +3,6 @@
     <string name="dictionary_entry_source">原词条来源与贡献记录（联网打开）</string>
     <string name="dictionary_title">本地词典</string>
     <string name="dictionary_management_intro">词库按需下载，可离线查词。</string>
-    <string name="dictionary_settings_summary">下载词库，离线查词。</string>
     <string name="dictionary_refresh">检查词典与规则更新</string>
     <string name="dictionary_not_published">资源尚未发布</string>
     <string name="dictionary_download_install_size">下载 / 安装占用：</string>

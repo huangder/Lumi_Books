@@ -303,7 +303,6 @@
     <string name="backup_content_reading">阅读进度、统计、书签、笔记与高亮</string>
     <string name="backup_content_resources">自定义字体与阅读背景</string>
     <string name="backup_content_books">全部可读取的书籍原文件（包括 SAF 书籍）</string>
-    <string name="backup_advice">备份不包含密码、令牌、目录授权和设备状态。</string>
     <string name="restore_replace_title">恢复并替换本机数据？</string>
     <string name="restore_replace_message">恢复会完整替换当前书库、阅读数据、可迁移设置和自定义资源。密码、令牌、WebDAV 凭据、目录授权及设备标识会保留。</string>
     <string name="restore_confirm_action">选择备份</string>
@@ -1019,8 +1018,6 @@
     <string name="title_external_tts">第三方 TTS 服务</string>
     <string name="title_external_tts_configuration">配置第三方 TTS 服务</string>
     <string name="external_tts_enabled_status">已启用</string>
-    <string name="external_tts_selected_status">当前使用中</string>
-    <string name="external_tts_configured_status">已配置</string>
     <string name="external_tts_not_configured">未配置</string>
     <string name="external_tts_service_status">当前状态</string>
     <string name="external_tts_configure">配置第三方 TTS 服务</string>

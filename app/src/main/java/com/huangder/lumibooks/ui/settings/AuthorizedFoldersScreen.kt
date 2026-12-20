@@ -69,16 +69,6 @@ internal fun AuthorizedFoldersContent(
             modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpace.page),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                stringResource(R.string.authorized_folders_hint),
-                color = AppColors.TextSecondary,
-                fontSize = AppType.Caption,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(
-                    horizontal = AppSpace.md,
-                    vertical = AppSpace.sm
-                )
-            )
             when {
                 state.loading -> com.huangder.lumibooks.ui.components.LumiLoading(caption = stringResource(R.string.loading))
                 state.folders.isEmpty() -> com.huangder.lumibooks.ui.components.EmptyState(

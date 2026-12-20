@@ -2,7 +2,6 @@
 <resources>
     <string name="translation_title">AI 번역</string>
     <string name="translation_description">사전 결과 아래에 선택한 텍스트의 번역과 간단한 뜻을 표시합니다. 자동 번역을 꺼도 수동으로 번역할 수 있습니다.</string>
-    <string name="translation_settings_summary">선택한 문장을 번역하고 짧은 뜻풀이를 제공합니다.</string>
     <string name="translation_loading">번역 중…</string>
     <string name="translation_copy">번역 복사</string>
     <string name="translation_retry">번역 재시도</string>

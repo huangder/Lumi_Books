@@ -44,7 +44,6 @@
     <string name="reader_control_none">无操作</string>
     <string name="reader_control_slider_system">系统</string>
     <string name="reader_customization_title">自定义</string>
-    <string name="reader_customization_summary">顶栏、底栏与操作区</string>
     <string name="reader_custom_top_title">顶栏自定义</string>
     <string name="reader_custom_bottom_title">底栏自定义</string>
     <string name="reader_custom_taps_title">操作区自定义</string>

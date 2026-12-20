@@ -2,7 +2,6 @@
 <resources>
     <string name="translation_title">AI 翻译</string>
     <string name="translation_description">在词典结果末尾翻译选文，并为词语补充简短释义。关闭自动翻译后仍可手动翻译。</string>
-    <string name="translation_settings_summary">翻译选文，并补充简短释义。</string>
     <string name="translation_loading">正在翻译…</string>
     <string name="translation_copy">复制译文</string>
     <string name="translation_retry">重试翻译</string>

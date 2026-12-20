@@ -51,7 +51,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.huangder.lumibooks.R
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import coil.compose.AsyncImage
@@ -322,15 +321,13 @@ fun SettingsScreen(
 }
 
 @Composable
-fun ThirdPartyServicesDetail(viewModel: SettingsViewModel) {
-    val uiState by viewModel.uiState.collectAsState()
+fun ThirdPartyServicesDetail() {
     val context = LocalContext.current
 
     SettingsSectionTitle(stringResource(R.string.settings_section_services_reading), "services_reading")
     SettingsCategoryGroup {
         CategoryItem(
             label = stringResource(R.string.dictionary_title),
-            supportingText = stringResource(R.string.dictionary_settings_summary),
             grouped = true
         ) {
             com.huangder.lumibooks.dictionary.openDictionarySettings(context)
@@ -338,7 +335,6 @@ fun ThirdPartyServicesDetail(viewModel: SettingsViewModel) {
         SettingsGroupDivider()
         CategoryItem(
             label = stringResource(R.string.translation_title),
-            supportingText = stringResource(R.string.translation_settings_summary),
             grouped = true
         ) {
             com.huangder.lumibooks.translation.openTranslationSettings(context)
@@ -346,11 +342,6 @@ fun ThirdPartyServicesDetail(viewModel: SettingsViewModel) {
         SettingsGroupDivider()
         CategoryItem(
             label = stringResource(R.string.category_mineru),
-            supportingText = when (uiState.mineruMode) {
-                "agent" -> stringResource(R.string.mineru_mode_agent_short)
-                "precise" -> stringResource(R.string.mineru_mode_precise_short)
-                else -> stringResource(R.string.mineru_not_configured)
-            },
             grouped = true
         ) {
             context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "mineru"))
@@ -362,14 +353,6 @@ fun ThirdPartyServicesDetail(viewModel: SettingsViewModel) {
     SettingsCategoryGroup {
         CategoryItem(
             label = stringResource(R.string.category_external_tts),
-            supportingText = when {
-                uiState.externalTtsSettings.enabled &&
-                    uiState.ttsProviderSelection == com.huangder.lumibooks.tts.TtsProviderSelection.AiModel ->
-                    stringResource(R.string.external_tts_selected_status)
-                uiState.externalTtsSettings.enabled ->
-                    stringResource(R.string.external_tts_configured_status)
-                else -> stringResource(R.string.external_tts_not_configured)
-            },
             grouped = true
         ) {
             context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "external_tts"))
@@ -381,10 +364,6 @@ fun ThirdPartyServicesDetail(viewModel: SettingsViewModel) {
     SettingsCategoryGroup {
         CategoryItem(
             label = stringResource(R.string.category_webdav),
-            supportingText = when {
-                uiState.webdavConfig.enabled -> stringResource(R.string.webdav_enabled_status)
-                else -> stringResource(R.string.webdav_not_configured)
-            },
             grouped = true
         ) {
             context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "webdav"))

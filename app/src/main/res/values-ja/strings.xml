@@ -213,7 +213,6 @@
     <string name="backup_content_reading">読書進捗、統計、しおり、メモ、ハイライト</string>
     <string name="backup_content_resources">カスタムフォントと読書背景</string>
     <string name="backup_content_books">SAF の本を含む、読み取り可能なすべての原本ファイル</string>
-    <string name="backup_advice">パスワード、トークン、フォルダーのアクセス権、端末の状態はバックアップに含まれません。</string>
     <string name="restore_replace_title">復元して端末データを置き換えますか？</string>
     <string name="restore_replace_message">現在の本棚、読書データ、移行可能な設定、カスタム素材がすべて置き換えられます。パスワード、トークン、WebDAV 認証情報、フォルダー権限、端末 ID は保持されます。</string>
     <string name="restore_confirm_action">バックアップを選択</string>
@@ -729,8 +728,6 @@
     <string name="title_external_tts">サードパーティ TTS サービス</string>
     <string name="title_external_tts_configuration">サードパーティ TTS サービスを設定</string>
     <string name="external_tts_enabled_status">有効</string>
-    <string name="external_tts_selected_status">現在使用中</string>
-    <string name="external_tts_configured_status">設定済み</string>
     <string name="external_tts_not_configured">未設定</string>
     <string name="external_tts_service_status">現在の状態</string>
     <string name="external_tts_configure">サードパーティ TTS サービスを設定</string>

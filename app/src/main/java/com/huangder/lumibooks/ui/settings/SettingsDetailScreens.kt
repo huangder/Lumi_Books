@@ -363,8 +363,7 @@ fun ReadingSettingsDetail(viewModel: SettingsViewModel) {
         if (com.huangder.lumibooks.ui.reader.ReaderCustomization.enabled) {
             SettingsDivider()
             SettingsNavigationRow(
-                label = stringResource(R.string.reader_customization_title),
-                supportingText = stringResource(R.string.reader_customization_summary)
+                label = stringResource(R.string.reader_customization_title)
             ) {
                 context.startActivity(com.huangder.lumibooks.ui.reader.ReaderCustomization.intent(context))
             }
@@ -1142,12 +1141,6 @@ fun DisplayDetail(viewModel: SettingsViewModel) {
             selected = uiState.appFontSize.storedValue,
             onSelect = viewModel::saveAppFontSize
         )
-        Text(
-            stringResource(R.string.app_font_size_hint),
-            fontSize = AppType.Caption,
-            color = AppColors.TextSecondary,
-            modifier = Modifier.padding(start = AppSpace.md, end = AppSpace.md, bottom = AppSpace.md)
-        )
     }
 
     SettingsSectionTitle(stringResource(R.string.settings_section_startup_bookshelf), "display_startup")
@@ -1162,7 +1155,6 @@ fun DisplayDetail(viewModel: SettingsViewModel) {
         SettingsDivider()
         SettingsSwitchRow(
             label = stringResource(R.string.space_haptics_enabled),
-            supportingText = stringResource(R.string.space_haptics_summary),
             searchLabel = R.string.space_haptics_enabled,
             checked = uiState.spaceHapticsEnabled,
             onCheckedChange = viewModel::saveSpaceHapticsEnabled
@@ -1188,7 +1180,6 @@ fun DisplayDetail(viewModel: SettingsViewModel) {
         SettingsSwitchRow(
             label = stringResource(R.string.label_e_ink_mode),
             searchLabel = R.string.label_e_ink_mode,
-            supportingText = stringResource(R.string.e_ink_mode_description),
             checked = uiState.eInkModeEnabled,
             onCheckedChange = viewModel::saveEInkModeEnabled
         )
@@ -2409,14 +2400,6 @@ fun BackupRestoreDetail(viewModel: SettingsViewModel) {
     Spacer(Modifier.height(AppSpace.md))
 
     ScheduledBackupSettings(viewModel.backupSchedule)
-    Spacer(Modifier.height(AppSpace.md))
-
-    Text(
-        stringResource(R.string.backup_advice),
-        modifier = Modifier.padding(horizontal = AppSpace.md),
-        fontSize = AppType.Caption,
-        color = AppColors.TextSecondary
-    )
 
     if (showRestoreConfirmation) {
         LiquidGlassAlertDialog(

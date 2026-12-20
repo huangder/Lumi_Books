@@ -285,7 +285,6 @@
     <string name="backup_content_reading">Reading progress, statistics, bookmarks, notes, and highlights</string>
     <string name="backup_content_resources">Custom fonts and reader backgrounds</string>
     <string name="backup_content_books">All readable original book files, including SAF books</string>
-    <string name="backup_advice">Backups exclude passwords, tokens, folder permissions, and device state.</string>
     <string name="restore_replace_title">Restore and replace local data?</string>
     <string name="restore_replace_message">Restoring fully replaces the current library, reading data, portable settings, and custom resources. Passwords, tokens, WebDAV credentials, folder permissions, and the device ID are preserved.</string>
     <string name="restore_confirm_action">Choose backup</string>
@@ -975,8 +974,6 @@
     <string name="title_external_tts">Third-party TTS service</string>
     <string name="title_external_tts_configuration">Configure third-party TTS service</string>
     <string name="external_tts_enabled_status">Enabled</string>
-    <string name="external_tts_selected_status">Currently in use</string>
-    <string name="external_tts_configured_status">Configured</string>
     <string name="external_tts_not_configured">Not configured</string>
     <string name="external_tts_service_status">Current status</string>
     <string name="external_tts_configure">Configure third-party TTS service</string>

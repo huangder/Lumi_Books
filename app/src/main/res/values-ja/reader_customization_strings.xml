@@ -44,7 +44,6 @@
     <string name="reader_control_none">なし</string>
     <string name="reader_control_slider_system">システム</string>
     <string name="reader_customization_title">カスタマイズ</string>
-    <string name="reader_customization_summary">上部バー・下部バー・タップ領域</string>
     <string name="reader_custom_top_title">上部バー</string>
     <string name="reader_custom_bottom_title">下部バー</string>
     <string name="reader_custom_taps_title">タップ領域</string>

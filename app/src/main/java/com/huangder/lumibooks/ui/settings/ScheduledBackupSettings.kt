@@ -138,7 +138,6 @@ internal fun ScheduledBackupSettings(schedule: BackupSchedule) {
     DetailCard {
         SettingsSwitchRow(
             label = stringResource(R.string.scheduled_backup),
-            supportingText = stringResource(R.string.scheduled_backup_hint),
             checked = plan.enabled,
             searchLabel = R.string.scheduled_backup
         ) { enabled ->
@@ -171,8 +170,6 @@ internal fun ScheduledBackupSettings(schedule: BackupSchedule) {
                 selectedIndex = backupLimits.indexOf(plan.keep),
                 onSelect = { update(keep = backupLimits[it]) }
             )
-            Spacer(Modifier.height(AppSpace.sm))
-            Text(stringResource(R.string.scheduled_backup_policy), fontSize = AppType.Caption, color = AppColors.TextSecondary)
             plan.outcome?.let { outcome ->
                 val message = when (outcome) {
                     BackupOutcome.SAVED -> R.string.scheduled_backup_saved

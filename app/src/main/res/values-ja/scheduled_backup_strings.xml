@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="scheduled_backup">定期ローカルバックアップ</string>
-    <string name="scheduled_backup_hint">選択した内容を毎日保存します。省電力設定により遅れることがあります。</string>
     <string name="scheduled_backup_folder">保存先</string>
     <string name="scheduled_backup_pick">端末内のフォルダを選択</string>
     <string name="scheduled_backup_time">毎日の保存時刻</string>
     <string name="scheduled_backup_keep">保存する最新のバックアップ数</string>
     <string name="scheduled_backup_all">すべて</string>
-    <string name="scheduled_backup_policy">新しいバックアップの検証後、この端末がこのフォルダに自動保存した古いバックアップだけを削除します。上限を超えても最新の完全バックアップは保持します。</string>
     <string name="scheduled_backup_saved">%1$s · 保存しました</string>
     <string name="scheduled_backup_access">%1$s · フォルダを選び直してください</string>
     <string name="scheduled_backup_failed">%1$s · 保存に失敗しました。空き容量と権限を確認してください</string>

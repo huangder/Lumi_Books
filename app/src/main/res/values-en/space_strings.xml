@@ -11,7 +11,6 @@
     <string name="space_import_first_book">Import your first book</string>
     <string name="space_week_checkin">This week</string>
     <string name="space_haptics_enabled">Space haptics</string>
-    <string name="space_haptics_summary">Vibrate when switching cards or moving a sticker.</string>
     <string name="space_reunion_title">Today\'s reunion</string>
     <string name="space_reunion_past_title">An earlier letter</string>
     <string name="space_reunion_empty">Highlight a passage while reading to revisit it here later.</string>

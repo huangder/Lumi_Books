@@ -44,7 +44,6 @@
     <string name="reader_control_none">없음</string>
     <string name="reader_control_slider_system">시스템</string>
     <string name="reader_customization_title">사용자 지정</string>
-    <string name="reader_customization_summary">상단 바, 하단 바, 탭 영역</string>
     <string name="reader_custom_top_title">상단 바</string>
     <string name="reader_custom_bottom_title">하단 바</string>
     <string name="reader_custom_taps_title">탭 영역</string>

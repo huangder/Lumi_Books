@@ -213,7 +213,6 @@
     <string name="backup_content_reading">읽기 진행률, 통계, 북마크, 메모 및 하이라이트</string>
     <string name="backup_content_resources">사용자 지정 글꼴 및 읽기 배경</string>
     <string name="backup_content_books">SAF 도서를 포함한 읽을 수 있는 모든 원본 도서 파일</string>
-    <string name="backup_advice">백업에는 비밀번호, 토큰, 폴더 권한 및 기기 상태가 포함되지 않습니다.</string>
     <string name="restore_replace_title">복원하고 로컬 데이터를 교체할까요?</string>
     <string name="restore_replace_message">현재 서재, 읽기 데이터, 이전 가능한 설정 및 사용자 지정 리소스가 완전히 교체됩니다. 비밀번호, 토큰, WebDAV 자격 증명, 폴더 권한 및 기기 ID는 유지됩니다.</string>
     <string name="restore_confirm_action">백업 선택</string>
@@ -729,8 +728,6 @@
     <string name="title_external_tts">타사 TTS 서비스</string>
     <string name="title_external_tts_configuration">타사 TTS 서비스 구성</string>
     <string name="external_tts_enabled_status">사용</string>
-    <string name="external_tts_selected_status">현재 사용 중</string>
-    <string name="external_tts_configured_status">구성됨</string>
     <string name="external_tts_not_configured">구성되지 않음</string>
     <string name="external_tts_service_status">현재 상태</string>
     <string name="external_tts_configure">타사 TTS 서비스 구성</string>

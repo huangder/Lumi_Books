@@ -11,7 +11,6 @@
     <string name="space_import_first_book">匯入第一本書</string>
     <string name="space_week_checkin">本週打卡</string>
     <string name="space_haptics_enabled">Space 觸感回饋</string>
-    <string name="space_haptics_summary">切換卡片或拿放貼紙時輕微振動。</string>
     <string name="space_reunion_title">今日重逢</string>
     <string name="space_reunion_past_title">往日的信箋</string>
     <string name="space_reunion_empty">閱讀時劃下句子，以后會在這里重逢。</string>

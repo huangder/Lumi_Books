@@ -192,7 +192,7 @@ class DetailActivity : ComponentActivity() {
                         }
                         "backup" -> DetailPage(stringResource(R.string.title_backup), onBack, targetSection) { BackupRestoreDetail(viewModel) }
                         "third_party_services" -> DetailPage(stringResource(R.string.title_third_party_services), onBack) {
-                            ThirdPartyServicesDetail(viewModel)
+                            ThirdPartyServicesDetail()
                         }
                         "local_dictionaries" -> DetailPage(stringResource(R.string.dictionary_title), onBack) {
                             com.huangder.lumibooks.dictionary.LocalDictionarySettings()

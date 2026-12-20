@@ -70,8 +70,6 @@ internal fun LumiTimePicker(title: String, initialMinutes: Int, onDismiss: () ->
                     if (!fullDay) ClockWheel(period, row, padding, true) { periods[it] }
                 }
             }
-            Text(stringResource(R.string.scheduled_backup_hint), Modifier.padding(top = 8.dp),
-                fontSize = AppType.Caption, color = AppColors.TextSecondary)
         }
     }
 }

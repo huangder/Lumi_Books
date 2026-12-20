@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="scheduled_backup">定時本機備份</string>
-    <string name="scheduled_backup_hint">每天備份所選內容。系統省電時可能延後。</string>
     <string name="scheduled_backup_folder">備份資料夾</string>
     <string name="scheduled_backup_pick">選擇本機資料夾</string>
     <string name="scheduled_backup_time">每日備份時間</string>
     <string name="scheduled_backup_keep">保留最近幾份</string>
     <string name="scheduled_backup_all">全部</string>
-    <string name="scheduled_backup_policy">新備份驗證成功後，只清除此資料夾中由本機自動產生的舊備份。即使超出保留份數，仍會保留最近一份完整備份。</string>
     <string name="scheduled_backup_saved">%1$s · 備份成功</string>
     <string name="scheduled_backup_access">%1$s · 無法存取，請重新選擇資料夾</string>
     <string name="scheduled_backup_failed">%1$s · 備份失敗，請檢查可用空間和資料夾權限</string>

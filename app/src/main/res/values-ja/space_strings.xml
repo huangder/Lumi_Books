@@ -11,7 +11,6 @@
     <string name="space_import_first_book">最初の本を取り込む</string>
     <string name="space_week_checkin">今週の記録</string>
     <string name="space_haptics_enabled">Space の触覚フィードバック</string>
-    <string name="space_haptics_summary">カードの切り替えやステッカーの移動時に軽く振動します。</string>
     <string name="space_reunion_title">今日の再会</string>
     <string name="space_reunion_past_title">以前の便箋</string>
     <string name="space_reunion_empty">読書中にハイライトした文と、ここでまた出会えます。</string>

@@ -11,7 +11,6 @@
     <string name="space_import_first_book">첫 책 가져오기</string>
     <string name="space_week_checkin">이번 주 기록</string>
     <string name="space_haptics_enabled">Space 햅틱 피드백</string>
-    <string name="space_haptics_summary">카드를 전환하거나 스티커를 옮길 때 가볍게 진동합니다.</string>
     <string name="space_reunion_title">오늘의 재회</string>
     <string name="space_reunion_past_title">지난 편지</string>
     <string name="space_reunion_empty">읽으면서 문장에 줄을 그으면 나중에 여기서 다시 만날 수 있어요.</string>

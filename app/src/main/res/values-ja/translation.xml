@@ -2,7 +2,6 @@
 <resources>
     <string name="translation_title">AI 翻訳</string>
     <string name="translation_description">辞書の末尾に選択した文章の翻訳や単語の簡潔な意味を表示します。自動翻訳をオフにしても手動で翻訳できます。</string>
-    <string name="translation_settings_summary">選択した文を翻訳し、短い語義を表示します。</string>
     <string name="translation_loading">翻訳中…</string>
     <string name="translation_copy">訳文をコピー</string>
     <string name="translation_retry">再試行</string>

@@ -3,7 +3,6 @@
     <string name="dictionary_entry_source">Original entry and contributor history (opens online)</string>
     <string name="dictionary_title">Local dictionaries</string>
     <string name="dictionary_management_intro">Download dictionaries as needed for offline lookup.</string>
-    <string name="dictionary_settings_summary">Download dictionaries for offline lookup.</string>
     <string name="dictionary_refresh">Check dictionaries and content rules</string>
     <string name="dictionary_not_published">Package not published yet</string>
     <string name="dictionary_download_install_size">Download / installed size:</string>
