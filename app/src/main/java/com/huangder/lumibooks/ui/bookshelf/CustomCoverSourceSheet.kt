@@ -70,14 +70,12 @@ fun CustomCoverSourceSheet(
             CoverSourceOptionRow(
                 icon = AppIcons.Image,
                 title = stringResource(R.string.cover_source_pick_image),
-                description = stringResource(R.string.cover_source_pick_image_desc),
                 onClick = onPickImage
             )
             Spacer(Modifier.height(AppSpace.sm + AppSpace.xs))
             CoverSourceOptionRow(
                 icon = AppIcons.Globe,
                 title = stringResource(R.string.cover_source_web_search),
-                description = stringResource(R.string.cover_source_web_search_desc),
                 onClick = onWebSearch
             )
         }
@@ -90,7 +88,6 @@ fun CustomCoverSourceSheet(
 private fun CoverSourceOptionRow(
     icon: ImageVector,
     title: String,
-    description: String,
     onClick: () -> Unit
 ) {
     Row(
@@ -116,25 +113,12 @@ private fun CoverSourceOptionRow(
                 modifier = Modifier.size(22.dp)
             )
         }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = AppSpace.md)
-        ) {
-            Text(
-                text = title,
-                fontSize = AppType.BodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = AppColors.TextPrimary
-            )
-            Text(
-                text = description,
-                fontSize = AppType.Caption,
-                color = AppColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f).padding(start = AppSpace.md),
+            fontSize = AppType.BodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = AppColors.TextPrimary
+        )
     }
 }

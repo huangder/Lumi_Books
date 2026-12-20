@@ -211,7 +211,7 @@
     <string name="title_floating_subtitle_settings">Floating window settings</string>
     <string name="floating_subtitle_settings_entry_desc">Adjust subtitle position, background, and size</string>
     <string name="floating_subtitle_enabled">Floating subtitles</string>
-    <string name="floating_subtitle_enabled_desc">Show the current short caption over other apps while reading aloud</string>
+    <string name="floating_subtitle_enabled_desc">Show the current line when switching to another app.</string>
     <string name="floating_subtitle_permission_missing">Overlay permission required</string>
     <string name="floating_subtitle_permission_missing_desc">Allow display over other apps to preview and show subtitles</string>
     <string name="floating_subtitle_permission_title">Floating subtitle permission</string>
@@ -285,7 +285,7 @@
     <string name="backup_content_reading">Reading progress, statistics, bookmarks, notes, and highlights</string>
     <string name="backup_content_resources">Custom fonts and reader backgrounds</string>
     <string name="backup_content_books">All readable original book files, including SAF books</string>
-    <string name="backup_advice">Passwords, tokens, folder permissions, and device state are excluded. Back up regularly.</string>
+    <string name="backup_advice">Backups exclude passwords, tokens, folder permissions, and device state.</string>
     <string name="restore_replace_title">Restore and replace local data?</string>
     <string name="restore_replace_message">Restoring fully replaces the current library, reading data, portable settings, and custom resources. Passwords, tokens, WebDAV credentials, folder permissions, and the device ID are preserved.</string>
     <string name="restore_confirm_action">Choose backup</string>
@@ -322,14 +322,10 @@
 
     <!-- Feedback -->
     <string name="feedback_title">Send Feedback</string>
-    <string name="feedback_desc">Submit bug reports or feature requests to help us improve</string>
     <string name="feedback_qr_desc">Feedback Form QR Code</string>
-    <string name="feedback_thanks">Thank you for supporting Lumi!</string>
     <string name="feedback_website">Website</string>
     <string name="feedback_github_issues">GitHub Issues</string>
-    <string name="feedback_github_issues_desc">Report an issue or suggestion</string>
     <string name="feedback_qq_channel">QQ Channel</string>
-    <string name="feedback_qq_channel_desc">Submit issues and suggestions on the QQ Channel</string>
     <string name="diagnostic_title">Generate diagnostic package</string>
     <string name="diagnostic_capture_title">Capture logs</string>
     <string name="diagnostic_entry_desc">Record and export issue logs</string>
@@ -368,7 +364,7 @@
     <string name="diagnostic_recent_description">Intermittent issue that cannot be reproduced reliably</string>
     <string name="diagnostic_recording_note">Recording continues after leaving this page until you generate the diagnostic package.</string>
     <string name="diagnostic_step_one">Step 1</string>
-    <string name="diagnostic_step_one_desc">Choose an issue type and describe what happened, then start recording. You can leave this page to reproduce the issue.</string>
+    <string name="diagnostic_step_one_desc">After starting capture, leave this page to reproduce the issue.</string>
     <string name="diagnostic_step_two">Step 2</string>
     <string name="diagnostic_step_two_desc">Return to generate the package after reproducing it, or export recent logs if the issue is intermittent.</string>
 
@@ -387,7 +383,6 @@
     <string name="book_unpin">Unpin</string>
     <string name="home_page">Home</string>
     <string name="avatar">Avatar</string>
-    <string name="home_manage_hint">Manage your local PDF and EPUB books here</string>
     <string name="home_pull_to_resume_recent_book">Release to continue reading your latest book</string>
     <string name="book_progress">Book · %d%%</string>
     <string name="book_read_finished">Finished</string>
@@ -430,9 +425,7 @@
     <string name="remove_custom_cover">Remove Custom Cover</string>
     <string name="cover_source_title">Choose Cover Source</string>
     <string name="cover_source_pick_image">Choose Image</string>
-    <string name="cover_source_pick_image_desc">Pick an image from your device</string>
     <string name="cover_source_web_search">Search the Web</string>
-    <string name="cover_source_web_search_desc">Find a cover with multiple search engines</string>
     <string name="cover_search_hint">Search or enter URL</string>
     <string name="cover_search_engine_bing">Bing</string>
     <string name="cover_search_engine_baidu">Baidu</string>
@@ -629,11 +622,10 @@
     <string name="line_guide_dim_very_high">Very high</string>
     <string name="line_guide_show_all_features">Show all features</string>
     <string name="line_guide_close">Turn off line guide</string>
-    <string name="bionic_reading_hint">Bold the first part of each word to guide your eyes and improve focus</string>
+    <string name="bionic_reading_hint">Bold the first part of words.</string>
     <string name="reader_page_bottom_aligned">Align page bottoms</string>
     <string name="reader_page_bottom_aligned_hint">End every full page on the same bottom line by slightly widening line spacing</string>
     <string name="reader_page_layout">Reader page information</string>
-    <string name="reader_page_layout_hint">Choose what appears in each corner</string>
     <string name="reader_corner_top_left">Top left</string>
     <string name="reader_corner_top_right">Top right</string>
     <string name="reader_corner_bottom_left">Bottom left</string>
@@ -674,9 +666,7 @@
     <string name="note_input_placeholder">Enter note...</string>
     <string name="bookmark_remark_title">Bookmark note</string>
     <string name="bookmark_remark_placeholder">Add a note to this bookmark...</string>
-    <string name="bookmark_remark_setting_hint">You can turn this off in Theme - Detailed settings.</string>
     <string name="bookmark_remark_prompt_setting">Prompt for bookmark notes</string>
-    <string name="bookmark_remark_prompt_setting_hint">Open the note editor after adding a bookmark</string>
     <string name="bookmark_remark_edit">Edit bookmark note</string>
     <string name="bookmark_remark_export">Note</string>
     <string name="highlights_notes_title">Highlights &amp; Notes</string>
@@ -756,7 +746,6 @@
     <string name="reader_settings_page_image">Page and images</string>
     <string name="reader_settings_page_image_summary">Comic mode, cropping, and image adjustments</string>
     <string name="reader_settings_text_layout">Text layout</string>
-    <string name="reader_settings_text_layout_summary">Alignment and text layout</string>
     <string name="reader_settings_text_spacing">Text spacing</string>
     <string name="reader_settings_text_spacing_summary">Line, letter, paragraph spacing, and indent</string>
     <string name="reader_settings_page_layout">Page margins</string>
@@ -768,7 +757,7 @@
     <string name="reader_settings_tab_text">Text</string>
     <string name="reader_settings_tab_page">Page</string>
     <string name="reader_settings_tab_controls">Controls</string>
-    <string name="reader_settings_font_summary">Font selection and custom fonts</string>
+    <string name="reader_settings_font_summary">Import and customize fonts</string>
     <string name="reader_image_adjustment">Image adjustments</string>
     <string name="reader_image_adjustment_entry">Adjust</string>
     <string name="reader_raster_horizontal_crop">Auto-crop side margins</string>
@@ -818,7 +807,6 @@
     <string name="welcome_open_sponsor">Open support page</string>
     <string name="welcome_start_using">Get Started</string>
     <string name="welcome_language_title">Language</string>
-    <string name="welcome_language_subtitle">Choose the language you use</string>
     <string name="welcome_previous">Back</string>
     <string name="welcome_next">Next</string>
     <string name="welcome_switching_theme">Switching</string>
@@ -842,7 +830,7 @@
     <string name="pdf_convert_action">Convert PDF to ebook</string>
     <string name="pdf_convert_running">Converting %d%%</string>
     <string name="pdf_convert_sheet_title">Convert to ebook</string>
-    <string name="pdf_convert_sheet_body">Only PDFs with a text layer are supported. Images, tables, formulas, and complex multi-column layouts may not be preserved. Scanned PDFs cannot be converted. Conversion runs locally in the background and does not change the original PDF.</string>
+    <string name="pdf_convert_sheet_body">Requires a PDF text layer. Complex layout, images, tables, and formulas may be lost. Runs on the device and keeps the original PDF.</string>
     <string name="pdf_convert_start">Start conversion</string>
     <string name="pdf_convert_existing_title">Converted version found</string>
     <string name="pdf_convert_existing_body">Open the existing version or convert again and replace it. Replacing resets its reading progress and removes its bookmarks and notes.</string>
@@ -862,7 +850,7 @@
     <string name="pdf_convert_progress_title">Converting PDF</string>
     <string name="pdf_convert_progress_pages">Page %1$d of %2$d</string>
     <string name="pdf_convert_complete_title">Conversion complete</string>
-    <string name="pdf_convert_complete_body">Text was extracted from %1$d of %2$d pages. Stay on the PDF or open the converted book to review the layout.</string>
+    <string name="pdf_convert_complete_body">Text extracted from %1$d of %2$d pages.</string>
     <string name="pdf_convert_stay_pdf">Stay on PDF</string>
     <string name="pdf_convert_open_result">Open converted book</string>
     <string name="pdf_convert_preparing">Preparing PDF…</string>
@@ -909,7 +897,7 @@
     <string name="title_mineru">MinerU Cloud Parsing</string>
     <string name="mineru_powered_by">Powered by MinerU</string>
     <string name="mineru_manual_title">Manual parsing (no API required)</string>
-    <string name="mineru_manual_description">Upload and parse the file on the MinerU website, then import the downloaded ZIP or Markdown result into LumiBooks.</string>
+    <string name="mineru_manual_description">Parse on the MinerU website, then import the ZIP or Markdown result.</string>
     <string name="mineru_manual_open_website">Open MinerU website</string>
     <string name="mineru_manual_import_result">Import MinerU result</string>
     <string name="mineru_manual_importing">Importing result…</string>
@@ -958,11 +946,9 @@
     <string name="pdf_convert_mineru_manual_title">Use MinerU manually</string>
     <string name="pdf_convert_mineru_manual_description">Parse on the MinerU website and import the ZIP or Markdown result. No API or token is required.</string>
     <string name="pdf_convert_mineru_manual_sheet_title">Manual parsing</string>
-    <string name="pdf_convert_mineru_manual_sheet_body">Open MinerU and upload this PDF yourself. When parsing finishes, download the ZIP or Markdown result and return here to import it.</string>
-    <string name="pdf_convert_mineru_manual_website_hint">Upload the PDF and download its result in your browser.</string>
-    <string name="pdf_convert_mineru_manual_import_hint">Select the ZIP or Markdown file downloaded from MinerU.</string>
+    <string name="pdf_convert_mineru_manual_sheet_body">Upload the PDF to MinerU, download the ZIP or Markdown result, then import it here.</string>
     <string name="pdf_convert_mineru_manual_progress_title">Importing MinerU result</string>
-    <string name="pdf_convert_mineru_manual_complete_body">The MinerU result was imported and an ebook was generated. Stay in this PDF or open the generated ebook to check its layout.</string>
+    <string name="pdf_convert_mineru_manual_complete_body">The e-book is ready.</string>
     <string name="pdf_convert_mineru_not_configured_short">Not configured; tap to open settings</string>
     <string name="pdf_convert_mineru_mode_description">Uses the configured %1$s. The PDF will be uploaded to a third-party service.</string>
     <string name="pdf_convert_mineru_not_configured_title">MinerU is not configured</string>
@@ -996,10 +982,9 @@
     <string name="external_tts_configure">Configure third-party TTS service</string>
     <string name="external_tts_choose_protocol">Choose a third-party TTS protocol</string>
     <string name="external_tts_protocol_openai">OpenAI TTS</string>
-    <string name="external_tts_protocol_openai_desc">Uses the OpenAI speech API, with a rich selection of voices and languages.</string>
+    <string name="external_tts_protocol_openai_desc">Supports multiple voices and languages.</string>
     <string name="external_tts_protocol_mimo">Xiaomi MiMo</string>
-    <string name="external_tts_protocol_mimo_desc">Uses the Xiaomi MiMo Chat TTS API for a natural reading style.</string>
-    <string name="external_tts_more_services_planned">Support for more third-party TTS services is planned. Let us know which services you would like to use.</string>
+    <string name="external_tts_protocol_mimo_desc">Choose a voice and set a reading style.</string>
     <string name="external_tts_base_url_label">Service address (Base URL)</string>
     <string name="external_tts_base_url_required">Enter a service address</string>
     <string name="external_tts_model_label">Model</string>
@@ -1008,12 +993,12 @@
     <string name="external_tts_voice_custom_label">Custom voice ID</string>
     <string name="external_tts_style_label">Reading style instructions</string>
     <string name="external_tts_style_placeholder">For example: natural, gentle, storytelling</string>
-    <string name="external_tts_style_description">Tells the service how to read—such as emotion, pacing, role, dialect, pauses, or emphasis—and is not spoken as book text.</string>
+    <string name="external_tts_style_description">Set the mood, pace, or pauses. The style prompt is not read aloud.</string>
     <string name="external_tts_token_label">API key</string>
     <string name="external_tts_token_placeholder">Enter your API key</string>
     <string name="external_tts_token_saved">Encrypted and saved; leave blank to keep using it</string>
     <string name="external_tts_token_required">Enter an API key</string>
-    <string name="external_tts_token_storage_notice">Your key is encrypted and stored only in Android KeyStore on this device; it is never shared with anyone else.</string>
+    <string name="external_tts_token_storage_notice">The API key is stored encrypted on this device.</string>
     <string name="external_tts_show_key">Show API key</string>
     <string name="external_tts_hide_key">Hide API key</string>
     <string name="external_tts_allow_http">Allow HTTP connections (not recommended)</string>
@@ -1090,7 +1075,7 @@
     <string name="webdav_error_invalid_url">Invalid server address: it must start with http:// or https://</string>
     <string name="webdav_error_redirect">The server redirected the WebDAV request to another address (target host: %1$s). Enter the final WebDAV address directly.</string>
     <string name="webdav_error_invalid_response">The server returned an unrecognized WebDAV response (HTTP %1$s). A login page, reverse proxy, or gateway may be intercepting the request.</string>
-    <string name="webdav_server_url_help">Use the full WebDAV address, for example https://dav.example.com/dav/, or Nextcloud https://host/remote.php/dav/files/username/</string>
+    <string name="webdav_server_url_help">A typical Nextcloud URL is https://host/remote.php/dav/files/account/</string>
     <string name="webdav_sync_success">Sync completed</string>
     <string name="webdav_sync_failed">Sync failed. Check your network and the server.</string>
     <string name="webdav_disable">Disable WebDAV sync</string>
@@ -1110,8 +1095,8 @@
     <string name="epub_render_mode">EPUB layout</string>
     <string name="epub_book_layout">Book layout</string>
     <string name="epub_reader_layout">Reader layout</string>
-    <string name="epub_book_layout_hint">Preserve the publisher HTML, CSS, fonts, and document structure. May use more processing resources.</string>
-    <string name="epub_reader_layout_hint">Use the reader unified typography, spacing, and margins. Smoother and faster to load.</string>
+    <string name="epub_book_layout_hint">Keep the original book styling. Pages may load more slowly.</string>
+    <string name="epub_reader_layout_hint">Use the reader font, spacing, and margins.</string>
     <string name="reader_external_link_title">Open external link?</string>
     <string name="reader_external_link_message">This EPUB wants to open an external app or website:\n%1$s</string>
     <string name="reader_external_link_open">Open</string>
@@ -1139,7 +1124,7 @@
     <string name="screen_sleep_timeout">Screen sleep timeout</string>
     <string name="screen_sleep_timeout_follow_system">Follow system</string>
     <string name="screen_sleep_timeout_permission_required">Allow modifying system settings to use a custom screen timeout</string>
-    <string name="screen_sleep_timeout_hint">Displaying a static image for a long time may cause uneven screen colors</string>
+    <string name="screen_sleep_timeout_hint">Leaving a static image on screen for a long time can cause uneven color.</string>
 
     <string name="epub_image_preview">Image preview</string>
     <string name="epub_image_save_to_gallery">Save to gallery</string>
@@ -1147,7 +1132,7 @@
     <string name="epub_image_save_failed">Could not save image</string>
     <string name="epub_image_load_failed">Could not load image</string>
     <string name="epub_image_storage_permission_denied">Storage permission is required to save the image</string>
-    <string name="import_dialog_description">You can select multiple books at once:\n1. Select files: books are copied into the app for reading and editing without changing the originals.\n2. Authorize a book folder: books are read directly from their original files without copying; TXT edits are saved to the originals.</string>
+    <string name="import_dialog_description">Select files: choose several at once and copy them into the app. Originals stay in place.\nAuthorize a folder: read the original files. TXT edits are saved to the original.</string>
     <string name="import_select_files">Select files</string>
     <string name="import_authorize_directory">Authorize a book folder</string>
     <string name="import_select_folder_books">Choose folder books</string>
@@ -1162,7 +1147,7 @@
     <string name="folder_books_sort_ascending">Ascending</string>
     <string name="folder_books_sort_descending">Descending</string>
     <string name="folder_books_search_results">%1$d books found</string>
-    <string name="import_folder_books_empty">Nothing remembered for this folder yet. Tap refresh at the top right.</string>
+    <string name="import_folder_books_empty">Folder not scanned yet. Tap Refresh in the top right.</string>
     <string name="import_folder_books_imported">Imported</string>
     <string name="import_folder_books_new_found">%1$d new books found</string>
     <string name="external_import_remember">Remember my choice</string>
@@ -1170,8 +1155,7 @@
     <string name="external_import_method">Import method</string>
     <string name="external_import_ask">Always ask</string>
     <string name="external_import_title">Import external book</string>
-    <string name="external_import_message">You authorized book folders. Choose how to store this book:</string>
-    <string name="external_import_message_multiple">You authorized book folders. Choose how to store these %1$d files:</string>
+    <string name="external_import_message_multiple">Choose how to import these %1$d files.</string>
     <string name="external_import_copy">Copy into the app folder</string>
     <string name="external_import_copy_detail">Copied into the app directory; the original file stays in place</string>
     <string name="external_import_move_to_folder">Move to “%1$s”</string>
@@ -1218,7 +1202,7 @@
     <string name="transition_none">No animation</string>
     <string name="label_e_ink_mode">E-ink mode</string>
     <string name="e_ink_mode_description">Use a high-contrast light interface without interface animations, blur, or Liquid Glass. Page turns support instant, sweep, and fade effects.</string>
-    <string name="e_ink_reader_fixed_theme_hint">E-ink mode uses light paper and dark text, with instant, sweep, or fade page turns.</string>
+    <string name="e_ink_reader_fixed_theme_hint">Use dark text on a light background. Choose instant, sweep, or fade page turns.</string>
     <string name="label_two_page_spread">Landscape two-page spread</string>
     <string name="two_page_spread_description">Shows two pages side by side on phones or tablets in landscape when the window is wide enough (odd pages on the right); turn off to fall back to a single page.</string>
 
@@ -1241,7 +1225,7 @@
     <!-- TXT TOC rules -->
     <string name="txt_toc_rule_dialog_title">TXT table of contents rules</string>
     <string name="txt_toc_rule_auto_section">Automatic detection</string>
-    <string name="txt_toc_rule_auto_message">Chooses the best built-in rule using heading density and numbering continuity.</string>
+    <string name="txt_toc_rule_auto_message">Picks a rule based on heading density and consecutive numbers.</string>
     <string name="txt_toc_rule_auto_title">Automatic selection</string>
     <string name="txt_toc_rule_auto_description">Compares the four rules below and picks the best match for this TXT.</string>
     <string name="txt_toc_rule_multilingual_title">Chinese, English, Japanese and Korean chapters</string>
@@ -1253,9 +1237,7 @@
     <string name="txt_toc_rule_symbol_title">Symbol-prefixed chapters</string>
     <string name="txt_toc_rule_symbol_description">For headings such as “☆, Chapter 1”, “★, New beginning”, or “◆: Title”.</string>
     <string name="txt_toc_rule_current_matches">Currently matches %1$d lines</string>
-    <string name="txt_toc_rule_match_note">evaluated with heading density and numbering continuity</string>
     <string name="txt_toc_rule_custom_prefix">Custom: %1$s</string>
-    <string name="txt_toc_rule_custom_description">Uses your saved regular expression and title templates.</string>
     <string name="txt_toc_rule_custom_section">Custom rule</string>
     <string name="txt_toc_rule_custom_help">Each line is matched independently. Templates support capture groups such as $0 and $1.</string>
     <string name="txt_toc_rule_default_name">My TXT TOC rule</string>
@@ -1338,9 +1320,8 @@
     <string name="txt_editor_replace_all_message">Replace %1$d matches throughout this book? Changes are written when you save.</string>
     <string name="txt_editor_replaced_count">Replaced %1$d matches</string>
     <string name="webdav_sync_content_title">Sync content</string>
-    <string name="webdav_sync_content_description">Choose what to save to WebDAV</string>
     <string name="webdav_sync_content_books">Original book files</string>
-    <string name="webdav_sync_content_books_description">EPUB, PDF, and TXT files</string>
+    <string name="webdav_sync_content_books_description">Sync book files from your library</string>
     <string name="webdav_sync_content_profile_settings">Profile and settings</string>
     <string name="webdav_sync_content_profile_settings_description">Avatar, nickname, themes, fonts, and reading preferences</string>
     <string name="webdav_sync_content_library">Library organization</string>
@@ -1582,7 +1563,7 @@
     <string name="update_channel_preview_confirm">Enable previews</string>
     <string name="app_update_beta_title">Beta available</string>
     <string name="app_update_beta_available_message">Beta %1$s is available. Download it now?</string>
-    <string name="app_update_beta_warning">Beta builds may be unstable. Back up your data before updating.</string>
+    <string name="app_update_beta_warning">Preview builds may be unstable. Back up before updating.</string>
     <string name="app_update_changelog_label">Changelog</string>
     <string name="app_update_download_new_version">Download update</string>
     <string name="app_update_download">Download</string>
@@ -1591,8 +1572,6 @@
     <string name="policy_update_terms_title">Terms of service updated</string>
     <string name="policy_update_privacy_title">Privacy policy updated</string>
     <string name="policy_update_prompt">Review the changes before deciding whether to continue using Lumi.</string>
-    <string name="policy_update_terms_subtitle">Review the updated service rules</string>
-    <string name="policy_update_privacy_subtitle">Review the updated privacy protections</string>
     <string name="policy_update_accept">Agree and continue</string>
     <string name="policy_update_decline">Decline and exit</string>
     <string name="policy_update_view_content">View updated content</string>
@@ -1700,7 +1679,7 @@
     <string name="menu_animation_style_label">Menu animation style</string>
     <string name="menu_animation_style_normal">Normal</string>
     <string name="menu_animation_style_liquid">Liquid</string>
-    <string name="menu_animation_style_hint">Normal uses a quick scale and fade; Liquid uses elastic morphing. Both work in every theme while keeping its menu material.</string>
+    <string name="menu_animation_style_hint">Standard uses scale and fade. Liquid uses an elastic shape change.</string>
     <string name="highlight_rule_copy_name">%1$s copy</string>
     <string name="highlight_rule_imported_name">%1$s (imported)</string>
     <string name="highlight_rules_title">LUMI Highlight Rules</string>

@@ -399,8 +399,7 @@ private fun ImportActionsStage(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = stringResource(R.string.import_dialog_description) + "\n" +
-                stringResource(R.string.import_dialog_remote_description),
+            text = stringResource(R.string.import_dialog_description),
             color = AppColors.TextSecondary,
             fontSize = AppType.Caption,
             lineHeight = 17.sp

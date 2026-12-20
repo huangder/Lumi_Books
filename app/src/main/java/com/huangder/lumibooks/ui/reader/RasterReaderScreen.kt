@@ -3448,14 +3448,12 @@ private fun PdfConversionBottomSheet(
                             PdfConversionMethodButton(
                                 icon = AppIcons.Globe,
                                 title = stringResource(R.string.mineru_manual_open_website),
-                                description = stringResource(R.string.pdf_convert_mineru_manual_website_hint),
                                 cloud = true,
                                 onClick = onOpenMineruWebsite
                             )
                             PdfConversionMethodButton(
                                 icon = AppIcons.File,
                                 title = stringResource(R.string.mineru_manual_import_result),
-                                description = stringResource(R.string.pdf_convert_mineru_manual_import_hint),
                                 onClick = { onPickManualResult(currentSheet.replaceExisting) }
                             )
                             PdfSheetButton(
@@ -3564,7 +3562,7 @@ private fun PdfConversionBottomSheet(
 private fun PdfConversionMethodButton(
     icon: ImageVector,
     title: String,
-    description: String,
+    description: String? = null,
     cloud: Boolean = false,
     onClick: () -> Unit
 ) {
@@ -3579,7 +3577,7 @@ private fun PdfConversionMethodButton(
                 onClick = onClick
             )
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.Top
+        verticalAlignment = if (description == null) Alignment.CenterVertically else Alignment.Top
     ) {
         ControlIcon(
             imageVector = icon,
@@ -3595,13 +3593,15 @@ private fun PdfConversionMethodButton(
                 fontWeight = FontWeight.SemiBold,
                 color = AppColors.TextPrimary
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = description,
-                fontSize = AppType.Caption,
-                lineHeight = 18.sp,
-                color = AppColors.TextSecondary
-            )
+            if (description != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = description,
+                    fontSize = AppType.Caption,
+                    lineHeight = 18.sp,
+                    color = AppColors.TextSecondary
+                )
+            }
         }
     }
 }
@@ -5194,7 +5194,6 @@ private fun PdfBookmarksSheet(
         onDismiss = { editingRemark = null; remarkText = "" },
         title = stringResource(R.string.bookmark_remark_title),
         placeholder = stringResource(R.string.bookmark_remark_placeholder),
-        footer = stringResource(R.string.bookmark_remark_setting_hint)
     )
 }
 

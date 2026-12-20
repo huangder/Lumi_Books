@@ -330,7 +330,7 @@ fun ThirdPartyServicesDetail(viewModel: SettingsViewModel) {
     SettingsCategoryGroup {
         CategoryItem(
             label = stringResource(R.string.dictionary_title),
-            supportingText = stringResource(R.string.dictionary_management_intro),
+            supportingText = stringResource(R.string.dictionary_settings_summary),
             grouped = true
         ) {
             com.huangder.lumibooks.dictionary.openDictionarySettings(context)
@@ -338,7 +338,7 @@ fun ThirdPartyServicesDetail(viewModel: SettingsViewModel) {
         SettingsGroupDivider()
         CategoryItem(
             label = stringResource(R.string.translation_title),
-            supportingText = stringResource(R.string.translation_description),
+            supportingText = stringResource(R.string.translation_settings_summary),
             grouped = true
         ) {
             com.huangder.lumibooks.translation.openTranslationSettings(context)
@@ -393,7 +393,6 @@ fun ThirdPartyServicesDetail(viewModel: SettingsViewModel) {
         CategoryItem(
             icon = AppIcons.Globe,
             label = stringResource(R.string.remote_library_opds_title),
-            supportingText = stringResource(R.string.remote_library_settings_opds_summary),
             grouped = true
         ) {
             context.startActivity(com.huangder.lumibooks.ui.home.remote.RemoteLibraryActivity.createIntent(
@@ -404,7 +403,6 @@ fun ThirdPartyServicesDetail(viewModel: SettingsViewModel) {
         CategoryItem(
             icon = AppIcons.Cloud,
             label = stringResource(R.string.remote_library_webdav_title),
-            supportingText = stringResource(R.string.remote_library_settings_webdav_summary),
             grouped = true
         ) {
             context.startActivity(com.huangder.lumibooks.ui.home.remote.RemoteLibraryActivity.createIntent(

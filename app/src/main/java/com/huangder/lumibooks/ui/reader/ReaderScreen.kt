@@ -10922,7 +10922,6 @@ internal fun TxtTocRulesPane(
             customRules.forEach { rule ->
                 TxtTocRuleOption(
                     title = stringResource(R.string.txt_toc_rule_custom_prefix, rule.name),
-                    description = stringResource(R.string.txt_toc_rule_custom_description),
                     selected = currentRuleId == rule.id,
                     enabled = !isChanging,
                     onClick = { onApply(rule.id) }
@@ -10933,7 +10932,7 @@ internal fun TxtTocRulesPane(
                     stringResource(
                         R.string.txt_toc_rule_current_matches,
                         diagnostic.chapterMatches + diagnostic.volumeMatches
-                    ) + (diagnostic.reason?.let { " · ${stringResource(R.string.txt_toc_rule_match_note)}" } ?: ""),
+                    ),
                     color = AppColors.TextSecondary,
                     fontSize = AppType.Footnote,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -10990,12 +10989,12 @@ private fun txtTocRuleTitle(rule: TxtTocRule): String = when (rule.id) {
 }
 
 @Composable
-private fun txtTocRuleDescription(ruleId: String): String = when (ruleId) {
+private fun txtTocRuleDescription(ruleId: String): String? = when (ruleId) {
     "builtin-multilingual" -> stringResource(R.string.txt_toc_rule_multilingual_description)
     "builtin-decorated" -> stringResource(R.string.txt_toc_rule_decorated_description)
     "builtin-numbered" -> stringResource(R.string.txt_toc_rule_numbered_description)
     "builtin-symbol-prefixed" -> stringResource(R.string.txt_toc_rule_symbol_description)
-    else -> stringResource(R.string.txt_toc_rule_custom_description)
+    else -> null
 }
 
 @Composable
@@ -11011,7 +11010,7 @@ private fun txtTocThirdPartyDescription(rule: TxtTocRule): String {
 @Composable
 private fun TxtTocRuleOption(
     title: String,
-    description: String,
+    description: String? = null,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit
@@ -11053,15 +11052,17 @@ private fun TxtTocRuleOption(
                     fontSize = AppType.BodySmall,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = description,
-                    color = descriptionColor,
-                    fontSize = AppType.Caption,
-                    lineHeight = 17.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
+                if (description != null) {
+                    Text(
+                        text = description,
+                        color = descriptionColor,
+                        fontSize = AppType.Caption,
+                        lineHeight = 17.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             // A fixed slot keeps text widths equal whether or not the row is selected.
@@ -13355,7 +13356,6 @@ internal fun ReaderBookmarkRemarkSheet(
         onDismiss = onDismiss,
         title = stringResource(R.string.bookmark_remark_title),
         placeholder = stringResource(R.string.bookmark_remark_placeholder),
-        footer = stringResource(R.string.bookmark_remark_setting_hint)
     )
 }
 

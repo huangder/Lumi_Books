@@ -554,16 +554,6 @@ private fun WebdavSyncContentSelector(
             color = AppColors.TextPrimary,
             modifier = Modifier.padding(horizontal = AppSpace.md, vertical = AppSpace.xs)
         )
-        Text(
-            text = stringResource(R.string.webdav_sync_content_description),
-            fontSize = AppType.Caption,
-            color = AppColors.TextSecondary,
-            modifier = Modifier.padding(
-                start = AppSpace.md,
-                end = AppSpace.md,
-                bottom = AppSpace.sm
-            )
-        )
         WebdavSyncContentRow(
             title = stringResource(R.string.webdav_sync_content_books),
             description = stringResource(R.string.webdav_sync_content_books_description),

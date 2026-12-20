@@ -530,14 +530,6 @@ private fun ImportHint(onImportClick: () -> Unit) {
             tint = AppColors.TextSecondary,
             modifier = Modifier.size(24.dp)
         )
-        Spacer(Modifier.height(AppSpace.sm))
-        Text(
-            text = stringResource(R.string.home_manage_hint),
-            fontSize = AppType.BodySmall,
-            color = AppColors.TextSecondary,
-            fontFamily = SansSerif,
-            textAlign = TextAlign.Center
-        )
         Spacer(Modifier.height(AppSpace.md))
         Text(
             text = stringResource(R.string.import_books),
@@ -904,10 +896,6 @@ private fun ReadingGoalCard(
             )
         }
 
-        if (hasGoal) {
-            Text(stringResource(R.string.activity_includes_listening), fontSize = AppType.Caption,
-                color = AppColors.TextSecondary)
-        }
         Spacer(Modifier.height(AppSpace.lg))
 
         // 星期打卡

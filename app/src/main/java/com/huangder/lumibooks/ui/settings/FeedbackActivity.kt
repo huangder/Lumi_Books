@@ -165,8 +165,6 @@ class FeedbackActivity : ComponentActivity() {
 private fun FeedbackOverviewPage(onBack: () -> Unit) {
     val context = LocalContext.current
     DetailPage(title = stringResource(R.string.feedback_title), onBack = onBack) {
-        Text(stringResource(R.string.feedback_desc), fontSize = AppType.BodySmall, color = AppColors.TextSecondary, modifier = Modifier.padding(horizontal = AppSpace.lg))
-        Spacer(Modifier.height(AppSpace.md))
         FeedbackLinkSection(
             label = stringResource(R.string.diagnostic_capture_title),
             title = stringResource(R.string.diagnostic_entry_desc),
@@ -175,15 +173,13 @@ private fun FeedbackOverviewPage(onBack: () -> Unit) {
         Spacer(Modifier.height(AppSpace.lg))
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpace.lg).shadow(12.dp, AppRoundedCornerShape(AppRadius.lg), ambientColor = AppColors.CardShadow, spotColor = AppColors.CardShadow).clip(AppRoundedCornerShape(AppRadius.lg)).lumiCardSurface(shape = AppRoundedCornerShape(AppRadius.lg)).padding(AppSpace.lg), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.feedback_qr), stringResource(R.string.feedback_qr_desc), Modifier.size(220.dp).clip(AppRoundedCornerShape(AppRadius.md)), contentScale = ContentScale.Fit)
-            Spacer(Modifier.height(AppSpace.md))
-            Text(stringResource(R.string.feedback_thanks), fontSize = AppType.Body, fontWeight = FontWeight.Medium, color = AppColors.TextPrimary, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(AppSpace.lg))
         FeedbackLinksCard(
             links = listOf(
                 stringResource(R.string.feedback_website) to "huangder.top",
-                stringResource(R.string.feedback_github_issues) to stringResource(R.string.feedback_github_issues_desc),
-                stringResource(R.string.feedback_qq_channel) to stringResource(R.string.feedback_qq_channel_desc)
+                stringResource(R.string.feedback_github_issues) to null,
+                stringResource(R.string.feedback_qq_channel) to null
             ),
             onClick = { index ->
                 openFeedbackUrl(
@@ -750,7 +746,7 @@ private fun FeedbackLinkSection(
 
 @Composable
 private fun FeedbackLinksCard(
-    links: List<Pair<String, String>>,
+    links: List<Pair<String, String?>>,
     onClick: (Int) -> Unit
 ) {
     Column(
@@ -770,8 +766,10 @@ private fun FeedbackLinksCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(label, fontSize = AppType.Caption, color = AppColors.TextSecondary)
-                    Text(title, fontSize = AppType.Body, color = AppColors.TextPrimary)
+                    if (title != null) {
+                        Text(label, fontSize = AppType.Caption, color = AppColors.TextSecondary)
+                    }
+                    Text(title ?: label, fontSize = AppType.Body, color = AppColors.TextPrimary)
                 }
                 Spacer(Modifier.width(AppSpace.sm))
                 DisclosureChevron()

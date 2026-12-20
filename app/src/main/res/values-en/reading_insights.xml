@@ -12,7 +12,7 @@
     <string name="insights_longest_streak">Longest streak in period: %1$d days</string>
     <string name="insights_best_day">Best day: %1$s · %2$s</string>
     <string name="insights_goal_days">Goal met on %1$d days</string>
-    <string name="insights_calendar_hint">Tap a date for details · Values are minutes</string>
+    <string name="insights_calendar_hint">Values are in minutes. Tap a date for details.</string>
     <string name="insights_marks_count">%1$d new annotations</string>
     <string name="insights_check_in">Reading check-in</string>
     <string name="insights_book_archive">Reading archive</string>
@@ -53,7 +53,7 @@
     <string name="insights_read_minutes">R %1$d</string>
     <string name="insights_listen_minutes">L %1$d</string>
     <string name="insights_day_marks">✎ %1$d</string>
-    <string name="insights_tap_hint">Tap a day for details</string>
+    <string name="insights_tap_hint">Tap a date for details.</string>
     <string name="insights_previous_period">Previous period</string>
     <string name="insights_next_period">Next period</string>
     <string name="insights_reading">Reading</string>

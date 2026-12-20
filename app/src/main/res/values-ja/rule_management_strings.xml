@@ -26,7 +26,6 @@
     <string name="rules_export_failed">エクスポートに失敗しました</string>
     <string name="rules_replacement_import_result">%1$d 件をインポート、重複 %2$d 件をスキップ</string>
     <string name="rules_replacement_desc">本文の文字を置換・削除します。ルールはすべての本で共有されます</string>
-    <string name="rules_toc_desc">TXT 本の章検出ルール</string>
     <string name="rules_highlight_desc">一致するテキストに色や下線などのスタイルを付けます</string>
     <string name="rules_toc_custom_group">カスタムルール</string>
     <string name="rules_toc_compat_group">互換ルール</string>

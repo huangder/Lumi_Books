@@ -13,7 +13,7 @@
     <string name="space_sticker_recent">最近</string>
     <string name="space_sticker_mine">マイ</string>
     <string name="space_sticker_import">画像を読み込む</string>
-    <string name="space_sticker_recent_empty">まだステッカーを使っていません。好きな一枚を壁に貼ってみましょう。</string>
+    <string name="space_sticker_recent_empty">まだステッカーを使っていません。</string>
     <string name="space_sticker_hint">ドラッグでそのまま貼る・タップで中央に貼る</string>
     <string name="space_sticker_premium">プレミアムステッカー</string>
 </resources>

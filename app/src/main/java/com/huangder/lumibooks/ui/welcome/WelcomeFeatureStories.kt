@@ -68,10 +68,10 @@ private fun welcomeThemeName(theme: String): Int = when (theme) {
     else -> R.string.app_theme_lumi
 }
 
-private fun welcomeThemeDescription(theme: String): Int = when (theme) {
+private fun welcomeThemeDescription(theme: String): Int? = when (theme) {
     "liquid_glass" -> R.string.welcome_theme_desc_liquid_glass
     "material3" -> R.string.welcome_theme_desc_material3
-    else -> R.string.welcome_theme_desc_flat
+    else -> null
 }
 
 /**
@@ -166,13 +166,15 @@ internal fun WelcomeFeatureStoriesPage(
                     color = colors.ink,
                     modifier = Modifier.semantics { heading() }
                 )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    stringResource(subtitle),
-                    fontSize = 15.sp,
-                    lineHeight = 23.sp,
-                    color = colors.inkSecondary
-                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        stringResource(subtitle),
+                        fontSize = 15.sp,
+                        lineHeight = 23.sp,
+                        color = colors.inkSecondary
+                    )
+                }
             }
 
             // Bottom: the single action.

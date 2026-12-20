@@ -2,8 +2,7 @@
 <resources>
     <string name="welcome_story_appearance_eyebrow">外観</string>
     <string name="welcome_story_appearance_title_pick">外観を選ぶ</string>
-    <string name="welcome_story_appearance_subtitle_pick">好きなスタイルを選んでください。あとで設定から変更できます。</string>
+    <string name="welcome_story_appearance_subtitle_pick">設定から後で変更できます。</string>
     <string name="welcome_theme_desc_liquid_glass">透きとおる屈折が、指の動きに合わせて流れます。</string>
-    <string name="welcome_theme_desc_flat">シンプルですっきり、内容に集中できます。</string>
     <string name="welcome_theme_desc_material3">壁紙から色を取り込む、システムらしい質感。</string>
 </resources>

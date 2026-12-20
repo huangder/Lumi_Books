@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_dialog_remote_description">3. WebDAV / OPDS：ネットワーク上のライブラリを閲覧し、書籍の詳細を確認してからダウンロードしてインポートします。</string>
 
     <string name="remote_library_webdav_title">WebDAV ライブラリ</string>
     <string name="remote_library_opds_title">OPDS ライブラリ</string>
     <string name="remote_library_empty">ライブラリがまだ追加されていません</string>
-    <string name="remote_library_empty_detail_webdav">NAS、Jianguoyun、Nextcloud などの WebDAV ストレージに接続し、フォルダ内の書籍を閲覧してダウンロードできます。</string>
-    <string name="remote_library_empty_detail_opds">Calibre、Kavita、Komga など OPDS カタログを提供する自前のライブラリに接続し、閲覧・検索・ダウンロードできます。</string>
+    <string name="remote_library_empty_detail_webdav">NAS、Nutstore、Nextcloud に接続して本を閲覧・取り込みできます。</string>
+    <string name="remote_library_empty_detail_opds">Calibre、Kavita、Komga に接続して本を検索・取り込みできます。</string>
     <string name="remote_library_legal_notice">アクセス権限のあるライブラリのみ追加してください。Lumi は書籍コンテンツやライブラリを提供・推奨しません。</string>
     <string name="remote_library_add">ライブラリを追加</string>
     <string name="remote_library_edit">ライブラリを編集</string>
     <string name="remote_library_delete">ライブラリを削除</string>
     <string name="remote_library_delete_confirm">「%1$s」を削除しますか？インポート済みの書籍には影響しません。</string>
     <string name="remote_library_name_label">名前</string>
-    <string name="remote_library_name_hint">例：自宅の NAS</string>
     <string name="remote_library_url_label">アドレス</string>
     <string name="remote_library_username_label">ユーザー名（任意）</string>
     <string name="remote_library_password_label">パスワード（任意）</string>

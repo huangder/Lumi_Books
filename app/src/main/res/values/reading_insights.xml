@@ -12,7 +12,7 @@
     <string name="insights_longest_streak">本期最长连续 %1$d 天</string>
     <string name="insights_best_day">最高阅读日：%1$s · %2$s</string>
     <string name="insights_goal_days">达标 %1$d 天</string>
-    <string name="insights_calendar_hint">点击日期查看详情 · 数值为分钟</string>
+    <string name="insights_calendar_hint">数值为分钟。点按日期查看详情。</string>
     <string name="insights_marks_count">新增标注 %1$d 条</string>
     <string name="insights_check_in">阅读打卡</string>
     <string name="insights_book_archive">阅读档案</string>
@@ -53,7 +53,7 @@
     <string name="insights_read_minutes">读 %1$d</string>
     <string name="insights_listen_minutes">听 %1$d</string>
     <string name="insights_day_marks">标 %1$d</string>
-    <string name="insights_tap_hint">点按日期查看当天详情</string>
+    <string name="insights_tap_hint">点按日期看详情。</string>
     <string name="insights_previous_period">上一周期</string>
     <string name="insights_next_period">下一周期</string>
     <string name="insights_reading">阅读</string>

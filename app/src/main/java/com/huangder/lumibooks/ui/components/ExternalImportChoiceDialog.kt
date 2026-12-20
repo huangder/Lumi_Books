@@ -56,16 +56,14 @@ internal fun ExternalImportChoiceDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             AppSheetHeader(title = stringResource(R.string.external_import_title), onClose = onDismiss)
-            Text(
-                text = if (fileCount > 1) {
-                    stringResource(R.string.external_import_message_multiple, fileCount)
-                } else {
-                    stringResource(R.string.external_import_message)
-                },
-                color = AppColors.TextSecondary,
-                fontSize = AppType.Footnote,
-                lineHeight = 19.sp
-            )
+            if (fileCount > 1) {
+                Text(
+                    text = stringResource(R.string.external_import_message_multiple, fileCount),
+                    color = AppColors.TextSecondary,
+                    fontSize = AppType.Footnote,
+                    lineHeight = 19.sp
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

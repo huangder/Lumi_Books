@@ -26,7 +26,6 @@
     <string name="rules_export_failed">내보내기 실패</string>
     <string name="rules_replacement_import_result">%1$d개 가져옴, 중복 %2$d개 건너뜀</string>
     <string name="rules_replacement_desc">본문의 텍스트를 바꾸거나 삭제합니다. 규칙은 모든 책에서 공유됩니다</string>
-    <string name="rules_toc_desc">TXT 책의 챕터 인식 규칙</string>
     <string name="rules_highlight_desc">일치하는 텍스트에 색상, 밑줄 등 스타일을 적용합니다</string>
     <string name="rules_toc_custom_group">사용자 규칙</string>
     <string name="rules_toc_compat_group">호환 규칙</string>

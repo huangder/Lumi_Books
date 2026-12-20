@@ -38,7 +38,7 @@
     <string name="webdav_status_view_logs">查看同步日志</string>
     <string name="webdav_logs_title">同步日志</string>
     <string name="webdav_logs_subtitle">仅保留最近 %1$d 次同步的记录。</string>
-    <string name="webdav_logs_empty">暂无同步记录。手动或自动同步一次后，日志会显示在这里。</string>
+    <string name="webdav_logs_empty">同步后将在此显示记录。</string>
     <string name="webdav_logs_trigger_manual">手动同步</string>
     <string name="webdav_logs_trigger_auto">自动同步</string>
     <string name="webdav_logs_result_success">成功</string>

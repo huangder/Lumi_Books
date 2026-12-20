@@ -439,7 +439,6 @@ internal fun RemoteSourceFormScreen(
                         label = stringResource(R.string.remote_library_name_label),
                         value = name,
                         onValueChange = { name = it },
-                        placeholder = stringResource(R.string.remote_library_name_hint)
                     )
                     RemoteTextField(
                         label = stringResource(R.string.remote_library_url_label),

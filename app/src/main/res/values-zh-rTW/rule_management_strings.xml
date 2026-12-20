@@ -26,7 +26,6 @@
     <string name="rules_export_failed">匯出失敗</string>
     <string name="rules_replacement_import_result">已匯入 %1$d 條，略過重複 %2$d 條</string>
     <string name="rules_replacement_desc">替換或刪除正文中的文字，規則在所有書籍間共用</string>
-    <string name="rules_toc_desc">TXT 書籍的章節識別規則</string>
     <string name="rules_highlight_desc">依正規表示式為正文加上顏色、底線等樣式</string>
     <string name="rules_toc_custom_group">自訂規則</string>
     <string name="rules_toc_compat_group">相容規則</string>

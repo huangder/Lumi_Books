@@ -13,7 +13,7 @@
     <string name="space_sticker_recent">최근</string>
     <string name="space_sticker_mine">내 스티커</string>
     <string name="space_sticker_import">이미지 가져오기</string>
-    <string name="space_sticker_recent_empty">아직 사용한 스티커가 없어요. 마음에 드는 스티커를 벽에 붙여 보세요.</string>
+    <string name="space_sticker_recent_empty">아직 사용한 스티커가 없습니다.</string>
     <string name="space_sticker_hint">끌어서 바로 붙이고, 탭하면 가운데에 붙어요</string>
     <string name="space_sticker_premium">프리미엄 스티커</string>
 </resources>

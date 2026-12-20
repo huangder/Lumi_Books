@@ -302,13 +302,6 @@ fun ExternalTtsConfigurationDetail(
             }
         )
 
-            Text(
-                text = stringResource(R.string.external_tts_more_services_planned),
-                modifier = Modifier.fillMaxWidth(),
-                fontSize = AppType.Caption,
-                color = AppColors.TextSecondary,
-                textAlign = TextAlign.Start
-            )
         }
 
         ExternalTtsSectionCard {

@@ -13,7 +13,7 @@
     <string name="space_sticker_recent">最近</string>
     <string name="space_sticker_mine">我的</string>
     <string name="space_sticker_import">导入图片</string>
-    <string name="space_sticker_recent_empty">还没有用过贴纸。挑一张喜欢的，贴到墙上吧。</string>
+    <string name="space_sticker_recent_empty">还没有用过贴纸。</string>
     <string name="space_sticker_hint">拖出去直接贴，点一下贴到中间</string>
     <string name="space_sticker_premium">会员贴纸</string>
 </resources>

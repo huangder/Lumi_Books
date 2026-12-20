@@ -423,7 +423,6 @@ private fun LanguageAndEInkPage(
         LocaleHelper.wrapContext(context, selectedLanguage)
     }
     val languageTitle = selectedLanguageContext.getString(R.string.welcome_language_title)
-    val languageSubtitle = selectedLanguageContext.getString(R.string.welcome_language_subtitle)
     val eInkTitle = selectedLanguageContext.getString(R.string.label_e_ink_mode)
     val eInkDescription = selectedLanguageContext.getString(R.string.e_ink_mode_description)
     val nextLabel = selectedLanguageContext.getString(R.string.welcome_next)
@@ -452,15 +451,6 @@ private fun LanguageAndEInkPage(
                     fontWeight = FontWeight.Bold,
                     color = textPrimary
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = languageSubtitle,
-                    fontSize = AppType.Headline,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = textSecondary
-                )
-
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Column(

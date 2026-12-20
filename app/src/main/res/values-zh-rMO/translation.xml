@@ -2,6 +2,7 @@
 <resources>
     <string name="translation_title">AI 翻譯</string>
     <string name="translation_description">在字典結果末尾翻譯選文，並為詞語補充簡短釋義。關閉自動翻譯後仍可手動翻譯。</string>
+    <string name="translation_settings_summary">翻譯選文，并補充簡短釋義。</string>
     <string name="translation_loading">正在翻譯…</string>
     <string name="translation_copy">複製譯文</string>
     <string name="translation_retry">重試翻譯</string>

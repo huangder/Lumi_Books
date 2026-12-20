@@ -38,7 +38,7 @@
     <string name="webdav_status_view_logs">동기화 로그 보기</string>
     <string name="webdav_logs_title">동기화 로그</string>
     <string name="webdav_logs_subtitle">최근 %1$d회의 동기화만 보관됩니다.</string>
-    <string name="webdav_logs_empty">아직 동기화 기록이 없습니다. 수동 또는 자동으로 동기화하면 여기에 로그가 표시됩니다.</string>
+    <string name="webdav_logs_empty">동기화 후 기록이 여기에 표시됩니다.</string>
     <string name="webdav_logs_trigger_manual">수동 동기화</string>
     <string name="webdav_logs_trigger_auto">자동 동기화</string>
     <string name="webdav_logs_result_success">성공</string>

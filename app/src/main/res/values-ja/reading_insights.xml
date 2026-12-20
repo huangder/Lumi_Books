@@ -12,7 +12,7 @@
     <string name="insights_longest_streak">期間内の最長連続日数：%1$d日</string>
     <string name="insights_best_day">最も読んだ日：%1$s · %2$s</string>
     <string name="insights_goal_days">目標達成：%1$d日</string>
-    <string name="insights_calendar_hint">日付をタップして詳細 · 数値は分</string>
+    <string name="insights_calendar_hint">数値の単位は分です。日付をタップすると詳細が表示されます。</string>
     <string name="insights_marks_count">新しい注釈：%1$d件</string>
     <string name="insights_check_in">読書記録カード</string>
     <string name="insights_book_archive">読書履歴</string>
@@ -53,7 +53,7 @@
     <string name="insights_read_minutes">読 %1$d</string>
     <string name="insights_listen_minutes">聴 %1$d</string>
     <string name="insights_day_marks">注 %1$d</string>
-    <string name="insights_tap_hint">日付をタップして詳細を表示</string>
+    <string name="insights_tap_hint">日付をタップして詳細を表示します。</string>
     <string name="insights_previous_period">前の期間</string>
     <string name="insights_next_period">次の期間</string>
     <string name="insights_reading">読書</string>

@@ -26,7 +26,6 @@
     <string name="rules_export_failed">Export failed</string>
     <string name="rules_replacement_import_result">Imported %1$d, skipped %2$d duplicates</string>
     <string name="rules_replacement_desc">Replace or remove text in books. Rules are shared across books</string>
-    <string name="rules_toc_desc">Chapter detection rules for TXT books</string>
     <string name="rules_highlight_desc">Add colors, underlines and other styles to matching text</string>
     <string name="rules_toc_custom_group">Custom rules</string>
     <string name="rules_toc_compat_group">Compatible rules</string>

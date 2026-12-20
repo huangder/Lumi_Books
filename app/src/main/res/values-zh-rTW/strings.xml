@@ -213,7 +213,7 @@
     <string name="backup_content_reading">閱讀進度、統計、書籤、筆記與標註</string>
     <string name="backup_content_resources">自訂字型與閱讀背景</string>
     <string name="backup_content_books">所有可讀取的書籍原檔，包括 SAF 書籍</string>
-    <string name="backup_advice">密碼、權杖、資料夾權限及裝置狀態不會備份。建議定期備份。</string>
+    <string name="backup_advice">備份不包含密碼、令牌、目錄授權和設備狀態。</string>
     <string name="restore_replace_title">還原並取代本機資料？</string>
     <string name="restore_replace_message">還原會完整取代目前書庫、閱讀資料、可移轉設定及自訂資源。密碼、權杖、WebDAV 憑證、資料夾權限及裝置識別碼會保留。</string>
     <string name="restore_confirm_action">選擇備份</string>
@@ -245,14 +245,10 @@
 
     <!-- 回饋 -->
     <string name="feedback_title">問題回報</string>
-    <string name="feedback_desc">歡迎提交 Bug 報告或功能建議，幫助我們做得更好</string>
     <string name="feedback_qr_desc">回饋表單 QR Code</string>
-    <string name="feedback_thanks">感謝您支持 Lumi 開發！</string>
     <string name="feedback_website">官方網站</string>
     <string name="feedback_github_issues">GitHub Issues</string>
-    <string name="feedback_github_issues_desc">提交問題與建議</string>
     <string name="feedback_qq_channel">QQ頻道</string>
-    <string name="feedback_qq_channel_desc">在 QQ 頻道提交問題與建議</string>
 
     <!-- 首頁 -->
     <string name="section_previously_read">之前讀過</string>
@@ -260,7 +256,6 @@
     <string name="import_books">匯入</string>
     <string name="home_page">主頁</string>
     <string name="avatar">頭像</string>
-    <string name="home_manage_hint">在此處管理您的本地 PDF 和 EPUB 圖書</string>
     <string name="home_pull_to_resume_recent_book">鬆手以繼續閱讀最近書籍</string>
     <string name="book_progress">圖書 · %d%%</string>
     <string name="book_read_finished">已讀完</string>
@@ -303,9 +298,7 @@
     <string name="remove_custom_cover">移除自訂封面</string>
     <string name="cover_source_title">選擇封面來源</string>
     <string name="cover_source_pick_image">選擇圖片</string>
-    <string name="cover_source_pick_image_desc">從本機相簿選擇圖片</string>
     <string name="cover_source_web_search">網路搜尋</string>
-    <string name="cover_source_web_search_desc">透過多個搜尋引擎尋找本書封面</string>
     <string name="cover_search_hint">搜尋或輸入網址</string>
     <string name="cover_search_engine_bing">Bing</string>
     <string name="cover_search_engine_baidu">百度</string>
@@ -464,11 +457,10 @@
     <string name="line_guide_dim_very_high">超高</string>
     <string name="line_guide_show_all_features">顯示全部功能</string>
     <string name="line_guide_close">關閉逐行導讀</string>
-    <string name="bionic_reading_hint">加粗詞語的前半部分，幫助視線快速定位並提升閱讀專注度</string>
+    <string name="bionic_reading_hint">加粗詞語的前半部分。</string>
     <string name="reader_page_bottom_aligned">對齊頁面下邊距</string>
     <string name="reader_page_bottom_aligned_hint">每頁正文都結束在同一條下邊線上，會略微拉開行距</string>
     <string name="reader_page_layout">閱讀頁資訊</string>
-    <string name="reader_page_layout_hint">選擇閱讀頁四個角顯示的內容</string>
     <string name="reader_corner_top_left">左上</string>
     <string name="reader_corner_top_right">右上</string>
     <string name="reader_corner_bottom_left">左下</string>
@@ -497,9 +489,7 @@
     <string name="note_input_placeholder">輸入筆記...</string>
     <string name="bookmark_remark_title">書籤備註</string>
     <string name="bookmark_remark_placeholder">輸入書籤備註...</string>
-    <string name="bookmark_remark_setting_hint">如無需該功能，可在主題-詳細設定中關閉。</string>
     <string name="bookmark_remark_prompt_setting">新增書籤時填寫備註</string>
-    <string name="bookmark_remark_prompt_setting_hint">新增書籤後開啟備註輸入</string>
     <string name="bookmark_remark_edit">編輯書籤備註</string>
     <string name="bookmark_remark_export">備註</string>
     <string name="highlights_notes_title">高亮與筆記</string>
@@ -573,7 +563,6 @@
     <string name="welcome_support_message">歡迎前往「設定 > 贊助開發」支持我們。每一筆捐贈都將全數用於 Lumi 的持續開發與完善。</string>
     <string name="welcome_start_using">開始使用</string>
     <string name="welcome_language_title">語言</string>
-    <string name="welcome_language_subtitle">選擇你所使用的語言</string>
     <string name="welcome_previous">上一步</string>
     <string name="welcome_open_sponsor">前往捐贈頁</string>
     <string name="welcome_next">下一步</string>
@@ -595,7 +584,7 @@
     <string name="pdf_convert_action">將 PDF 解析為電子書</string>
     <string name="pdf_convert_running">正在解析 %d%%</string>
     <string name="pdf_convert_sheet_title">解析為電子書</string>
-    <string name="pdf_convert_sheet_body">僅支援帶文字層的 PDF。圖片、表格、公式和複雜多欄排版可能無法保留，掃描版 PDF 無法解析。轉換會在裝置本地背景進行，原 PDF 不受影響。</string>
+    <string name="pdf_convert_sheet_body">僅支持帶文字層的 PDF。復雜排版、圖表和公式可能丟失。解析在設備后臺運行，保留原 PDF。</string>
     <string name="pdf_convert_start">開始解析</string>
     <string name="pdf_convert_existing_title">已有解析後版本</string>
     <string name="pdf_convert_existing_body">你可以開啟已有版本，或重新解析並取代。重新解析會重設閱讀進度，並清除其中的書籤與筆記。</string>
@@ -615,7 +604,7 @@
     <string name="pdf_convert_progress_title">正在解析 PDF</string>
     <string name="pdf_convert_progress_pages">第 %1$d / %2$d 頁</string>
     <string name="pdf_convert_complete_title">解析完成</string>
-    <string name="pdf_convert_complete_body">已從 %1$d / %2$d 頁提取文字。你可以留在目前 PDF，或前往解析後的書本檢查排版效果。</string>
+    <string name="pdf_convert_complete_body">已從 %1$d / %2$d 頁提取文字。</string>
     <string name="pdf_convert_stay_pdf">留在 PDF 頁面</string>
     <string name="pdf_convert_open_result">前往解析後的書本</string>
     <string name="pdf_convert_preparing">正在準備 PDF…</string>
@@ -662,7 +651,7 @@
     <string name="title_mineru">MinerU 雲端解析</string>
     <string name="mineru_powered_by">Powered by MinerU</string>
     <string name="mineru_manual_title">手動解析（無需 API）</string>
-    <string name="mineru_manual_description">在 MinerU 網站自行上傳並解析檔案，下載結果 ZIP 或 Markdown 後匯入 LumiBooks。</string>
+    <string name="mineru_manual_description">到 MinerU 網站解析，再匯入 ZIP 或 Markdown。</string>
     <string name="mineru_manual_open_website">前往 MinerU 網頁解析</string>
     <string name="mineru_manual_import_result">匯入 MinerU 解析結果</string>
     <string name="mineru_manual_importing">正在匯入解析結果…</string>
@@ -711,11 +700,9 @@
     <string name="pdf_convert_mineru_manual_title">手動使用 MinerU</string>
     <string name="pdf_convert_mineru_manual_description">自行在 MinerU 網站解析，再匯入 ZIP 或 Markdown 結果；無需 API 或 Token。</string>
     <string name="pdf_convert_mineru_manual_sheet_title">手動解析</string>
-    <string name="pdf_convert_mineru_manual_sheet_body">先開啟 MinerU 網站並自行上傳目前的 PDF。解析完成後下載 ZIP 或 Markdown，返回此處匯入。</string>
-    <string name="pdf_convert_mineru_manual_website_hint">在瀏覽器中自行上傳 PDF 並下載解析結果。</string>
-    <string name="pdf_convert_mineru_manual_import_hint">選擇從 MinerU 下載的 ZIP 或 Markdown 檔案。</string>
+    <string name="pdf_convert_mineru_manual_sheet_body">在 MinerU 上傳 PDF，下載 ZIP 或 Markdown，再回到這里匯入。</string>
     <string name="pdf_convert_mineru_manual_progress_title">正在匯入 MinerU 結果</string>
-    <string name="pdf_convert_mineru_manual_complete_body">已匯入 MinerU 結果並產生電子書。你可以留在目前的 PDF，或開啟產生的電子書檢查排版效果。</string>
+    <string name="pdf_convert_mineru_manual_complete_body">已生成電子書。</string>
     <string name="pdf_convert_mineru_not_configured_short">尚未設定，點按前往設定</string>
     <string name="pdf_convert_mineru_mode_description">使用已設定的%1$s；PDF 將上傳至第三方服務。</string>
     <string name="pdf_convert_mineru_not_configured_title">尚未設定 MinerU</string>
@@ -749,10 +736,9 @@
     <string name="external_tts_configure">設定第三方 TTS 服務</string>
     <string name="external_tts_choose_protocol">選擇第三方 TTS 協定</string>
     <string name="external_tts_protocol_openai">OpenAI TTS</string>
-    <string name="external_tts_protocol_openai_desc">使用 OpenAI 語音合成 API，支援豐富的音色與語言。</string>
+    <string name="external_tts_protocol_openai_desc">支持多種音色和語言。</string>
     <string name="external_tts_protocol_mimo">Xiaomi MiMo</string>
-    <string name="external_tts_protocol_mimo_desc">使用小米 MiMo Chat TTS API，提供接近真人的朗讀風格。</string>
-    <string name="external_tts_more_services_planned">更多第三方 TTS 服務正在規劃中，歡迎回報你希望支援的服務。</string>
+    <string name="external_tts_protocol_mimo_desc">可選擇音色并指定朗讀風格。</string>
     <string name="external_tts_base_url_label">服務位址（Base URL）</string>
     <string name="external_tts_base_url_required">請輸入服務位址</string>
     <string name="external_tts_model_label">模型</string>
@@ -761,12 +747,12 @@
     <string name="external_tts_voice_custom_label">自訂音色 ID</string>
     <string name="external_tts_style_label">朗讀風格提示</string>
     <string name="external_tts_style_placeholder">例如：自然、溫柔、說故事風格</string>
-    <string name="external_tts_style_description">用於告訴服務如何朗讀，例如情緒、語速、角色、方言、停頓或強調；不會作為書籍正文朗讀。</string>
+    <string name="external_tts_style_description">可指定情緒、語速或停頓，提示詞本身不會被讀出。</string>
     <string name="external_tts_token_label">API Key</string>
     <string name="external_tts_token_placeholder">輸入你的 API Key</string>
     <string name="external_tts_token_saved">已加密儲存；留空即可繼續使用</string>
     <string name="external_tts_token_required">請輸入 API Key</string>
-    <string name="external_tts_token_storage_notice">Key 僅透過本機 Android KeyStore 加密儲存，不會提供給任何其他方。</string>
+    <string name="external_tts_token_storage_notice">API Key 加密保存在本機。</string>
     <string name="external_tts_show_key">顯示 API Key</string>
     <string name="external_tts_hide_key">隱藏 API Key</string>
     <string name="external_tts_allow_http">允許 HTTP 連線（不建議）</string>
@@ -843,7 +829,7 @@
     <string name="webdav_error_invalid_url">伺服器位址無效：請以 http:// 或 https:// 開頭</string>
     <string name="webdav_error_redirect">伺服器將 WebDAV 請求重新導向至其他位址（目標主機：%1$s），請直接填寫最終 WebDAV 位址</string>
     <string name="webdav_error_invalid_response">伺服器回傳無法辨識的 WebDAV 回應（HTTP %1$s），可能被登入頁面、反向代理或閘道攔截</string>
-    <string name="webdav_server_url_help">建議填寫 WebDAV 的完整存取位址，例如 https://dav.example.com/dav/，Nextcloud 為 https://主機/remote.php/dav/files/帳號/</string>
+    <string name="webdav_server_url_help">Nextcloud 地址通常為 https://主機/remote.php/dav/files/帳號/</string>
     <string name="webdav_sync_success">同步完成</string>
     <string name="webdav_sync_failed">同步失敗，請檢查網路和伺服器狀態</string>
     <string name="webdav_disable">停用 WebDAV 同步</string>
@@ -863,8 +849,8 @@
     <string name="epub_render_mode">EPUB 排版模式</string>
     <string name="epub_book_layout">書籍原排版</string>
     <string name="epub_reader_layout">閱讀器排版</string>
-    <string name="epub_book_layout_hint">保留書籍內建的 HTML、CSS、字型與圖文結構，可能會增加效能開銷</string>
-    <string name="epub_reader_layout_hint">使用閱讀器統一的字型、段落間距與頁面邊距設定，更流暢，載入更快</string>
+    <string name="epub_book_layout_hint">保留書籍原樣式，可能加載較慢。</string>
+    <string name="epub_reader_layout_hint">使用閱讀器設置的字體、間距和頁面邊距。</string>
     <string name="reader_external_link_title">開啟外部連結？</string>
     <string name="reader_external_link_message">這本 EPUB 想要開啟外部應用程式或網站：\n%1$s</string>
     <string name="reader_external_link_open">開啟</string>
@@ -892,7 +878,7 @@
     <string name="screen_sleep_timeout">螢幕休眠時間</string>
     <string name="screen_sleep_timeout_follow_system">跟隨系統</string>
     <string name="screen_sleep_timeout_permission_required">若要使用自訂休眠時間，請允許修改系統設定</string>
-    <string name="screen_sleep_timeout_hint">長時間顯示靜止畫面可能導致螢幕顯色不均</string>
+    <string name="screen_sleep_timeout_hint">長時間顯示靜止畫面可能導致屏幕顯色不均。</string>
 
     <string name="epub_image_preview">圖片預覽</string>
     <string name="epub_image_save_to_gallery">儲存到相簿</string>
@@ -904,7 +890,7 @@
     <string name="transition_none">無動畫</string>
     <string name="label_e_ink_mode">電子墨水屏模式</string>
     <string name="e_ink_mode_description">使用高對比淺色介面，關閉介面動效、模糊和 Liquid Glass；翻頁支援即時切換、掃過和漸變。</string>
-    <string name="e_ink_reader_fixed_theme_hint">電子墨水屏模式下固定使用淺色紙面和深色文字，翻頁可選即時切換、掃過或漸變。</string>
+    <string name="e_ink_reader_fixed_theme_hint">固定淺底深字。翻頁可選即時切換、掃過或漸變。</string>
     <string name="label_two_page_spread">橫屏雙頁對開</string>
     <string name="two_page_spread_description">手機或平板橫屏且視窗足夠寬時，一次顯示兩頁（奇數頁居右）；關閉後回退單頁。</string>
 
@@ -926,7 +912,7 @@
 
     <string name="txt_toc_rule_dialog_title">TXT 目錄規則</string>
     <string name="txt_toc_rule_auto_section">自動偵測</string>
-    <string name="txt_toc_rule_auto_message">根據標題密度和編號連續性選擇最合適的內建規則。</string>
+    <string name="txt_toc_rule_auto_message">按標題密度和編號連續性選擇規則。</string>
     <string name="txt_toc_rule_auto_title">自動選擇</string>
     <string name="txt_toc_rule_auto_description">自動比較下面四種規則，選擇最符合目前 TXT 的一種。</string>
     <string name="txt_toc_rule_multilingual_title">中英文及日韓章節</string>
@@ -938,9 +924,7 @@
     <string name="txt_toc_rule_symbol_title">符號開頭章節</string>
     <string name="txt_toc_rule_symbol_description">適合「☆、第一章」、「★、新的開始」、「◆：章節標題」等格式。</string>
     <string name="txt_toc_rule_current_matches">目前符合 %1$d 行</string>
-    <string name="txt_toc_rule_match_note">已結合標題密度和編號連續性評估</string>
     <string name="txt_toc_rule_custom_prefix">自訂：%1$s</string>
-    <string name="txt_toc_rule_custom_description">使用你儲存的正規表示式和標題範本。</string>
     <string name="txt_toc_rule_custom_section">自訂規則</string>
     <string name="txt_toc_rule_custom_help">每行獨立比對；範本支援 $0、$1 等擷取群組。</string>
     <string name="txt_toc_rule_default_name">我的 TXT 目錄規則</string>
@@ -1023,9 +1007,8 @@
     <string name="txt_editor_replace_all_message">將取代全書中的 %1$d 個相符項目，變更會在儲存後寫入檔案。</string>
     <string name="txt_editor_replaced_count">已取代 %1$d 個項目</string>
     <string name="webdav_sync_content_title">同步內容</string>
-    <string name="webdav_sync_content_description">選擇要儲存到 WebDAV 的內容</string>
     <string name="webdav_sync_content_books">書籍原始檔案</string>
-    <string name="webdav_sync_content_books_description">EPUB、PDF 和 TXT 檔案</string>
+    <string name="webdav_sync_content_books_description">同步書架中的書籍檔案</string>
     <string name="webdav_sync_content_profile_settings">個人資料與設定</string>
     <string name="webdav_sync_content_profile_settings_description">頭像、暱稱、主題、字型和閱讀偏好</string>
     <string name="webdav_sync_content_library">書架組織</string>
@@ -1120,9 +1103,7 @@
     <string name="import_authorized_directories_current">目前授權資料夾為：%1$s</string>
     <string name="import_authorized_directories_none">目前授權資料夾為：未授權</string>
     <string name="import_confirm">確認並匯入</string>
-    <string name="import_dialog_description">你可以一次選擇多本書籍：
-1. 選擇檔案：書籍將被複製到應用目錄下進行讀取和編輯，不影響原檔案。
-2. 授權書籍資料夾：直接讀取該資料夾內的書籍原始檔案，不複製到應用目錄，TXT 編輯也會直接儲存到原始檔案。</string>
+    <string name="import_dialog_description">選擇檔案：可多選，復制到App，原檔案保留。\n授權資料夾：直接讀取原檔案，TXT 編輯會寫回原檔案。</string>
     <string name="import_directory_permission_lost">資料夾存取權限已失效，請重新授權</string>
     <string name="import_layout_mode">切換排版</string>
     <string name="import_no_authorized_directory">尚未授權書籍資料夾</string>
@@ -1139,7 +1120,7 @@
     <string name="folder_books_sort_ascending">升序</string>
     <string name="folder_books_sort_descending">降序</string>
     <string name="folder_books_search_results">找到 %1$d 本書籍</string>
-    <string name="import_folder_books_empty">尚未記住這個資料夾的內容，點右上角重新整理試一次</string>
+    <string name="import_folder_books_empty">尚未掃描此資料夾。點右上角刷新。</string>
     <string name="import_folder_books_imported">已匯入</string>
     <string name="import_folder_books_new_found">新發現 %1$d 本書籍</string>
     <string name="external_import_remember">記住本次選擇</string>
@@ -1147,8 +1128,7 @@
     <string name="external_import_method">匯入方式</string>
     <string name="external_import_ask">每次詢問</string>
     <string name="external_import_title">匯入外部書籍</string>
-    <string name="external_import_message">你已授權書籍資料夾，選擇如何處理這本書：</string>
-    <string name="external_import_message_multiple">你已授權書籍資料夾，選擇如何處理這 %1$d 個檔案：</string>
+    <string name="external_import_message_multiple">選擇這 %1$d 個檔案的匯入方式。</string>
     <string name="external_import_copy">複製到應用程式內資料夾</string>
     <string name="external_import_copy_detail">複製到應用程式目錄，原檔案保留在原位置</string>
     <string name="external_import_move_to_folder">移動到「%1$s」</string>
@@ -1212,7 +1192,7 @@
     <string name="title_floating_subtitle_settings">懸浮視窗設定</string>
     <string name="floating_subtitle_settings_entry_desc">設定懸浮字幕的位置、背景與尺寸</string>
     <string name="floating_subtitle_enabled">懸浮視窗字幕</string>
-    <string name="floating_subtitle_enabled_desc">聽書時在其他應用程式上方顯示目前短句</string>
+    <string name="floating_subtitle_enabled_desc">切換到其他App時仍顯示當前句。</string>
     <string name="floating_subtitle_permission_missing">尚未開啟懸浮視窗權限</string>
     <string name="floating_subtitle_permission_missing_desc">授權後才能顯示與預覽懸浮字幕</string>
     <string name="floating_subtitle_permission_title">懸浮視窗字幕權限</string>
@@ -1423,7 +1403,7 @@
     <string name="update_channel_preview_confirm">啟用預覽版</string>
     <string name="app_update_beta_title">發現新的測試版</string>
     <string name="app_update_beta_available_message">測試版 %1$s 已發佈，是否前往下載？</string>
-    <string name="app_update_beta_warning">測試版可能不夠穩定，建議更新前先備份資料。</string>
+    <string name="app_update_beta_warning">預覽版可能不穩定，更新前請先備份。</string>
     <string name="app_update_changelog_label">更新紀錄</string>
     <string name="app_update_download_new_version">下載新版本</string>
     <string name="app_update_download">下載</string>
@@ -1432,8 +1412,6 @@
     <string name="policy_update_terms_title">使用者協議已更新</string>
     <string name="policy_update_privacy_title">隱私權政策已更新</string>
     <string name="policy_update_prompt">請查看本次更新內容後，確認是否繼續使用 Lumi。</string>
-    <string name="policy_update_terms_subtitle">了解本次服務規則更新</string>
-    <string name="policy_update_privacy_subtitle">了解個人資料保護更新</string>
     <string name="policy_update_accept">同意並繼續</string>
     <string name="policy_update_decline">不同意並離開</string>
     <string name="policy_update_view_content">查看更新內容</string>
@@ -1526,7 +1504,7 @@
     <string name="menu_animation_style_label">展開選單動畫樣式</string>
     <string name="menu_animation_style_normal">普通</string>
     <string name="menu_animation_style_liquid">液態</string>
-    <string name="menu_animation_style_hint">普通採用輕快縮放與淡入淡出；液態採用彈性形變。適用於所有主題，選單材質隨主題保持。</string>
+    <string name="menu_animation_style_hint">普通為縮放與淡入淡出。液態為彈性形變。</string>
     <string name="epub_comic_switch">切換到漫畫閱讀器</string>
     <string name="epub_comic_switch_back">切換回 EPUB 閱讀器</string>
     <string name="epub_comic_preparing">正在準備漫畫圖片…</string>

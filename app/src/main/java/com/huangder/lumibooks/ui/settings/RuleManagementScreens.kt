@@ -161,7 +161,7 @@ private fun datedFileName(prefix: String, extension: String): String =
  */
 @Composable
 private fun RuleManagementContent(
-    description: String,
+    description: String? = null,
     groups: List<ManagedRuleGroup>,
     onImport: () -> Unit,
     onExportAll: () -> Unit,
@@ -189,7 +189,7 @@ private fun RuleManagementContent(
     LaunchedEffect(allIds) { selected = selected.intersect(allIds) }
 
     // Text outside cards sits on the section-title guide; command capsules span the card width.
-    RuleOutsideText(description, top = AppSpace.sm, bottom = AppSpace.md)
+    if (description != null) RuleOutsideText(description, top = AppSpace.sm, bottom = AppSpace.md)
     RuleCommandGrid(
         buildList {
             add(RuleCommandSpec(stringResource(R.string.rules_import), AppIcons.DownloadSimple, onClick = onImport))
@@ -531,7 +531,6 @@ internal fun TxtTocRulesManagementDetail(viewModel: SettingsViewModel) {
         managementId, name, chapterRegex + if (hasIgnoredScript) " · $scriptBadge" else ""
     )
     RuleManagementContent(
-        description = stringResource(R.string.rules_toc_desc),
         groups = listOf(
             ManagedRuleGroup(stringResource(R.string.rules_toc_custom_group), custom.map { it.toManaged() }),
             ManagedRuleGroup(stringResource(R.string.rules_toc_compat_group), compat.map { it.toManaged() })

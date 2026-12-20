@@ -38,7 +38,7 @@
     <string name="webdav_status_view_logs">View sync log</string>
     <string name="webdav_logs_title">Sync log</string>
     <string name="webdav_logs_subtitle">Only the last %1$d syncs are kept.</string>
-    <string name="webdav_logs_empty">No syncs recorded yet. The log appears here after a manual or automatic sync.</string>
+    <string name="webdav_logs_empty">Records appear here after a sync.</string>
     <string name="webdav_logs_trigger_manual">Manual sync</string>
     <string name="webdav_logs_trigger_auto">Automatic sync</string>
     <string name="webdav_logs_result_success">Succeeded</string>

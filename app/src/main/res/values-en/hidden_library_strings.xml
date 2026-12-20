@@ -23,7 +23,7 @@
     <string name="passcode_title_create">Set a Passcode</string>
     <string name="passcode_title_new">Set a New Passcode</string>
     <string name="passcode_title_confirm">Confirm Passcode</string>
-    <string name="passcode_subtitle_create">Choose a 6-digit passcode for the hidden library.</string>
+    <string name="passcode_subtitle_create">Enter six digits.</string>
     <string name="passcode_subtitle_create_for_hide">Set a 6-digit passcode first. You\'ll use it to open the hidden library.</string>
     <plurals name="passcode_error_wrong">
         <item quantity="one">Wrong passcode. %d attempt left.</item>
@@ -52,7 +52,7 @@
     <string name="privacy_section_access">Access</string>
     <string name="privacy_change_passcode">Change Passcode</string>
     <string name="privacy_biometric_unlock">Fingerprint or Face Unlock</string>
-    <string name="privacy_biometric_unlock_summary">Try biometrics first when opening the hidden library.</string>
+    <string name="privacy_biometric_unlock_summary">Use fingerprint or face unlock for the hidden library when available.</string>
     <string name="privacy_hidden_footer">Hidden books don\'t appear in the library, home, search, widgets, statistics or the notes overview. Their reading time doesn\'t count toward daily goals or streaks, and storage counts them under Other.</string>
 
     <string name="storage_other">Other</string>

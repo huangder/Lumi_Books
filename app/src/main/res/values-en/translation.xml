@@ -2,6 +2,7 @@
 <resources>
     <string name="translation_title">AI translation</string>
     <string name="translation_description">Translate selected text and add brief definitions below dictionary results. Manual translation remains available when automatic translation is off.</string>
+    <string name="translation_settings_summary">Translate selected text and show short definitions.</string>
     <string name="translation_loading">Translating…</string>
     <string name="translation_copy">Copy translation</string>
     <string name="translation_retry">Retry translation</string>

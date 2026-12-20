@@ -26,7 +26,6 @@
     <string name="rules_export_failed">导出失败</string>
     <string name="rules_replacement_import_result">已导入 %1$d 条，跳过重复 %2$d 条</string>
     <string name="rules_replacement_desc">替换或删除正文中的文字，规则在所有书籍间共享</string>
-    <string name="rules_toc_desc">TXT 书籍的章节识别规则</string>
     <string name="rules_highlight_desc">按正则为正文添加颜色、下划线等样式</string>
     <string name="rules_toc_custom_group">自定义规则</string>
     <string name="rules_toc_compat_group">兼容规则</string>

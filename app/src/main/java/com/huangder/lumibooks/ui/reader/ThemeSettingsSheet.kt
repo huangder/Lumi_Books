@@ -3008,7 +3008,6 @@ fun AdvancedSettingsSheet(
                                     ) {
                                         Column(Modifier.weight(1f)) {
                                             Text(stringResource(R.string.reader_image_adjustment), fontSize = AppType.BodySmall, color = AppColors.TextPrimary)
-                                            Text(stringResource(R.string.reader_image_adjustment_hint), fontSize = AppType.Caption, color = LightTextSecondary)
                                         }
                                         Icon(
                                             if (imageAdjustmentsExpanded) AppIcons.CaretUp else AppIcons.CaretDown,
@@ -3094,7 +3093,6 @@ fun AdvancedSettingsSheet(
                         Spacer(Modifier.height(12.dp))
                         AdvancedSettingsSection(
                             title = stringResource(R.string.reader_settings_text_layout),
-                            summary = stringResource(R.string.reader_settings_text_layout_summary),
                             collapsible = false,
                             eInkModeEnabled = eInkModeEnabled
                         ) {
@@ -3374,7 +3372,6 @@ fun AdvancedSettingsSheet(
                             Spacer(Modifier.height(16.dp))
                             AdvancedToggleRow(
                                 title = stringResource(R.string.bookmark_remark_prompt_setting),
-                                hint = stringResource(R.string.bookmark_remark_prompt_setting_hint),
                                 checked = bookmarkRemarkPromptEnabled,
                                 onCheckedChange = onBookmarkRemarkPromptEnabledChange
                             )
@@ -3610,7 +3607,7 @@ private fun Modifier.advancedSettingsBottomFade(fadeHeight: Dp): Modifier = this
 @Composable
 private fun AdvancedSettingsSection(
     title: String,
-    summary: String,
+    summary: String? = null,
     expanded: Boolean = true,
     onExpandedChange: (Boolean) -> Unit = {},
     eInkModeEnabled: Boolean,
@@ -3621,8 +3618,10 @@ private fun AdvancedSettingsSection(
         Column(Modifier.fillMaxWidth().readerPanelSectionSurface(eInkModeEnabled)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Text(title, fontSize = AppType.Subhead, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
-                Spacer(Modifier.height(2.dp))
-                Text(summary, fontSize = AppType.Caption, color = LightTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (summary != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(summary, fontSize = AppType.Caption, color = LightTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content)
         }
@@ -3650,8 +3649,10 @@ private fun AdvancedSettingsSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = AppType.Subhead, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
-                Spacer(Modifier.height(2.dp))
-                Text(summary, fontSize = AppType.Caption, color = LightTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (summary != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(summary, fontSize = AppType.Caption, color = LightTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             Icon(
                 imageVector = if (expanded) AppIcons.CaretUp else AppIcons.CaretDown,
@@ -3724,8 +3725,10 @@ private fun ImageAdjustmentEntry(enabled: Boolean, onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.reader_image_adjustment), fontSize = AppType.BodySmall, color = if (enabled) AppColors.TextPrimary else LightTextSecondary)
-            Spacer(Modifier.height(2.dp))
-            Text(stringResource(if (enabled) R.string.reader_image_adjustment_hint else R.string.reader_image_adjustment_unavailable), fontSize = AppType.Caption, color = LightTextSecondary)
+            if (!enabled) {
+                Spacer(Modifier.height(2.dp))
+                Text(stringResource(R.string.reader_image_adjustment_unavailable), fontSize = AppType.Caption, color = LightTextSecondary)
+            }
         }
         Icon(AppIcons.CaretRight, contentDescription = null, tint = LightTextSecondary, modifier = Modifier.size(18.dp))
     }
@@ -3735,7 +3738,6 @@ private fun ImageAdjustmentEntry(enabled: Boolean, onClick: () -> Unit) {
 internal fun ReaderStatusBarToggle(onCheckedChange: (Boolean) -> Unit) {
     AdvancedToggleRow(
         title = stringResource(R.string.reader_show_status_bar),
-        hint = stringResource(R.string.reader_show_status_bar_hint),
         checked = LocalReaderStatusBarVisible.current,
         onCheckedChange = onCheckedChange
     )
@@ -3744,7 +3746,7 @@ internal fun ReaderStatusBarToggle(onCheckedChange: (Boolean) -> Unit) {
 @Composable
 private fun AdvancedToggleRow(
     title: String,
-    hint: String,
+    hint: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -3754,8 +3756,10 @@ private fun AdvancedToggleRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = AppType.BodySmall, color = AppColors.TextPrimary)
-            Spacer(Modifier.height(2.dp))
-            Text(hint, fontSize = AppType.Caption, color = LightTextSecondary)
+            if (hint != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(hint, fontSize = AppType.Caption, color = LightTextSecondary)
+            }
         }
         LiquidGlassSwitch(
             checked = checked,
@@ -3778,12 +3782,6 @@ private fun ReaderCornerLayoutSettings(
         fontSize = AppType.BodySmall,
         color = AppColors.TextPrimary,
         fontWeight = FontWeight.SemiBold
-    )
-    Spacer(Modifier.height(2.dp))
-    Text(
-        text = stringResource(R.string.reader_page_layout_hint),
-        fontSize = AppType.Caption,
-        color = LightTextSecondary
     )
     Spacer(Modifier.height(8.dp))
 

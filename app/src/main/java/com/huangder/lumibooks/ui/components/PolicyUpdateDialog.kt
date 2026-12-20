@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huangder.lumibooks.R
@@ -70,7 +69,6 @@ fun PolicyUpdateDialog(
                     PolicyUpdateItem(
                         title = stringResource(R.string.terms_of_service),
                         version = termsVersion,
-                        subtitle = stringResource(R.string.policy_update_terms_subtitle),
                         iconContent = {
                             Icon(
                                 imageVector = AppIcons.FileText,
@@ -90,7 +88,6 @@ fun PolicyUpdateDialog(
                     PolicyUpdateItem(
                         title = stringResource(R.string.privacy_policy),
                         version = privacyVersion,
-                        subtitle = stringResource(R.string.policy_update_privacy_subtitle),
                         iconContent = {
                             Icon(
                                 imageVector = AppIcons.ShieldCheck,
@@ -126,7 +123,6 @@ fun PolicyUpdateDialog(
 private fun PolicyUpdateItem(
     title: String,
     version: Int,
-    subtitle: String,
     iconContent: @Composable () -> Unit,
     onClick: () -> Unit
 ) {
@@ -146,7 +142,6 @@ private fun PolicyUpdateItem(
             PolicyUpdateItemContent(
                 title = title,
                 version = version,
-                subtitle = subtitle,
                 iconContent = iconContent
             )
         }
@@ -154,7 +149,6 @@ private fun PolicyUpdateItem(
         PolicyUpdateItemContent(
             title = title,
             version = version,
-            subtitle = subtitle,
             iconContent = iconContent,
             modifier = Modifier
                 .fillMaxWidth()
@@ -168,7 +162,6 @@ private fun PolicyUpdateItem(
 private fun PolicyUpdateItemContent(
     title: String,
     version: Int,
-    subtitle: String,
     iconContent: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -206,14 +199,6 @@ private fun PolicyUpdateItemContent(
                     color = AppColors.Accent
                 )
             }
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = subtitle,
-                fontSize = AppType.Caption,
-                color = AppColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
 
         Spacer(modifier = Modifier.width(8.dp))

@@ -758,11 +758,6 @@ internal fun SpaceWallHintCard(colors: SpaceColors, onClick: () -> Unit, modifie
                 stringResource(if (sidePanel) R.string.space_open_wall else R.string.space_hint_pull_title),
                 color = colors.cardInk, fontSize = AppType.Subhead, fontWeight = FontWeight.Bold
             )
-            Spacer(Modifier.height(AppSpace.xs))
-            Text(
-                stringResource(R.string.space_hint_pull_desc),
-                color = colors.cardInkSoft, fontSize = AppType.Footnote, lineHeight = 18.sp
-            )
         }
         Spacer(Modifier.width(AppSpace.md))
         // Two chevrons stacked like a pull gesture, the lower one fainter.

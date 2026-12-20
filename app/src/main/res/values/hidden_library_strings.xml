@@ -20,7 +20,7 @@
     <string name="passcode_title_create">设置隐藏书库密码</string>
     <string name="passcode_title_new">设置新密码</string>
     <string name="passcode_title_confirm">再次输入密码</string>
-    <string name="passcode_subtitle_create">设置 6 位数字密码，用来打开隐藏书库</string>
+    <string name="passcode_subtitle_create">请输入 6 位数字。</string>
     <string name="passcode_subtitle_create_for_hide">隐藏前先设置 6 位数字密码，以后用它打开隐藏书库</string>
     <plurals name="passcode_error_wrong">
         <item quantity="other">密码错误，还可尝试 %d 次</item>
@@ -48,7 +48,7 @@
     <string name="privacy_section_access">访问方式</string>
     <string name="privacy_change_passcode">更改密码</string>
     <string name="privacy_biometric_unlock">指纹或面容解锁</string>
-    <string name="privacy_biometric_unlock_summary">打开隐藏书库时优先使用生物识别</string>
+    <string name="privacy_biometric_unlock_summary">优先用指纹或面容打开隐藏书库。</string>
     <string name="privacy_hidden_footer">隐藏的书不会出现在书库、首页、搜索、桌面小组件、统计和笔记汇总中，阅读时长也不计入每日目标与连续阅读；存储空间里计入「其他」。</string>
 
     <string name="storage_other">其他</string>

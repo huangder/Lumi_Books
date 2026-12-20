@@ -12,7 +12,7 @@
     <string name="insights_longest_streak">기간 내 최장 연속 %1$d일</string>
     <string name="insights_best_day">최고 독서일: %1$s · %2$s</string>
     <string name="insights_goal_days">목표 달성 %1$d일</string>
-    <string name="insights_calendar_hint">날짜를 눌러 상세 보기 · 단위: 분</string>
+    <string name="insights_calendar_hint">단위는 분입니다. 날짜를 눌러 상세 내용을 확인하세요.</string>
     <string name="insights_marks_count">새 주석 %1$d개</string>
     <string name="insights_check_in">독서 체크인</string>
     <string name="insights_book_archive">독서 기록</string>
@@ -53,7 +53,7 @@
     <string name="insights_read_minutes">읽기 %1$d</string>
     <string name="insights_listen_minutes">듣기 %1$d</string>
     <string name="insights_day_marks">표시 %1$d</string>
-    <string name="insights_tap_hint">날짜를 눌러 상세 보기</string>
+    <string name="insights_tap_hint">날짜를 눌러 상세 내용을 확인하세요.</string>
     <string name="insights_previous_period">이전 기간</string>
     <string name="insights_next_period">다음 기간</string>
     <string name="insights_reading">독서</string>

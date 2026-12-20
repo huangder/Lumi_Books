@@ -2,7 +2,8 @@
 <resources>
     <string name="dictionary_entry_source">Original entry and contributor history (opens online)</string>
     <string name="dictionary_title">Local dictionaries</string>
-    <string name="dictionary_management_intro">Download dictionaries on demand and look up words offline. New downloads are enabled automatically. Downloads and updates require your confirmation.</string>
+    <string name="dictionary_management_intro">Download dictionaries as needed for offline lookup.</string>
+    <string name="dictionary_settings_summary">Download dictionaries for offline lookup.</string>
     <string name="dictionary_refresh">Check dictionaries and content rules</string>
     <string name="dictionary_not_published">Package not published yet</string>
     <string name="dictionary_download_install_size">Download / installed size:</string>
@@ -31,6 +32,6 @@
     <string name="dictionary_manage">Manage dictionaries</string>
     <string name="dictionary_external">Other dictionary apps</string>
     <string name="dictionary_web">Search the web</string>
-    <string name="dictionary_disclaimer_short">Third-party dictionary content is for reference and does not represent LUMI’s views. Some content may be filtered. Mainland Chinese dictionary suggestions are welcome and will be reviewed.</string>
+    <string name="dictionary_disclaimer_short">Third-party dictionary entries are provided for reference and may be filtered.</string>
     <string name="dictionary_disclaimer_full">LUMI has made efforts to find and prioritize open-source dictionaries contributed by mainland Chinese communities. The primary Chinese dictionary uses the chinese-xinhua community project; optional dictionaries from other sources are also available. See each dictionary for its sources and license.\n\nIf you know of suitable mainland Chinese dictionary resources, please share the project link, data sources, and licensing information. We will prioritize reviewing them and add resources after checking authorization, content quality, and compatibility.\n\nThird-party content is for learning and reading reference and may contain errors, outdated information, or regional usage differences. Entries, examples, and quotations do not represent LUMI’s views. LUMI builds indexes, reformats data, converts Chinese characters where appropriate, and filters selected entries, senses, and examples using content rules. Displayed content may differ from the original.\n\nThis notice does not change the rights granted by each dictionary license. Filtering may miss content or affect legitimate entries. Please report errors, rights issues, inappropriate content, or incorrect filtering.</string>
 </resources>

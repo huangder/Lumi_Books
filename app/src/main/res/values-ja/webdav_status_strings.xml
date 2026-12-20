@@ -38,7 +38,7 @@
     <string name="webdav_status_view_logs">同期ログを見る</string>
     <string name="webdav_logs_title">同期ログ</string>
     <string name="webdav_logs_subtitle">直近 %1$d 回の同期のみ保存されます。</string>
-    <string name="webdav_logs_empty">同期の記録はまだありません。手動または自動で同期すると、ここにログが表示されます。</string>
+    <string name="webdav_logs_empty">同期すると履歴が表示されます。</string>
     <string name="webdav_logs_trigger_manual">手動同期</string>
     <string name="webdav_logs_trigger_auto">自動同期</string>
     <string name="webdav_logs_result_success">成功</string>

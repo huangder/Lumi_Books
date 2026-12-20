@@ -13,7 +13,7 @@
     <string name="space_sticker_recent">Recent</string>
     <string name="space_sticker_mine">Mine</string>
     <string name="space_sticker_import">Import image</string>
-    <string name="space_sticker_recent_empty">No stickers used yet. Pick one you like and put it on the wall.</string>
+    <string name="space_sticker_recent_empty">No stickers used yet.</string>
     <string name="space_sticker_hint">Drag out to place, tap to stick in the middle</string>
     <string name="space_sticker_premium">Premium sticker</string>
 </resources>

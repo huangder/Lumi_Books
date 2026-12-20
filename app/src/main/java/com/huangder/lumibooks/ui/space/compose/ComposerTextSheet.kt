@@ -320,7 +320,6 @@ private fun NoteOptions(style: WallTextStyle, colors: SpaceColors, onStyle: (Wal
     Spacer(Modifier.height(AppSpace.sm))
     LumiSwitchRow(
         title = stringResource(R.string.space_text_clip),
-        subtitle = stringResource(R.string.space_composer_clip_desc),
         checked = style.clip,
         onCheckedChange = { onStyle(style.copy(clip = it)) },
         modifier = Modifier.padding(horizontal = ComposerSidePad - AppSpace.md)

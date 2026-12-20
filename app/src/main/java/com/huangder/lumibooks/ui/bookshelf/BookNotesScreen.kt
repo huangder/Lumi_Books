@@ -376,7 +376,6 @@ fun BookNotesScreen(
             onDismiss = { editingBookmarkRemark = null; bookmarkRemarkText = "" },
             title = stringResource(R.string.bookmark_remark_title),
             placeholder = stringResource(R.string.bookmark_remark_placeholder),
-            footer = stringResource(R.string.bookmark_remark_setting_hint)
         )
         editingNoteTags?.let { note ->
             AnnotationTagSheet(

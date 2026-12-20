@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_dialog_remote_description">3. WebDAV / OPDS: 네트워크 서재를 둘러보고 책 상세 정보를 확인한 뒤 다운로드해 가져옵니다.</string>
 
     <string name="remote_library_webdav_title">WebDAV 서재</string>
     <string name="remote_library_opds_title">OPDS 서재</string>
     <string name="remote_library_empty">아직 추가한 서재가 없습니다</string>
-    <string name="remote_library_empty_detail_webdav">NAS, Jianguoyun, Nextcloud 등 WebDAV 저장소에 연결해 폴더의 책을 둘러보고 다운로드할 수 있습니다.</string>
-    <string name="remote_library_empty_detail_opds">Calibre, Kavita, Komga 등 OPDS 카탈로그를 제공하는 자체 서재에 연결해 둘러보고 검색하고 다운로드할 수 있습니다.</string>
+    <string name="remote_library_empty_detail_webdav">NAS, Nutstore 또는 Nextcloud에 연결해 책을 찾아 가져올 수 있습니다.</string>
+    <string name="remote_library_empty_detail_opds">Calibre, Kavita 또는 Komga에 연결해 책을 검색하고 가져올 수 있습니다.</string>
     <string name="remote_library_legal_notice">접근 권한이 있는 서재만 추가하세요. Lumi는 어떤 서원도 제공하거나 추천하지 않습니다.</string>
     <string name="remote_library_add">서재 추가</string>
     <string name="remote_library_edit">서재 편집</string>
     <string name="remote_library_delete">서재 삭제</string>
     <string name="remote_library_delete_confirm">“%1$s”을(를) 삭제할까요? 가져온 책에는 영향이 없습니다.</string>
     <string name="remote_library_name_label">이름</string>
-    <string name="remote_library_name_hint">예: 집 NAS</string>
     <string name="remote_library_url_label">주소</string>
     <string name="remote_library_username_label">사용자 이름(선택 사항)</string>
     <string name="remote_library_password_label">비밀번호(선택 사항)</string>

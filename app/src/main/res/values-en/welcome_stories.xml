@@ -2,8 +2,7 @@
 <resources>
     <string name="welcome_story_appearance_eyebrow">Appearance</string>
     <string name="welcome_story_appearance_title_pick">Choose a look</string>
-    <string name="welcome_story_appearance_subtitle_pick">Pick the one you like. You can change it later in Settings.</string>
+    <string name="welcome_story_appearance_subtitle_pick">You can change this later in Settings.</string>
     <string name="welcome_theme_desc_liquid_glass">Clear, refractive glass that flows with your touch.</string>
-    <string name="welcome_theme_desc_flat">Clean and simple, so the content leads.</string>
     <string name="welcome_theme_desc_material3">Colors from your wallpaper, with a native system feel.</string>
 </resources>

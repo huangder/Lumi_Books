@@ -213,7 +213,7 @@
     <string name="backup_content_reading">読書進捗、統計、しおり、メモ、ハイライト</string>
     <string name="backup_content_resources">カスタムフォントと読書背景</string>
     <string name="backup_content_books">SAF の本を含む、読み取り可能なすべての原本ファイル</string>
-    <string name="backup_advice">パスワード、トークン、フォルダー権限、端末状態は含まれません。定期的にバックアップしてください。</string>
+    <string name="backup_advice">パスワード、トークン、フォルダーのアクセス権、端末の状態はバックアップに含まれません。</string>
     <string name="restore_replace_title">復元して端末データを置き換えますか？</string>
     <string name="restore_replace_message">現在の本棚、読書データ、移行可能な設定、カスタム素材がすべて置き換えられます。パスワード、トークン、WebDAV 認証情報、フォルダー権限、端末 ID は保持されます。</string>
     <string name="restore_confirm_action">バックアップを選択</string>
@@ -245,14 +245,10 @@
 
     <!-- フィードバック -->
     <string name="feedback_title">フィードバック</string>
-    <string name="feedback_desc">バグ報告や機能提案をお寄せください</string>
     <string name="feedback_qr_desc">フィードバックフォームQRコード</string>
-    <string name="feedback_thanks">Lumi の開発をサポートしていただきありがとうございます！</string>
     <string name="feedback_website">ウェブサイト</string>
     <string name="feedback_github_issues">GitHub Issues</string>
-    <string name="feedback_github_issues_desc">問題や提案を送信</string>
     <string name="feedback_qq_channel">QQチャンネル</string>
-    <string name="feedback_qq_channel_desc">QQチャンネルで問題や提案を送信</string>
 
     <!-- ホームページ -->
     <string name="section_previously_read">以前読んだ</string>
@@ -260,7 +256,6 @@
     <string name="import_books">インポート</string>
     <string name="home_page">ホーム</string>
     <string name="avatar">アバター</string>
-    <string name="home_manage_hint">ローカルのPDF・EPUB書籍をここで管理</string>
     <string name="home_pull_to_resume_recent_book">離すと最近読んだ本を開きます</string>
     <string name="book_progress">書籍 · %d%%</string>
     <string name="book_read_finished">読了</string>
@@ -303,9 +298,7 @@
     <string name="remove_custom_cover">カスタム表紙を削除</string>
     <string name="cover_source_title">表紙のソースを選択</string>
     <string name="cover_source_pick_image">画像を選択</string>
-    <string name="cover_source_pick_image_desc">端末のギャラリーから選択</string>
     <string name="cover_source_web_search">Webで検索</string>
-    <string name="cover_source_web_search_desc">複数の検索エンジンで表紙を検索</string>
     <string name="cover_search_hint">検索語またはURLを入力</string>
     <string name="cover_search_engine_bing">Bing</string>
     <string name="cover_search_engine_baidu">Baidu</string>
@@ -464,11 +457,10 @@
     <string name="line_guide_dim_very_high">最強</string>
     <string name="line_guide_show_all_features">すべての機能を表示</string>
     <string name="line_guide_close">読書ガイドをオフ</string>
-    <string name="bionic_reading_hint">単語の前半を太字にして、視線の移動と集中を助けます</string>
+    <string name="bionic_reading_hint">単語の前半を太字にします。</string>
     <string name="reader_page_bottom_aligned">ページ下端をそろえる</string>
     <string name="reader_page_bottom_aligned_hint">行間をわずかに広げ、各ページの本文を同じ下端でそろえます</string>
     <string name="reader_page_layout">読書ページ情報</string>
-    <string name="reader_page_layout_hint">四隅に表示する内容を選択</string>
     <string name="reader_corner_top_left">左上</string>
     <string name="reader_corner_top_right">右上</string>
     <string name="reader_corner_bottom_left">左下</string>
@@ -497,9 +489,7 @@
     <string name="note_input_placeholder">メモを入力...</string>
     <string name="bookmark_remark_title">しおりのメモ</string>
     <string name="bookmark_remark_placeholder">しおりのメモを入力...</string>
-    <string name="bookmark_remark_setting_hint">不要な場合はテーマ - 詳細設定で無効にできます。</string>
     <string name="bookmark_remark_prompt_setting">しおり追加時にメモを入力</string>
-    <string name="bookmark_remark_prompt_setting_hint">しおりを追加した後にメモ画面を開く</string>
     <string name="bookmark_remark_edit">しおりのメモを編集</string>
     <string name="bookmark_remark_export">メモ</string>
     <string name="highlights_notes_title">ハイライトとメモ</string>
@@ -573,7 +563,6 @@
     <string name="welcome_support_message">「設定 > スポンサー」から応援していただけるとうれしいです。いただいた寄付はすべて Lumi の継続的な開発と改善に活用します。</string>
     <string name="welcome_start_using">使い始める</string>
     <string name="welcome_language_title">言語</string>
-    <string name="welcome_language_subtitle">使用する言語を選択</string>
     <string name="welcome_previous">戻る</string>
     <string name="welcome_open_sponsor">支援ページを開く</string>
     <string name="welcome_next">次へ</string>
@@ -595,7 +584,7 @@
     <string name="pdf_convert_action">PDFを電子書籍に変換</string>
     <string name="pdf_convert_running">変換中 %d%%</string>
     <string name="pdf_convert_sheet_title">電子書籍に変換</string>
-    <string name="pdf_convert_sheet_body">テキストレイヤーを持つPDFのみ対応しています。画像、表、数式、複雑な段組みは保持されない場合があります。スキャンPDFは変換できません。変換は端末内のバックグラウンドで行われ、元のPDFは変更されません。</string>
+    <string name="pdf_convert_sheet_body">テキスト層付きの PDF が対象です。複雑なレイアウト、画像、表、数式は失われる場合があります。端末のバックグラウンドで処理し、元の PDF は残ります。</string>
     <string name="pdf_convert_start">変換を開始</string>
     <string name="pdf_convert_existing_title">変換済みの書籍があります</string>
     <string name="pdf_convert_existing_body">既存版を開くか、再変換して置き換えられます。置き換えると読書進捗がリセットされ、ブックマークとメモが削除されます。</string>
@@ -615,7 +604,7 @@
     <string name="pdf_convert_progress_title">PDFを変換中</string>
     <string name="pdf_convert_progress_pages">%2$dページ中%1$dページ</string>
     <string name="pdf_convert_complete_title">変換が完了しました</string>
-    <string name="pdf_convert_complete_body">%2$dページ中%1$dページから文字を抽出しました。PDFに留まるか、変換済みの書籍を開いてレイアウトを確認できます。</string>
+    <string name="pdf_convert_complete_body">%2$d ページ中 %1$d ページからテキストを抽出しました。</string>
     <string name="pdf_convert_stay_pdf">PDFページに留まる</string>
     <string name="pdf_convert_open_result">変換済みの書籍を開く</string>
     <string name="pdf_convert_preparing">PDFを準備中…</string>
@@ -662,7 +651,7 @@
     <string name="title_mineru">MinerU クラウド解析</string>
     <string name="mineru_powered_by">Powered by MinerU</string>
     <string name="mineru_manual_title">手動解析（API不要）</string>
-    <string name="mineru_manual_description">MinerUサイトでファイルをアップロードして解析し、ダウンロードしたZIPまたはMarkdownの結果をLumiBooksに読み込みます。</string>
+    <string name="mineru_manual_description">MinerU のサイトで解析し、結果の ZIP または Markdown を取り込みます。</string>
     <string name="mineru_manual_open_website">MinerUサイトを開く</string>
     <string name="mineru_manual_import_result">MinerUの結果を読み込む</string>
     <string name="mineru_manual_importing">結果を読み込み中…</string>
@@ -711,11 +700,9 @@
     <string name="pdf_convert_mineru_manual_title">MinerUを手動で使用</string>
     <string name="pdf_convert_mineru_manual_description">MinerUサイトで解析し、ZIPまたはMarkdownの結果を読み込みます。APIやTokenは不要です。</string>
     <string name="pdf_convert_mineru_manual_sheet_title">手動解析</string>
-    <string name="pdf_convert_mineru_manual_sheet_body">MinerUサイトを開き、このPDFを自分でアップロードします。解析後にZIPまたはMarkdownをダウンロードし、ここに戻って読み込んでください。</string>
-    <string name="pdf_convert_mineru_manual_website_hint">ブラウザでPDFをアップロードし、解析結果をダウンロードします。</string>
-    <string name="pdf_convert_mineru_manual_import_hint">MinerUからダウンロードしたZIPまたはMarkdownファイルを選択します。</string>
+    <string name="pdf_convert_mineru_manual_sheet_body">MinerU に PDF をアップロードし、結果の ZIP または Markdown をダウンロードしてここに取り込みます。</string>
     <string name="pdf_convert_mineru_manual_progress_title">MinerUの結果を読み込み中</string>
-    <string name="pdf_convert_mineru_manual_complete_body">MinerUの結果を読み込み、電子書籍を作成しました。このPDFに留まるか、作成した電子書籍を開いてレイアウトを確認できます。</string>
+    <string name="pdf_convert_mineru_manual_complete_body">電子書籍を作成しました。</string>
     <string name="pdf_convert_mineru_not_configured_short">未設定です。タップして設定を開く</string>
     <string name="pdf_convert_mineru_mode_description">設定済みの%1$sを使用します。PDFは第三者サービスへ送信されます。</string>
     <string name="pdf_convert_mineru_not_configured_title">MinerUが未設定です</string>
@@ -749,10 +736,9 @@
     <string name="external_tts_configure">サードパーティ TTS サービスを設定</string>
     <string name="external_tts_choose_protocol">サードパーティ TTS プロトコルを選択</string>
     <string name="external_tts_protocol_openai">OpenAI TTS</string>
-    <string name="external_tts_protocol_openai_desc">OpenAI 音声合成 API を使用し、豊富な音声と言語に対応します。</string>
+    <string name="external_tts_protocol_openai_desc">複数の音声と言語に対応します。</string>
     <string name="external_tts_protocol_mimo">Xiaomi MiMo</string>
-    <string name="external_tts_protocol_mimo_desc">Xiaomi MiMo Chat TTS API を使用し、自然な朗読スタイルを提供します。</string>
-    <string name="external_tts_more_services_planned">ほかのサードパーティ TTS サービスへの対応も予定しています。対応してほしいサービスをぜひお知らせください。</string>
+    <string name="external_tts_protocol_mimo_desc">音声を選び、読み上げスタイルを指定できます。</string>
     <string name="external_tts_base_url_label">サービス URL（Base URL）</string>
     <string name="external_tts_base_url_required">サービス URL を入力してください</string>
     <string name="external_tts_model_label">モデル</string>
@@ -761,12 +747,12 @@
     <string name="external_tts_voice_custom_label">カスタム音声 ID</string>
     <string name="external_tts_style_label">朗読スタイルの指示</string>
     <string name="external_tts_style_placeholder">例：自然、やさしい、物語風</string>
-    <string name="external_tts_style_description">感情、話す速さ、役柄、方言、間、強調など、サービスに朗読方法を伝えるための指示です。書籍本文としては読み上げられません。</string>
+    <string name="external_tts_style_description">感情、速度、間の取り方を指定できます。指示文は読み上げられません。</string>
     <string name="external_tts_token_label">API キー</string>
     <string name="external_tts_token_placeholder">API キーを入力</string>
     <string name="external_tts_token_saved">暗号化して保存済みです。空欄のまま引き続き使用できます</string>
     <string name="external_tts_token_required">API キーを入力してください</string>
-    <string name="external_tts_token_storage_notice">キーはこの端末の Android KeyStore にのみ暗号化して保存され、ほかに共有されません。</string>
+    <string name="external_tts_token_storage_notice">API キーは暗号化してこの端末に保存します。</string>
     <string name="external_tts_show_key">API キーを表示</string>
     <string name="external_tts_hide_key">API キーを非表示</string>
     <string name="external_tts_allow_http">HTTP 接続を許可（非推奨）</string>
@@ -843,7 +829,7 @@
     <string name="webdav_error_invalid_url">サーバーアドレスが無効です：http:// または https:// で始めてください</string>
     <string name="webdav_error_redirect">WebDAV リクエストが別のアドレス（対象ホスト：%1$s）へリダイレクトされました。最終的な WebDAV アドレスを直接入力してください</string>
     <string name="webdav_error_invalid_response">認識できない WebDAV 応答（HTTP %1$s）です。ログインページ、リバースプロキシ、ゲートウェイが要求を遮っている可能性があります</string>
-    <string name="webdav_server_url_help">WebDAV の完全なアドレスを入力してください（例：https://dav.example.com/dav/、Nextcloud：https://ホスト/remote.php/dav/files/ユーザー名/）</string>
+    <string name="webdav_server_url_help">Nextcloud の一般的な URL は https://ホスト/remote.php/dav/files/アカウント/ です。</string>
     <string name="webdav_sync_success">同期完了</string>
     <string name="webdav_sync_failed">同期失敗。ネットワークとサーバーの状態を確認してください。</string>
     <string name="webdav_disable">WebDAV 同期を無効にする</string>
@@ -863,8 +849,8 @@
     <string name="epub_render_mode">EPUB レイアウト</string>
     <string name="epub_book_layout">書籍の元レイアウト</string>
     <string name="epub_reader_layout">リーダーレイアウト</string>
-    <string name="epub_book_layout_hint">出版元の HTML、CSS、フォント、図版構成を保持します。処理負荷が高くなる場合があります</string>
-    <string name="epub_reader_layout_hint">リーダーの統一されたフォント、段落間隔、余白設定を使用します。より滑らかで、読み込みも高速です</string>
+    <string name="epub_book_layout_hint">本の元の書式を使います。読み込みが遅くなる場合があります。</string>
+    <string name="epub_reader_layout_hint">リーダーで設定したフォント、間隔、余白を使います。</string>
     <string name="reader_external_link_title">外部リンクを開きますか？</string>
     <string name="reader_external_link_message">この EPUB は外部アプリまたはウェブサイトを開こうとしています：\n%1$s</string>
     <string name="reader_external_link_open">開く</string>
@@ -892,7 +878,7 @@
     <string name="screen_sleep_timeout">画面のスリープ時間</string>
     <string name="screen_sleep_timeout_follow_system">システム設定に従う</string>
     <string name="screen_sleep_timeout_permission_required">カスタムのスリープ時間を使用するには、システム設定の変更を許可してください</string>
-    <string name="screen_sleep_timeout_hint">静止画面を長時間表示すると、画面の色むらが生じることがあります</string>
+    <string name="screen_sleep_timeout_hint">静止画面を長時間表示すると、色むらが生じる場合があります。</string>
 
     <string name="epub_image_preview">Image preview</string>
     <string name="epub_image_save_to_gallery">Save to gallery</string>
@@ -904,7 +890,7 @@
     <string name="transition_none">アニメーションなし</string>
     <string name="label_e_ink_mode">電子ペーパーモード</string>
     <string name="e_ink_mode_description">高コントラストの明るい画面を使用し、画面のアニメーション、ぼかし、Liquid Glass を無効にします。ページ送りは即時切り替え、スイープ、フェードに対応します。</string>
-    <string name="e_ink_reader_fixed_theme_hint">電子ペーパーモードでは明るい紙面と濃い文字を使用し、ページ送りは即時切り替え、スイープ、フェードから選べます。</string>
+    <string name="e_ink_reader_fixed_theme_hint">明るい背景に濃い文字で表示します。ページ切り替えは即時、スイープ、フェードから選べます。</string>
     <string name="label_two_page_spread">横画面の見開き表示</string>
     <string name="two_page_spread_description">スマートフォンやタブレットの横画面で、ウィンドウ幅が十分にある場合に見開き2ページを表示します（奇数ページは右）。オフにすると1ページ表示に戻ります。</string>
 
@@ -927,7 +913,7 @@
     <!-- TXT TOC rules -->
     <string name="txt_toc_rule_dialog_title">TXT 目次ルール</string>
     <string name="txt_toc_rule_auto_section">自動検出</string>
-    <string name="txt_toc_rule_auto_message">見出しの密度と番号の連続性から最適な内蔵ルールを選択します。</string>
+    <string name="txt_toc_rule_auto_message">見出しの密度と番号の連続性からルールを選びます。</string>
     <string name="txt_toc_rule_auto_title">自動選択</string>
     <string name="txt_toc_rule_auto_description">下の4つのルールを比較し、この TXT に最も合うものを選びます。</string>
     <string name="txt_toc_rule_multilingual_title">中国語・英語・日本語・韓国語の章</string>
@@ -939,9 +925,7 @@
     <string name="txt_toc_rule_symbol_title">記号で始まる章</string>
     <string name="txt_toc_rule_symbol_description">「☆、第一章」「★、新しい始まり」「◆：章タイトル」などの形式に対応します。</string>
     <string name="txt_toc_rule_current_matches">現在 %1$d 行に一致</string>
-    <string name="txt_toc_rule_match_note">見出しの密度と番号の連続性で評価済み</string>
     <string name="txt_toc_rule_custom_prefix">カスタム：%1$s</string>
-    <string name="txt_toc_rule_custom_description">保存した正規表現とタイトルテンプレートを使用します。</string>
     <string name="txt_toc_rule_custom_section">カスタムルール</string>
     <string name="txt_toc_rule_custom_help">各行を個別に照合します。テンプレートでは $0、$1 などのキャプチャグループを使用できます。</string>
     <string name="txt_toc_rule_default_name">マイ TXT 目次ルール</string>
@@ -1024,9 +1008,8 @@
     <string name="txt_editor_replace_all_message">本全体の %1$d 件を置換します。変更は保存時に書き込まれます。</string>
     <string name="txt_editor_replaced_count">%1$d 件を置換しました</string>
     <string name="webdav_sync_content_title">同期する内容</string>
-    <string name="webdav_sync_content_description">WebDAV に保存する内容を選択します</string>
     <string name="webdav_sync_content_books">書籍の元ファイル</string>
-    <string name="webdav_sync_content_books_description">EPUB、PDF、TXT ファイル</string>
+    <string name="webdav_sync_content_books_description">本棚にある本のファイルを同期します</string>
     <string name="webdav_sync_content_profile_settings">プロフィールと設定</string>
     <string name="webdav_sync_content_profile_settings_description">アバター、ニックネーム、テーマ、フォント、読書設定</string>
     <string name="webdav_sync_content_library">本棚の整理</string>
@@ -1121,9 +1104,7 @@
     <string name="import_authorized_directories_current">現在許可されているフォルダ：%1$s</string>
     <string name="import_authorized_directories_none">現在許可されているフォルダ：なし</string>
     <string name="import_confirm">確認してインポート</string>
-    <string name="import_dialog_description">一度に複数の書籍を選択できます：
-1. ファイルを選択：書籍はアプリ内にコピーされて読み取り・編集されます。元のファイルには影響しません。
-2. 書籍フォルダを許可：フォルダ内の書籍を直接読み取り、アプリ内にコピーしません。TXT編集も元のファイルに保存されます。</string>
+    <string name="import_dialog_description">ファイルを選ぶ：複数選択してアプリにコピーします。元のファイルは残ります。\nフォルダーを許可：元のファイルを直接読み込み、TXT の編集は元のファイルに保存します。</string>
     <string name="import_directory_permission_lost">フォルダへのアクセス権限が失われました。再許可してください</string>
     <string name="import_layout_mode">レイアウト切り替え</string>
     <string name="import_no_authorized_directory">書籍フォルダがまだ許可されていません</string>
@@ -1140,7 +1121,7 @@
     <string name="folder_books_sort_ascending">昇順</string>
     <string name="folder_books_sort_descending">降順</string>
     <string name="folder_books_search_results">%1$d 冊見つかりました</string>
-    <string name="import_folder_books_empty">このフォルダの内容はまだ記録されていません。右上の更新をタップしてください。</string>
+    <string name="import_folder_books_empty">未スキャンのフォルダーです。右上の更新をタップしてください。</string>
     <string name="import_folder_books_imported">取込済み</string>
     <string name="import_folder_books_new_found">新しい書籍を %1$d 冊検出</string>
     <string name="external_import_remember">今回の選択を記憶する</string>
@@ -1148,8 +1129,7 @@
     <string name="external_import_method">取り込み方法</string>
     <string name="external_import_ask">毎回確認する</string>
     <string name="external_import_title">外部の書籍を取り込む</string>
-    <string name="external_import_message">書籍フォルダが許可されています。この書籍の保存方法を選択してください：</string>
-    <string name="external_import_message_multiple">書籍フォルダが許可されています。この %1$d 件のファイルの保存方法を選択してください：</string>
+    <string name="external_import_message_multiple">%1$d 個のファイルの取り込み方法を選んでください。</string>
     <string name="external_import_copy">アプリ内フォルダにコピー</string>
     <string name="external_import_copy_detail">アプリのディレクトリにコピーし、元のファイルはそのまま残します</string>
     <string name="external_import_move_to_folder">「%1$s」に移動</string>
@@ -1213,7 +1193,7 @@
     <string name="title_floating_subtitle_settings">フローティングウィンドウ設定</string>
     <string name="floating_subtitle_settings_entry_desc">字幕の位置、背景、サイズを設定します</string>
     <string name="floating_subtitle_enabled">フローティング字幕</string>
-    <string name="floating_subtitle_enabled_desc">読み上げ中の短い字幕を他のアプリの上に表示します</string>
+    <string name="floating_subtitle_enabled_desc">ほかのアプリを開いても朗読中の文を表示します。</string>
     <string name="floating_subtitle_permission_missing">重ねて表示の権限が必要です</string>
     <string name="floating_subtitle_permission_missing_desc">字幕の表示とプレビューには権限を許可してください</string>
     <string name="floating_subtitle_permission_title">フローティング字幕の権限</string>
@@ -1424,7 +1404,7 @@
     <string name="update_channel_preview_confirm">プレビュー版を有効にする</string>
     <string name="app_update_beta_title">新しいベータ版があります</string>
     <string name="app_update_beta_available_message">ベータ版 %1$s が公開されました。ダウンロードしますか？</string>
-    <string name="app_update_beta_warning">ベータ版は不安定な場合があります。更新前にデータをバックアップしてください。</string>
+    <string name="app_update_beta_warning">プレビュー版は不安定な場合があります。更新前にバックアップしてください。</string>
     <string name="app_update_changelog_label">更新履歴</string>
     <string name="app_update_download_new_version">更新をダウンロード</string>
     <string name="app_update_download">ダウンロード</string>
@@ -1433,8 +1413,6 @@
     <string name="policy_update_terms_title">利用規約を更新しました</string>
     <string name="policy_update_privacy_title">プライバシーポリシーを更新しました</string>
     <string name="policy_update_prompt">変更内容を確認し、Lumi の利用を続けるか選択してください。</string>
-    <string name="policy_update_terms_subtitle">更新されたサービス規則を確認</string>
-    <string name="policy_update_privacy_subtitle">更新された個人情報保護内容を確認</string>
     <string name="policy_update_accept">同意して続行</string>
     <string name="policy_update_decline">同意せず終了</string>
     <string name="policy_update_view_content">更新内容を表示</string>
@@ -1527,7 +1505,7 @@
     <string name="menu_animation_style_label">メニューのアニメーション</string>
     <string name="menu_animation_style_normal">標準</string>
     <string name="menu_animation_style_liquid">リキッド</string>
-    <string name="menu_animation_style_hint">通常は軽快な拡大縮小とフェード、液体は弾力のある変形です。すべてのテーマで利用でき、メニューの質感はテーマに従います。</string>
+    <string name="menu_animation_style_hint">通常は拡大縮小とフェード、リキッドは弾む変形です。</string>
     <string name="epub_comic_switch">コミックリーダーに切り替え</string>
     <string name="epub_comic_switch_back">EPUB リーダーに戻る</string>
     <string name="epub_comic_preparing">コミック画像を準備中…</string>

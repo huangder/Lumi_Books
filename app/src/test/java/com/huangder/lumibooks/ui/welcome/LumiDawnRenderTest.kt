@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.huangder.lumibooks.R
@@ -117,14 +118,14 @@ class LumiDawnRenderTest {
                 )
             }
         }
-        // A picked theme's name is also on its chip; its one-line pitch is unique.
+        // The flat theme uses its name without an additional description.
         val title = when (pickedTheme) {
             null -> R.string.welcome_story_appearance_title_pick
             "liquid_glass" -> R.string.welcome_theme_desc_liquid_glass
             "material3" -> R.string.welcome_theme_desc_material3
-            else -> R.string.welcome_theme_desc_flat
+            else -> R.string.app_theme_lumi
         }
-        compose.onNodeWithText(context.getString(title)).assertIsDisplayed()
+        compose.onAllNodesWithText(context.getString(title))[0].assertIsDisplayed()
         val next = compose.onNodeWithTag("welcome-story-next").assertIsDisplayed()
         assertTrue(next.fetchSemanticsNode().boundsInRoot.bottom <= view.height)
         save("03-appearance-${if (dark) "dark" else "light"}$suffix")

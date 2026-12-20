@@ -20,7 +20,7 @@
     <string name="passcode_title_create">암호 설정</string>
     <string name="passcode_title_new">새 암호 설정</string>
     <string name="passcode_title_confirm">암호 다시 입력</string>
-    <string name="passcode_subtitle_create">숨긴 서재를 여는 6자리 암호를 설정하세요</string>
+    <string name="passcode_subtitle_create">숫자 6자리를 입력하세요.</string>
     <string name="passcode_subtitle_create_for_hide">숨기기 전에 6자리 암호를 설정하세요. 숨긴 서재를 열 때 사용합니다</string>
     <plurals name="passcode_error_wrong">
         <item quantity="other">암호가 틀렸습니다. %d번 남았습니다</item>
@@ -48,7 +48,7 @@
     <string name="privacy_section_access">접근 방식</string>
     <string name="privacy_change_passcode">암호 변경</string>
     <string name="privacy_biometric_unlock">지문 또는 얼굴 인식</string>
-    <string name="privacy_biometric_unlock_summary">숨긴 서재를 열 때 생체 인식을 먼저 사용합니다</string>
+    <string name="privacy_biometric_unlock_summary">숨겨진 서재를 열 때 지문이나 얼굴 인식을 우선 사용합니다.</string>
     <string name="privacy_hidden_footer">숨긴 책은 서재, 홈, 검색, 위젯, 통계, 메모 모아보기에 나타나지 않습니다. 읽은 시간은 일일 목표와 연속 독서에 포함되지 않으며, 저장 공간에서는 \'기타\'로 계산됩니다.</string>
 
     <string name="storage_other">기타</string>
