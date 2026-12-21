@@ -82,7 +82,8 @@ data class SettingsUiState(
 
     // 显示与外观
     val appIconStyle: String = AppIconStyle.LUMI_2.storedValue,
-    val showBottomBarLabels: Boolean = true,
+    val showBottomBarLabels: Boolean = DataStoreManager.DEFAULT_SHOW_BOTTOM_BAR_LABELS,
+    val animateBottomBarIcons: Boolean = DataStoreManager.DEFAULT_ANIMATE_BOTTOM_BAR_ICONS,
     val appUiIconStyle: String = AppUiIconStyle.DEFAULT.storedValue,
     val appTheme: String = "lumi",         // "lumi" / "material3" / "liquid_glass" / "lumi_chan"
     val lumiEasterEggUnlocked: Boolean = false,

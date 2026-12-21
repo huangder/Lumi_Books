@@ -1,5 +1,7 @@
 package com.huangder.lumibooks.ui.bookshelf
 
+import com.huangder.lumibooks.ui.NewFeature
+
 import com.huangder.lumibooks.ui.animation.pagePushToolbarItem
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
@@ -1061,7 +1063,8 @@ private fun CategoryBooksPage(
                             com.huangder.lumibooks.ui.components.SelectionAction(AppIcons.TextT, stringResource(R.string.book_metadata_repair_action)) {
                                 metadataRepairBookIds = selectedBookIds.toSet()
                             },
-                            com.huangder.lumibooks.ui.components.SelectionAction(AppIcons.DownloadSimple, stringResource(R.string.book_export_action)) {
+                            com.huangder.lumibooks.ui.components.SelectionAction(AppIcons.DownloadSimple,
+                                stringResource(R.string.book_export_action), newFeature = NewFeature.BOOK_EXPORT) {
                                 exportBooks(books.filter { it.id in selectedBookIds })
                             },
                             com.huangder.lumibooks.ui.components.SelectionAction(AppIcons.Trash, stringResource(R.string.delete), destructive = true) {

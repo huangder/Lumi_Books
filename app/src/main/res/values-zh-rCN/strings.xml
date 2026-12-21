@@ -501,6 +501,7 @@
     <string name="reader_corner_content_global_page_number">全局页码</string>
     <string name="reader_corner_content_battery_inside">电量（内百分比）</string>
     <string name="reader_corner_content_battery">电量（外百分比）</string>
+    <string name="reader_corner_content_battery_mono">电量（单色）</string>
     <string name="reader_corner_content_time">时间</string>
     <string name="search_placeholder">输入关键词</string>
     <string name="search_results_found">找到 %d 条结果</string>

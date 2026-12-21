@@ -604,7 +604,11 @@ fun LiquidGlassSurface(
         dark = isDark,
         protectedSurface = reduceTransparency || tintColor != null || LocalLiquidGlassContrastEnabled.current
     )
-    val (registration, fused) = fusionMember(floatingGlass.takeIf { isLiquidGlass && activeBackdrop != null })
+    val fusionProfile = floating ?: floatingGlass.takeIf { tintColor != null && isLiquidGlass }
+    val (registration, fused) = fusionMember(
+        fusionProfile.takeIf { enabled && activeBackdrop != null && role == AppSurfaceRole.Control },
+        tintColor
+    )
     val surfaceModifier = if (fused) Modifier else if (isLiquidGlass && activeBackdrop != null) {
         // Same inputs must yield the same modifier: a fresh element makes the backdrop
         // node rebuild its whole RenderEffect chain on every recomposition.

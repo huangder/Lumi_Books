@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.tts.TtsPauseDuration
+import com.huangder.lumibooks.ui.NewFeature
 import com.huangder.lumibooks.ui.components.LiquidGlassMenuItem
 
 @Composable
@@ -19,6 +20,7 @@ internal fun ttsPauseDurationMenu(
     )
     return LiquidGlassMenuItem(
         label = stringResource(R.string.tts_pause_duration),
+        newFeature = NewFeature.LISTENING_PAUSE,
         subtitle = labels.getValue(selected),
         submenuItems = labels.map { (duration, label) ->
             LiquidGlassMenuItem(label, selected = selected == duration, onClick = { onSelect(duration) })

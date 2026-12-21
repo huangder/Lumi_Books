@@ -438,6 +438,8 @@ class DataStoreManager @Inject constructor(
         const val STARTUP_SCREEN_BOOKSHELF = "bookshelf"
         const val STARTUP_SCREEN_STATISTICS = "statistics"
         const val DEFAULT_STARTUP_SCREEN = STARTUP_SCREEN_HOME
+        const val DEFAULT_SHOW_BOTTOM_BAR_LABELS = false
+        const val DEFAULT_ANIMATE_BOTTOM_BAR_ICONS = true
 
         fun normalizeStartupScreen(value: String?): String = when (value) {
             STARTUP_SCREEN_BOOKSHELF -> STARTUP_SCREEN_BOOKSHELF
@@ -563,6 +565,7 @@ class DataStoreManager @Inject constructor(
         // 应用设置
         private val APP_ICON_STYLE = stringPreferencesKey("app_icon_style")
         private val SHOW_BOTTOM_BAR_LABELS = booleanPreferencesKey("show_bottom_bar_labels")
+        private val ANIMATE_BOTTOM_BAR_ICONS = booleanPreferencesKey("animate_bottom_bar_icons")
         private val APP_UI_ICON_STYLE = stringPreferencesKey("app_ui_icon_style")
         private val APP_THEME = stringPreferencesKey("app_theme")
         private val LUMI_EASTER_EGG_UNLOCKED = booleanPreferencesKey("lumi_easter_egg_unlocked")
@@ -1241,7 +1244,12 @@ class DataStoreManager @Inject constructor(
         )
     }
 
-    val showBottomBarLabels: Flow<Boolean> = context.dataStore.data.map { it[SHOW_BOTTOM_BAR_LABELS] ?: true }
+    val showBottomBarLabels: Flow<Boolean> = context.dataStore.data.map {
+        it[SHOW_BOTTOM_BAR_LABELS] ?: DEFAULT_SHOW_BOTTOM_BAR_LABELS
+    }
+    val animateBottomBarIcons: Flow<Boolean> = context.dataStore.data.map {
+        it[ANIMATE_BOTTOM_BAR_ICONS] ?: DEFAULT_ANIMATE_BOTTOM_BAR_ICONS
+    }.distinctUntilChanged()
 
     val appUiIconStyle: Flow<String> = context.dataStore.data.map { preferences ->
         AppUiIconStyle.normalize(preferences[APP_UI_ICON_STYLE])
@@ -3313,6 +3321,10 @@ class DataStoreManager @Inject constructor(
 
     suspend fun saveShowBottomBarLabels(show: Boolean) {
         context.dataStore.edit { it[SHOW_BOTTOM_BAR_LABELS] = show }
+    }
+
+    suspend fun saveAnimateBottomBarIcons(enabled: Boolean) {
+        context.dataStore.edit { it[ANIMATE_BOTTOM_BAR_ICONS] = enabled }
     }
 
     suspend fun saveAppUiIconStyle(style: String) {

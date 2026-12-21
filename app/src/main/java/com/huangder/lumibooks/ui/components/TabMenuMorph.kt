@@ -380,7 +380,11 @@ private suspend fun AwaitPointerEventScope.trackRows(
     geometry: () -> TabMenuGeometry,
     onSelect: (Int) -> Unit
 ) {
-    val tracker = TabMenuRowTracker(armDistance).also { it.start(origin.x, origin.y, armed) }
+    // The menu grows upwards and pinches around its centre. Track movement relative
+    // to its fixed bottom centre so the animation itself cannot arm a stationary hold.
+    val tracker = TabMenuRowTracker(armDistance).also {
+        it.start(origin.x - size.width / 2f, origin.y - size.height, armed)
+    }
     fun rowAt(point: Offset) =
         geometry().rowAt(point.x, point.y, size.width.toFloat(), size.height.toFloat())
     if (armed) state.highlight(rowAt(origin))
@@ -389,6 +393,8 @@ private suspend fun AwaitPointerEventScope.trackRows(
         event.changes.forEach { it.consume() }
         val change = event.changes.firstOrNull { it.id == pointer } ?: return
         val point = change.position
+        if (!state.isOpen) return
+        tracker.move(point.x - size.width / 2f, point.y - size.height)
         if (!change.pressed) {
             val row = rowAt(point)
             val inside = geometry().contains(point.x, point.y, size.width.toFloat(), size.height.toFloat())
@@ -399,7 +405,6 @@ private suspend fun AwaitPointerEventScope.trackRows(
             }
             return
         }
-        tracker.move(point.x, point.y)
         state.highlight(if (tracker.armed) rowAt(point) else -1)
     }
 }

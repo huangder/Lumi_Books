@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.privacy
 
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,7 +84,7 @@ internal fun BiometricOfferCard(onEnable: () -> Unit, onSkip: () -> Unit, modifi
         modifier = modifier.widthIn(max = 320.dp).padding(horizontal = AppSpace.lg),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(AppSpace.md)) {
+        GlassActionRow(horizontalArrangement = Arrangement.spacedBy(AppSpace.md)) {
             LiquidGlassTextButton(text = stringResource(R.string.biometric_offer_skip), onClick = onSkip)
             LiquidGlassTextButton(
                 text = stringResource(R.string.biometric_offer_enable),

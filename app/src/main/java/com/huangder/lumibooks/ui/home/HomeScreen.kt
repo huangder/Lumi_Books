@@ -84,6 +84,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.huangder.lumibooks.R
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -183,6 +186,13 @@ fun HomeScreen(
             WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 96.dp
     } + navigationInsets.bottomAccessory
     val context = LocalContext.current
+    val discovery = discovery()
+    val openSettings = {
+        discovery.read(NewFeature.SETTINGS)
+        context.startActivity(
+            android.content.Intent(context, com.huangder.lumibooks.ui.settings.SettingsActivity::class.java)
+        )
+    }
     // 版本启动提示（官方版：试用结束时弹出一次；OSS 为空实现）
     com.huangder.lumibooks.edition.EditionLaunchNotice()
     var localShowGoalSheet by remember { mutableStateOf(false) }
@@ -286,11 +296,7 @@ fun HomeScreen(
                     },
                     onImportClick = onImportClick,
                     onOpenGoal = { setShowGoalSheet(true) },
-                    onAvatarClick = {
-                        context.startActivity(
-                            android.content.Intent(context, com.huangder.lumibooks.ui.settings.SettingsActivity::class.java)
-                        )
-                    },
+                    onAvatarClick = openSettings,
                     onTabBarVisibleChange = onTabBarVisibleChange,
                     viewModel = spaceViewModel,
                     recentBooks = remember(recentBooks) { recentBooks.filter { it.lastReadTime > 0L } },
@@ -316,11 +322,7 @@ fun HomeScreen(
                             avatarUri = uiState.avatarUri,
                             toReadCount = toReadCount,
                             onToReadClick = openToRead,
-                            onAvatarClick = {
-                                context.startActivity(
-                                    android.content.Intent(context, com.huangder.lumibooks.ui.settings.SettingsActivity::class.java)
-                                )
-                            }
+                            onAvatarClick = openSettings
                         )
                     }
                     Spacer(Modifier.height(AppSpace.lg + AppSpace.sm))
@@ -473,37 +475,38 @@ private fun HomeHeader(
             Spacer(Modifier.width(10.dp))
         }
         // 头像（点击进入设置页）
-        LiquidGlassSurface(
-            shape = CircleShape,
-            backdrop = avatarBackdrop,
-            fallbackColor = if (isLiquidGlass) AppColors.CardBg else AppColors.BgGray,
-            contentScrimColor = if (isLiquidGlass) {
-                AppColors.CardBg.copy(alpha = if (isDark) 0.60f else 0.72f)
-            } else Color.Transparent,
-            forceFallback = !isLiquidGlass,
-            controlEdge = isLiquidGlass,
-            interactive = isLiquidGlass,
-            pressFeedbackEnabled = isLiquidGlass,
-            onClick = onAvatarClick,
-            modifier = Modifier.pagePushToolbarItem().size(if (isLiquidGlass) 40.dp else 36.dp)
-        ) {
-            if (avatarUri != null) {
-                AsyncImage(
-                    model = java.io.File(avatarUri),
-                    contentDescription = stringResource(R.string.avatar),
-                    modifier = Modifier
-                        .size(avatarSize)
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                ControlIcon(
-                    imageVector = AppIcons.UserCircle,
-                    contentDescription = stringResource(R.string.settings),
-                    tint = AppColors.TextSecondary,
-                    modifier = Modifier.size(avatarSize)
-                )
+        Box(Modifier.pagePushToolbarItem().size(if (isLiquidGlass) 40.dp else 36.dp)) {
+            LiquidGlassSurface(
+                shape = CircleShape,
+                backdrop = avatarBackdrop,
+                fallbackColor = if (isLiquidGlass) AppColors.CardBg else AppColors.BgGray,
+                contentScrimColor = if (isLiquidGlass) {
+                    AppColors.CardBg.copy(alpha = if (isDark) 0.60f else 0.72f)
+                } else Color.Transparent,
+                forceFallback = !isLiquidGlass,
+                controlEdge = isLiquidGlass,
+                interactive = isLiquidGlass,
+                pressFeedbackEnabled = isLiquidGlass,
+                onClick = onAvatarClick,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                if (avatarUri != null) {
+                    AsyncImage(
+                        model = java.io.File(avatarUri),
+                        contentDescription = stringResource(R.string.avatar),
+                        modifier = Modifier.size(avatarSize).clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    ControlIcon(
+                        imageVector = AppIcons.UserCircle,
+                        contentDescription = stringResource(R.string.settings),
+                        tint = AppColors.TextSecondary,
+                        modifier = Modifier.size(avatarSize)
+                    )
+                }
             }
+            FeatureMark(NewFeature.SETTINGS, Modifier.align(Alignment.TopEnd), dot = true)
         }
     })
 }

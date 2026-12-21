@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.huangder.lumibooks.R
+import com.huangder.lumibooks.ui.NewFeature
 import com.huangder.lumibooks.data.backup.BackupScope
 import com.huangder.lumibooks.data.backup.BackupOutcome
 import com.huangder.lumibooks.data.backup.BackupSchedule
@@ -51,47 +52,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun BackupScopeSettings() {
-    val context = LocalContext.current
-    var selection by remember(context) { mutableStateOf(BackupScope.read(context)) }
-    fun update(next: BackupScope) {
-        if (next.isEmpty) {
-            Toast.makeText(context, R.string.backup_scope_required, Toast.LENGTH_SHORT).show()
-            return
-        }
-        next.save(context)
-        selection = next
-    }
-
-    DetailCard {
-        Column(Modifier.fillMaxWidth().settingsSearchAnchor(R.string.backup_contents_title).padding(AppSpace.md)) {
-            Text(stringResource(R.string.backup_contents_title), fontSize = AppType.Body, color = AppColors.TextPrimary)
-            Spacer(Modifier.height(AppSpace.xs))
-            Text(stringResource(R.string.backup_scope_shared), fontSize = AppType.Caption, color = AppColors.TextSecondary)
-        }
-        SettingsDivider()
-        SettingsSwitchRow(
-            stringResource(R.string.backup_scope_reading),
-            stringResource(R.string.backup_scope_reading_detail),
-            selection.reading
-        ) { update(selection.copy(reading = it)) }
-        SettingsDivider()
-        SettingsSwitchRow(
-            stringResource(R.string.backup_scope_books),
-            stringResource(R.string.backup_scope_books_detail),
-            selection.books
-        ) { update(selection.copy(books = it)) }
-        SettingsDivider()
-        SettingsSwitchRow(
-            stringResource(R.string.backup_scope_settings),
-            stringResource(R.string.backup_scope_settings_detail),
-            selection.settings
-        ) { update(selection.copy(settings = it)) }
-    }
-}
-
-@Composable
-internal fun ScheduledBackupSettings(schedule: BackupSchedule) {
+internal fun ScheduledBackupSettings(schedule: BackupSchedule, viewModel: SettingsViewModel) {
     val context = LocalContext.current
     val plan by schedule.plan.collectAsState()
     val scope = rememberCoroutineScope()
@@ -139,10 +100,13 @@ internal fun ScheduledBackupSettings(schedule: BackupSchedule) {
         SettingsSwitchRow(
             label = stringResource(R.string.scheduled_backup),
             checked = plan.enabled,
-            searchLabel = R.string.scheduled_backup
+            searchLabel = R.string.scheduled_backup,
+            newFeature = NewFeature.BACKUP_SCHEDULE
         ) { enabled ->
             if (enabled && plan.tree.isEmpty()) chooseFolder(true) else update(enabled = enabled)
         }
+        SettingsDivider()
+        ScheduledScopeRow(viewModel)
         SettingsDivider()
         SettingsNavigationRow(
             label = stringResource(R.string.scheduled_backup_folder),

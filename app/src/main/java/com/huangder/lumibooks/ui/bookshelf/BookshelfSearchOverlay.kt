@@ -1,5 +1,9 @@
 package com.huangder.lumibooks.ui.bookshelf
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.icons.ControlIcon
 import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
 import com.huangder.lumibooks.ui.theme.LocalUseMaterial3Theme
@@ -815,7 +819,7 @@ private fun SearchResultActionRow(
     val gap = 4.dp
     // List items sit inside the shelf's 14.dp list padding; let the actions scroll to the screen edge.
     HorizontalOverscrollBounce(modifier = Modifier.horizontalBleed(14.dp).fillMaxWidth()) {
-    Row(
+    GlassActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
@@ -909,6 +913,7 @@ private fun SearchResultActionRow(
                 icon = AppIcons.DownloadSimple,
                 contentDescription = exportLabel,
                 label = exportLabel,
+                newFeature = NewFeature.BOOK_EXPORT,
                 width = 132.dp,
                 visible = visible,
                 animationIndex = if (hasCustomCover) 8 else 7,
@@ -968,7 +973,7 @@ internal fun FolderListActionRow(
     onMove: () -> Unit
 ) {
     HorizontalOverscrollBounce(modifier = Modifier.horizontalBleed(14.dp).fillMaxWidth()) {
-        Row(
+        GlassActionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
@@ -1037,7 +1042,8 @@ internal fun SearchActionButton(
     tintedColor: Color? = null,
     contentColor: Color = AppColors.TextPrimary,
     visible: Boolean,
-    animationIndex: Int
+    animationIndex: Int,
+    newFeature: NewFeature? = null
 ) {
     val eInkMode = LocalEInkMode.current
     val isLiquidGlass = LocalAppTheme.current == "liquid_glass" && !eInkMode
@@ -1141,6 +1147,7 @@ internal fun SearchActionButton(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                newFeature?.let { FeatureMark(it, Modifier.padding(start = 4.dp), dot = true) }
             }
         }
     }

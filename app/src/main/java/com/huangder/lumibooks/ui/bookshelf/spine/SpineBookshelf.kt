@@ -1,5 +1,9 @@
 package com.huangder.lumibooks.ui.bookshelf.spine
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
 import android.animation.ValueAnimator
 import android.os.Build
 import android.view.HapticFeedbackConstants
@@ -49,6 +53,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -57,8 +62,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -404,7 +411,7 @@ private fun SpineScene(params: SpineShelfParams, modifier: Modifier) {
             val panel = panelHeight.intValue.takeIf { it > 0 }?.toFloat() ?: with(density) { 430.dp.toPx() }
             val areaTop = with(density) { (top + 12.dp).toPx() }
             val areaBottom = bounds.height - bottomSafePx() - panel - with(density) { 20.dp.toPx() }
-            val area = (areaBottom - areaTop).coerceAtLeast(with(density) { 120.dp.toPx() })
+            val area = (areaBottom - areaTop).coerceAtLeast(0f)
             var width = min(bounds.width * 0.42f, with(density) { 200.dp.toPx() })
             var height = width / 0.68f
             if (height > area) {
@@ -1106,6 +1113,7 @@ private fun LiftedItem(
 
 private class MenuAction(val icon: ImageVector, val label: String, val destructive: Boolean = false,
     val keepMenuOpen: Boolean = false,
+    val newFeature: NewFeature? = null,
     val run: () -> Unit)
 
 /**
@@ -1133,7 +1141,8 @@ private fun SpineBookMenu(
             keepMenuOpen = true, run = { actions.favorite(book) }))
         add(MenuAction(AppIcons.Bookmark.regular, stringResource(R.string.spine_menu_notes), run = { actions.notes(book) }))
         actions.export?.let { export ->
-            add(MenuAction(AppIcons.DownloadSimple, stringResource(R.string.book_export_action), run = { export(book) }))
+            add(MenuAction(AppIcons.DownloadSimple, stringResource(R.string.book_export_action),
+                newFeature = NewFeature.BOOK_EXPORT, run = { export(book) }))
         }
         add(MenuAction(AppIcons.Tag, stringResource(R.string.spine_menu_tags), run = { actions.tags(book) }))
         add(MenuAction(AppIcons.PencilSimple, stringResource(R.string.spine_menu_edit), run = { actions.editInfo(book) }))
@@ -1158,9 +1167,9 @@ private fun SpineBookMenu(
         progress > 0f -> stringResource(R.string.book_detail_continue)
         else -> stringResource(R.string.book_detail_start)
     }
-    // Same clean-up as the spine: no edition notes or download-site tags in the heading.
-    val heading = remember(book.title) { SpineText.mainTitle(book.title) }
     val panelWidth = minOf(maxWidth - 40.dp, 380.dp)
+    val titleLineHeight = 25.sp
+    val titleMaxHeight = with(density) { titleLineHeight.toDp() * 2 }
     val accent = AppColors.Accent
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1173,16 +1182,17 @@ private fun SpineBookMenu(
             }
     ) {
         Text(
-            text = heading,
+            text = book.title,
             color = AppColors.TextPrimary,
             fontFamily = spineFontFor(book.title),
             fontWeight = FontWeight.SemiBold,
             fontSize = 19.sp,
-            lineHeight = 25.sp,
+            lineHeight = titleLineHeight,
             textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(panelWidth)
+            modifier = Modifier
+                .width(panelWidth)
+                .heightIn(max = titleMaxHeight)
+                .verticalScroll(rememberScrollState())
         )
         if (book.author.isNotBlank()) {
             Text(
@@ -1229,6 +1239,7 @@ private fun SpineBookMenu(
 @Composable
 private fun SpinePosePicker(current: SpinePose?, width: Dp, onChange: (SpinePose?) -> Unit) {
     val accent = AppColors.Accent
+    val discovery = discovery()
     val options = listOf(
         null to stringResource(R.string.spine_pose_auto),
         SpinePose.Flat to stringResource(R.string.spine_pose_flat),
@@ -1239,13 +1250,10 @@ private fun SpinePosePicker(current: SpinePose?, width: Dp, onChange: (SpinePose
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(top = 16.dp).width(width)
     ) {
-        Text(
-            stringResource(R.string.spine_menu_pose),
-            color = AppColors.TextSecondary,
-            fontSize = 12.sp,
-            maxLines = 1,
-            modifier = Modifier.padding(start = 6.dp, end = 10.dp)
-        )
+        Row(Modifier.padding(start = 6.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.spine_menu_pose), color = AppColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
+            FeatureMark(NewFeature.SPINE_POSE, Modifier.padding(start = 4.dp), dot = true)
+        }
         Row(
             Modifier
                 .weight(1f)
@@ -1264,7 +1272,10 @@ private fun SpinePosePicker(current: SpinePose?, width: Dp, onChange: (SpinePose
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (selected) accent else Color.Transparent)
                         .semantics { this.selected = selected }
-                        .clickable { if (!selected) onChange(option) }
+                        .clickable {
+                            discovery.read(NewFeature.SPINE_POSE)
+                            if (!selected) onChange(option)
+                        }
                 ) {
                     Text(
                         label,
@@ -1320,6 +1331,9 @@ private fun MenuGrid(items: List<MenuAction>, backdrop: Backdrop?, panelWidth: D
                                     .background(tint.copy(alpha = if (action.destructive) 0.10f else 0.06f))
                             ) {
                                 Icon(action.icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+                                action.newFeature?.let {
+                                    FeatureMark(it, Modifier.align(Alignment.TopEnd).padding(7.dp), dot = true)
+                                }
                             }
                             Text(
                                 text = action.label,

@@ -2,6 +2,7 @@
 
 package com.huangder.lumibooks.ui.components
 
+import com.huangder.lumibooks.ui.theme.LocalAnimateBottomBarIcons
 import com.huangder.lumibooks.ui.theme.LocalShowBottomBarLabels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -586,6 +587,9 @@ fun FloatingTabBar(
                     expressive = isMaterial3
                 )
             }
+            val iconMotions = if (motionEnabled && !vertical && LocalAnimateBottomBarIcons.current) {
+                rememberTabIconMotions(currentIndex, dragState)
+            } else null
             var panelTravel by remember { mutableFloatStateOf(0f) }
             var panelReturn by remember { mutableStateOf<Job?>(null) }
             val panelOffsetPx by remember(density, contentWidthPx) {
@@ -865,6 +869,7 @@ fun FloatingTabBar(
             }
             FixedTabItems(
                 currentIndex = currentIndex,
+                iconMotions = iconMotions,
                 contentPadding = contentPadding,
                 contentColor = tabContentColor,
                 selectedContentColor = selectedTabContentColor,
@@ -937,6 +942,7 @@ fun FloatingTabBar(
                     if (customBar != null) Box(Modifier.matchParentSize().then(customBar.surface))
                     FixedTabItems(
                         currentIndex = currentIndex,
+                        iconMotions = iconMotions,
                         contentPadding = contentPadding,
                         contentColor = tabContentColor,
                         selectedContentColor = selectedTabContentColor,
@@ -1268,6 +1274,7 @@ fun LiquidGlassImportButton(
 @Composable
 private fun FixedTabItems(
     currentIndex: Int,
+    iconMotions: List<TabIconMotion>?,
     contentPadding: androidx.compose.ui.unit.Dp,
     contentColor: Color,
     selectedContentColor: Color,
@@ -1284,6 +1291,7 @@ private fun FixedTabItems(
     val item: @Composable (index: Int, tab: TabItem, itemModifier: Modifier) -> Unit = { index, tab, itemModifier ->
         TabItemView(
             tab = tab,
+            iconMotion = iconMotions?.get(index),
             isSelected = index == currentIndex,
             liquidGlass = liquidGlass,
             contentColor = contentColor,
@@ -1324,6 +1332,7 @@ private fun FixedTabItems(
 @Composable
 private fun TabItemView(
     tab: TabItem,
+    iconMotion: TabIconMotion?,
     isSelected: Boolean,
     liquidGlass: Boolean,
     contentColor: Color,
@@ -1360,7 +1369,7 @@ private fun TabItemView(
                     if (interactive) {
                         Modifier.clickable(
                             indication = null,
-                            interactionSource = remember { MutableInteractionSource() }
+                            interactionSource = iconMotion?.interaction ?: remember { MutableInteractionSource() }
                         ) { onClick() }
                     } else {
                         Modifier
@@ -1378,6 +1387,7 @@ private fun TabItemView(
         ) {
             NavigationTabIcon(
                 tab = tab,
+                motion = iconMotion,
                 selected = isSelected,
                 contentDescription = tabTitle(tab),
                 tint = if (isSelected) selectedContentColor else contentColor,
@@ -1437,14 +1447,18 @@ private fun TabItemView(
 }
 
 @Composable
-private fun NavigationTabIcon(tab: TabItem, selected: Boolean, contentDescription: String?, tint: Color, modifier: Modifier) {
+private fun NavigationTabIcon(
+    tab: TabItem, selected: Boolean, contentDescription: String?, tint: Color, modifier: Modifier,
+    motion: TabIconMotion? = null
+) {
     val custom = themedControls()?.navigationIcon(tabs.indexOf(tab), selected)
     val image = custom?.image
     if (image != null) {
         Image(image, contentDescription, modifier)
     } else {
         val icon = custom?.vector ?: tab.icons.resolve(selected)
-        ControlIcon(icon, contentDescription, tint = tint, modifier = modifier)
+        val animated = if (motion != null && custom == null) modifier.animateTabIcon(tab, motion, tint) else modifier
+        ControlIcon(icon, contentDescription, tint = tint, modifier = animated)
     }
 }
 

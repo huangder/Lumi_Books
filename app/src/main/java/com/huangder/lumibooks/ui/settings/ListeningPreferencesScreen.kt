@@ -1,5 +1,7 @@
 package com.huangder.lumibooks.ui.settings
 
+import com.huangder.lumibooks.ui.NewFeature
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -65,6 +67,7 @@ internal fun ListeningPreferencesContent(
         SettingsSwitchRow(
             label = stringResource(R.string.tts_allow_concurrent_playback),
             searchLabel = R.string.tts_allow_concurrent_playback,
+            newFeature = NewFeature.LISTENING_CONCURRENT,
             checked = uiState.ttsAllowConcurrentPlayback,
             onCheckedChange = onAllowConcurrentPlayback
         )

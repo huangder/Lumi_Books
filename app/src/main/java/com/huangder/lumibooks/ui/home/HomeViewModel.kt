@@ -1259,6 +1259,9 @@ class HomeViewModel @Inject constructor(
                         discovery == null -> application.getString(
                             R.string.import_no_authorized_directory
                         )
+                        discovery.linkedCount > 0 -> application.getString(
+                            R.string.backup_linked_count, discovery.linkedCount, discovery.unresolvedCount
+                        )
                         discovery.newFileCount > 0 -> application.getString(
                             R.string.import_folder_books_new_found,
                             discovery.newFileCount
@@ -1526,6 +1529,7 @@ class HomeViewModel @Inject constructor(
         val matchedIds = mutableSetOf<String>()
         var updatedCount = 0
         val newDocuments = mutableListOf<BookDocument>()
+        val pendingLinks = mutableListOf<BookImportPipeline.Document>()
         var missingHashesChecked = false
 
         for (document in allDocuments.distinctBy {
@@ -1558,6 +1562,12 @@ class HomeViewModel @Inject constructor(
                 claimedBookIds = matchedIds
             )
             if (match == null) {
+                val format = BookFormat.fromExtension(FileUtils.getFileExtension(document.name))
+                val placeholder = format?.let { findCloudBookForImport(hash, it, existing) }
+                if (placeholder?.needsBackupFile == true && matchedIds.add(placeholder.id)) {
+                    pendingLinks += document.toPipelineDocument()
+                    continue
+                }
                 newDocuments += document
                 continue
             }
@@ -1592,6 +1602,10 @@ class HomeViewModel @Inject constructor(
             }
         }
 
+        val linked = if (pendingLinks.isEmpty()) 0 else importPipeline.import(
+            context, pendingLinks, copyIntoApp = false, targetFolderId = null,
+            groupByAuthorizedSource = false, attachMissingOnly = true
+        ).imported
         var missingCount = 0
         existing.filter { it.id !in matchedIds && it.sourceParentUri != null }.forEach { book ->
             if (!book.isMissing && book.format != BookFormat.MARKDOWN) {
@@ -1604,7 +1618,9 @@ class HomeViewModel @Inject constructor(
             inaccessibleDirectories = inaccessibleDirectories,
             updatedCount = updatedCount,
             missingCount = missingCount,
-            newFileCount = newFileCount
+            newFileCount = newFileCount,
+            linkedCount = linked,
+            unresolvedCount = (existing.count { it.needsBackupFile } - linked).coerceAtLeast(0)
         )
     }
 
@@ -1772,6 +1788,8 @@ class HomeViewModel @Inject constructor(
         val updatedCount: Int = 0,
         val missingCount: Int = 0,
         /** Book files that appeared in the authorized folders compared with the last snapshot. */
+        val linkedCount: Int = 0,
+        val unresolvedCount: Int = 0,
         val newFileCount: Int = 0
     ) {
         fun messageWhenEmpty(context: Context): String? {

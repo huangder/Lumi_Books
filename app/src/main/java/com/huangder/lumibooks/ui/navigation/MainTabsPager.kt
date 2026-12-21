@@ -27,7 +27,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +64,8 @@ import com.huangder.lumibooks.ui.animation.LocalMainTabItemMotion
 import com.huangder.lumibooks.ui.animation.MainTabItemMotion
 import com.huangder.lumibooks.ui.animation.MainTabMotion
 import com.huangder.lumibooks.ui.animation.MAIN_TAB_SETTLE_LIMIT_MS
+import com.huangder.lumibooks.ui.components.LocalSpaceHomeActive
+import com.huangder.lumibooks.ui.theme.AppSpace
 import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
 import com.huangder.lumibooks.ui.theme.LocalPageVisible
 import com.huangder.lumibooks.ui.theme.AppColors
@@ -232,6 +241,9 @@ private fun MainTabPage(
         motion?.let { MainTabItemMotion(it, page, if (isLtr) 1f else -1f) }
     }
     val active = state.settledPage == page
+    val spaceEdge = page == 0 && LocalSpaceHomeActive.current && !drawForStartup
+    fun spaceTravel(): Float = if (selection?.running == true) 0f
+        else (state.currentPage + state.currentPageOffsetFraction).coerceIn(0f, 1f)
     val visible by remember(state, page, selection) {
         derivedStateOf {
             if (selection?.running == true) page == selection.fromPage || page == selection.toPage
@@ -284,7 +296,13 @@ private fun MainTabPage(
                         }
                     }
                 }
-                .graphicsLayer { alpha = if (selection?.running == true) selection.alpha(page) else 1f }
+                .graphicsLayer {
+                    alpha = if (selection?.running == true) selection.alpha(page) else 1f
+                    // Isolate the mask from the stationary artwork and the incoming shelf.
+                    compositingStrategy = if (spaceEdge && spaceTravel() > 0f && spaceTravel() < 1f)
+                        CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                }
+                .then(if (spaceEdge) Modifier.spaceSwipeEdge(isLtr) { spaceTravel() } else Modifier)
                 // Canvas translation leaves hit testing at the origin. The active page
                 // stays on top and receives empty-area touches before retained siblings.
                 .pointerInput(Unit) {
@@ -292,6 +310,32 @@ private fun MainTabPage(
                 }
                 .then(if (active) Modifier else Modifier.clearAndSetSemantics { })
         ) { content(page) }
+    }
+}
+
+/** Fade the opaque wall and panel into the shared background inside the page gutter. */
+private fun Modifier.spaceSwipeEdge(isLtr: Boolean, travel: () -> Float) = drawWithCache {
+    val width = AppSpace.page.toPx().coerceAtMost(size.width)
+    val edge = if (isLtr) size.width else 0f
+    val start = if (isLtr) edge - width else width
+    val mask = Brush.horizontalGradient(
+        0f to Color.Transparent, .25f to Color.Black.copy(alpha = .15f),
+        .75f to Color.Black.copy(alpha = .85f), 1f to Color.Black,
+        startX = start, endX = edge
+    )
+    val origin = Offset(edge, 0f)
+    val topLeft = Offset(minOf(start, edge), 0f)
+    val band = Size(width, size.height)
+    onDrawWithContent {
+        drawContent()
+        val progress = travel()
+        if (progress > 0f && progress < 1f && width > 0f) {
+            // Grow from zero as the shelf appears, so the first pixel of drag cannot
+            // suddenly expose a full-width strip. Mirror the same edge on the way back.
+            scale((progress * size.width / width).coerceAtMost(1f), 1f, pivot = origin) {
+                drawRect(mask, topLeft, band, blendMode = BlendMode.DstOut)
+            }
+        }
     }
 }
 

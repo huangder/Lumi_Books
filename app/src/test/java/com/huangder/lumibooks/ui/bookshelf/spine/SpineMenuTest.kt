@@ -42,7 +42,7 @@ class SpineMenuTest {
     fun openingBookDetailsKeepsTheSpineMenuSelected() {
         val book = Book(
             id = "spine-menu-test-book",
-            title = "Spine menu test",
+            title = "重生：回到1983当富翁",
             author = "Author",
             filePath = "book.txt",
             coverPath = null,
@@ -97,6 +97,7 @@ class SpineMenuTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription(book.title).performTouchInput { longClick() }
         compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText(book.title).assertIsDisplayed()
         compose.onNodeWithText(infoLabel).assertIsDisplayed().performClick()
 
         compose.runOnIdle {

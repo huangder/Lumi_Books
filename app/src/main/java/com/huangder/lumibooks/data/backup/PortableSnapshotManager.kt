@@ -69,19 +69,44 @@ class PortableSnapshotManager internal constructor(
         database.personalDictionaryDao().applySnapshot(entries, replace = false)
     }
 
+    internal suspend fun backupCatalog(): BackupCatalog {
+        val sync = database.syncStateDao()
+        val groups = BackupGroups(sync.getAllFolders(), sync.getAllBookFolderLinks())
+        val books = database.bookDao().getAllBooksSnapshot().filter { it.hasLocalBody() }
+            .map { groups.book(context, it, measure = true) }
+        // Count metadata and referenced assets without reading book bodies or hashing large files.
+        val bytes = mutableMapOf<String, Pair<String, Long>>()
+        val snapshot = capture(includeBookFiles = false, includeSpacePhotoLibrary = true,
+            archiveScope = BackupScope(books = false), measureFile = { kind, file ->
+                bytes[file.absolutePath] = kind to file.length()
+            }).snapshot
+        val reading = snapshot.forArchive(BackupScope(books = false, settings = false))
+        val settings = snapshot.forArchive(BackupScope(reading = false, books = false))
+        val (readingFiles, settingsFiles) = bytes.values.partition {
+            it.first in setOf(NotePhotos.KIND, "book_cover", "folder_cover")
+        }
+        val themes = AppThemeBackup.directory(context).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        return BackupCatalog(books, groups.names(),
+            reading.toJson().toByteArray().size + readingFiles.sumOf { it.second },
+            settings.toJson().toByteArray().size + settingsFiles.sumOf { it.second } + themes)
+    }
+
     suspend fun capture(
         includeBookFiles: Boolean = true,
         includePreferences: Boolean = true,
         includePersonalDictionary: Boolean = true,
         includeSpacePhotoLibrary: Boolean = false,
         appThemeFiles: Map<String, File> = emptyMap(),
-        archiveScope: BackupScope? = null
+        archiveScope: BackupScope? = null,
+        measureFile: ((String, File) -> Unit)? = null
     ): PortableSnapshotBundle = withContext(Dispatchers.IO) {
         val deviceId = syncIdentityStore.deviceId()
         val bookDao = database.bookDao()
         val syncDao = database.syncStateDao()
         val books = if (archiveScope?.reading == false && !archiveScope.books) emptyList() else bookDao.getAllBooksSnapshot()
         val folders = if (archiveScope?.reading == false && !archiveScope.books) emptyList() else syncDao.getAllFolders()
+        val links = syncDao.getAllBookFolderLinks()
+        val groups = BackupGroups(folders, links)
         val sources = linkedMapOf<String, PortableAssetSource>()
         val pathAssets = mutableMapOf<String, String>()
 
@@ -111,6 +136,10 @@ class PortableSnapshotManager internal constructor(
 
         fun addFile(kind: String, ownerId: String, file: File): String? {
             if (!file.isFile || file.length() <= 0L) return null
+            if (measureFile != null) {
+                measureFile(kind, file)
+                return stableSuffix(file.absolutePath)
+            }
             val id = addSource(kind, ownerId, file.name) { file.inputStream().buffered() }
             if (id != null) pathAssets[file.absolutePath] = id
             return id
@@ -121,7 +150,9 @@ class PortableSnapshotManager internal constructor(
         }
 
         val portableBooks = books.map { book ->
-            val bodyId = if (includeBookFiles && !book.isCloudOnly && book.filePath.isNotBlank()) {
+            val bodyId = if (includeBookFiles && !book.isCloudOnly && book.filePath.isNotBlank() &&
+                (archiveScope == null || (book.hasLocalBody() && archiveScope.selects(groups.book(context, book, false))))
+            ) {
                 addSource(
                     "book",
                     book.id,
@@ -129,9 +160,11 @@ class PortableSnapshotManager internal constructor(
                 ) { if (book.format == "MARKDOWN") com.huangder.lumibooks.util.markdown.MarkdownSnapshotStore.packageFile(File(book.filePath)).inputStream().buffered()
                     else BookFileAccess.openInputStream(context, book.filePath) }
             } else null
-            val coverId = book.coverPath?.takeIf { archiveScope?.books != false }?.let(::File)?.let { addFile("book_cover", book.id, it) }
+            val coverId = book.coverPath?.takeIf { path ->
+                archiveScope == null || (archiveScope.reading && File(path).name.startsWith("custom_"))
+            }?.let(::File)?.let { addFile("book_cover", book.id, it) }
             val portable = book.toPortable(bodyId, coverId)
-            if (archiveScope == null) portable else {
+            if (archiveScope == null || measureFile != null || !archiveScope.reading) portable else {
                 val hash = book.sourceSha256?.takeIf { it.isNotBlank() }
                     ?: sources[bodyId]?.asset?.sha256?.takeUnless { book.format == "MARKDOWN" }
                     ?: if (book.filePath.isNotBlank() && !book.isCloudOnly && book.format != "MARKDOWN") {
@@ -145,7 +178,7 @@ class PortableSnapshotManager internal constructor(
         }
 
         val portableFolders = folders.map { folder ->
-            val assetId = folder.coverPath?.takeIf { archiveScope?.books != false }?.let(::File)?.let { addFile("folder_cover", folder.id, it) }
+            val assetId = folder.coverPath?.takeIf { archiveScope?.reading != false }?.let(::File)?.let { addFile("folder_cover", folder.id, it) }
             folder.copy(coverPath = assetId?.let { "asset://$it" })
         }
 
@@ -212,7 +245,7 @@ class PortableSnapshotManager internal constructor(
                 preferences = preferences,
                 books = portableBooks,
                 folders = portableFolders,
-                bookFolderLinks = syncDao.getAllBookFolderLinks(),
+                bookFolderLinks = links,
                 tags = syncDao.getAllTags(),
                 tagGroups = database.tagGroupDao().getAllGroups(),
                 annotationTags = database.annotationTagDao().getAllTags(),
@@ -265,6 +298,26 @@ class PortableSnapshotManager internal constructor(
                 disableServicesWithoutCredentials()
             }
 
+            val generatedCovers = if (archiveScope?.books == true) {
+                val local = database.bookDao().getAllBooksSnapshot().associateBy { it.id }
+                snapshot.books.mapNotNull { book ->
+                    val path = book.bodyAssetId?.let(assetPaths::get) ?: return@mapNotNull null
+                    if (book.coverAssetId != null || local[book.id]?.coverPath != null ||
+                        book.format == "MARKDOWN" || book.format == "TXT") return@mapNotNull null
+                    val format = com.huangder.lumibooks.domain.model.BookFormat.entries
+                        .find { it.name == book.format } ?: return@mapNotNull null
+                    val parser = com.huangder.lumibooks.util.parser.BookParserFactory.createParser(format, context)
+                    try {
+                        parser.extractCoverPath(path)?.let { book.id to it }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    } finally {
+                        runCatching { parser.close() }
+                    }
+                }.toMap()
+            } else emptyMap()
             database.withTransaction {
                 val bookDao = database.bookDao()
                 val syncDao = database.syncStateDao()
@@ -284,7 +337,7 @@ class PortableSnapshotManager internal constructor(
                             if (book.format == "MARKDOWN") com.huangder.lumibooks.util.markdown.MarkdownSnapshotStore.unpack(context, book.id, File(path)).absolutePath else path
                         } ?: existing?.filePath.orEmpty().takeIf { !replaceAssetDirectories }.orEmpty(),
                         coverPath = book.coverAssetId?.let(assetPaths::get)
-                            ?: existing?.coverPath?.takeIf { !replaceAssetDirectories },
+                            ?: existing?.coverPath?.takeIf { !replaceAssetDirectories } ?: generatedCovers[book.id],
                         // 状态同步不携带书本体（replaceAssetDirectories=false）时，与 filePath/
                         // coverPath 同理，保留本机真实的“已下载/仅云端”状态，避免 bodyless
                         // 快照用推导结果把已下载书籍翻回仅云端。

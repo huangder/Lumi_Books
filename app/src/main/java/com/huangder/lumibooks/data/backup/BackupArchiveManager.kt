@@ -37,6 +37,10 @@ class BackupArchiveManager @Inject constructor(
 ) {
     private val operations = Mutex()
 
+    suspend fun catalog(): BackupCatalog = withContext(Dispatchers.IO) {
+        snapshotManager.backupCatalog()
+    }
+
     suspend fun create(outputUri: Uri): BackupArchiveResult = operations.withLock {
         writeArchive(outputUri, null)
     }
@@ -49,7 +53,7 @@ class BackupArchiveManager @Inject constructor(
     private suspend fun writeArchive(outputUri: Uri, checksum: MessageDigest?) = withContext(Dispatchers.IO) {
         val staging = Files.createTempDirectory(context.cacheDir.toPath(), "backup_theme_").toFile()
         try {
-            val scope = BackupScope.read(context)
+            val scope = BackupScope.read(context, scheduled = checksum != null)
             val themeFiles = if (scope.settings) EditionAppThemeBackup.capture(context, staging) else emptyMap()
             val bundle = snapshotManager.capture(
                 includeBookFiles = scope.books,
@@ -106,6 +110,7 @@ class BackupArchiveManager @Inject constructor(
                 put("version", FORMAT_VERSION)
                 put("reading", scope.reading)
                 put("books", scope.books)
+                put("bookMode", scope.mode.name)
                 put("settings", scope.settings)
                 put("createdAt", bundle.snapshot.createdAt)
                 put("appVersion", BuildConfig.VERSION_NAME)
@@ -145,7 +150,9 @@ class BackupArchiveManager @Inject constructor(
             val scope = if (manifest.getInt("version") == 1) BackupScope() else BackupScope(
                 reading = manifest.getBoolean("reading"),
                 books = manifest.getBoolean("books"),
-                settings = manifest.getBoolean("settings")
+                settings = manifest.getBoolean("settings"),
+                mode = if (manifest.has("bookMode")) BookBackupMode.valueOf(manifest.getString("bookMode"))
+                    else if (manifest.getBoolean("books")) BookBackupMode.ALL else BookBackupMode.NONE
             )
             require(scope.reading || scope.books || scope.settings)
             val listed = manifest.optJSONArray("entries") ?: JSONArray()
@@ -156,7 +163,7 @@ class BackupArchiveManager @Inject constructor(
                 require(file.length() == expected.sizeBytes) { "Backup entry size mismatch: ${expected.path}" }
                 require(file.sha256() == expected.sha256) { "Backup entry checksum mismatch: ${expected.path}" }
             }
-            val snapshot = PortableSnapshot.fromJson(File(extracted, STATE_PATH).readText()).forArchive(scope)
+            val snapshot = PortableSnapshot.fromJson(File(extracted, STATE_PATH).readText()).forArchive(scope, legacyCovers = manifest.getInt("version") < 3)
             val assetFiles = snapshot.assets.associate { asset ->
                 asset.id to safeTarget(extracted, asset.archivePath)
             }
@@ -247,7 +254,7 @@ class BackupArchiveManager @Inject constructor(
 
     companion object {
         private const val FORMAT = "lumi-portable-backup"
-        private const val FORMAT_VERSION = 2
+        private const val FORMAT_VERSION = 3
         private const val MANIFEST_PATH = "backup-manifest.json"
         private const val STATE_PATH = "state.json"
         private const val MAX_ENTRY_COUNT = 100_000

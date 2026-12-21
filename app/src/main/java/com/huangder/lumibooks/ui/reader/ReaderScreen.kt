@@ -1,5 +1,8 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.NewFeature
+
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.components.LumiMorphText
 import androidx.compose.ui.focus.onFocusChanged
 import com.huangder.lumibooks.util.readerLetterSpacingEm
@@ -6925,6 +6928,7 @@ internal fun ReaderCornerContentValue(
         ReaderCornerContent.NONE -> Unit
         ReaderCornerContent.BATTERY_INSIDE -> ReaderBatteryStatus(contentColor, inside = true)
         ReaderCornerContent.BATTERY -> ReaderBatteryStatus(contentColor)
+        ReaderCornerContent.BATTERY_MONO -> ReaderBatteryStatus(contentColor, monochrome = true)
         ReaderCornerContent.TIME -> ReaderTimeStatus(contentColor)
         ReaderCornerContent.TIME_BATTERY -> Row(
             modifier = Modifier.fillMaxWidth().clipToBounds(),
@@ -7466,6 +7470,7 @@ internal fun ReaderTopBar(
         if (foreignLanguageModeEnabled != null) add(LiquidGlassMenuItem(
             stringResource(ReaderControl.FOREIGN_LANGUAGE_MODE.labelRes()),
             ReaderControl.FOREIGN_LANGUAGE_MODE.icon(active = foreignLanguageModeEnabled),
+            newFeature = NewFeature.FOREIGN_LANGUAGE,
             selectedState = { currentForeignLanguageModeEnabled == true }
         ) { currentOnForeignLanguageModeToggle() })
         if (readerFormatSupportsBookLayout(bookFormat)) {
@@ -7599,7 +7604,7 @@ internal fun ReaderTopBar(
                     }
                 }
                 if (horizontalActions) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(READER_MENU_ITEM_GAP)) { actions() }
+                    GlassActionRow(horizontalArrangement = Arrangement.spacedBy(READER_MENU_ITEM_GAP)) { actions() }
                 } else {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -10431,7 +10436,7 @@ private fun TocSheet(
             shape = AppRoundedCornerShape(topStart = AppPresentation.SheetCorner, topEnd = AppPresentation.SheetCorner)
         ) {
             // 标题栏
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            GlassActionRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LiquidGlassIconButton(
                     imageVector = AppIcons.X,
                     contentDescription = stringResource(R.string.reader_close),
@@ -10832,7 +10837,7 @@ internal fun TxtTocRulesPane(
     onEditingChange: (Boolean) -> Unit = {}
 ) {
     val discovery = com.huangder.lumibooks.ui.discovery()
-    LaunchedEffect(Unit) { discovery.read("toc") }
+    LaunchedEffect(Unit) { discovery.read(NewFeature.TOC) }
     val defaultRuleName = stringResource(R.string.txt_toc_rule_default_name)
     val defaultChapterRegex = stringResource(R.string.txt_toc_rule_default_chapter_regex)
     var chapterRegex by remember { mutableStateOf(defaultChapterRegex) }

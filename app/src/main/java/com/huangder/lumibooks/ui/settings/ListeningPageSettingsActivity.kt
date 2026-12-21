@@ -1,5 +1,7 @@
 package com.huangder.lumibooks.ui.settings
 
+import com.huangder.lumibooks.ui.NewFeature
+
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -68,6 +70,7 @@ internal fun ListeningPageSettingsScreen(
         DetailCard {
             SettingsSwitchRow(
                 label = stringResource(R.string.tts_allow_concurrent_playback),
+                newFeature = NewFeature.LISTENING_CONCURRENT,
                 checked = allowConcurrentPlayback,
                 onCheckedChange = onAllowConcurrentPlayback
             )

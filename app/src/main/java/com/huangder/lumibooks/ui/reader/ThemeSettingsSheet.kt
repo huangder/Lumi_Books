@@ -1,5 +1,10 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.components.LumiMorphText
 import com.huangder.lumibooks.util.readerLetterSpacingEm
 import com.huangder.lumibooks.ui.icons.ControlIcon
@@ -1003,7 +1008,7 @@ fun ThemeSettingsSheet(
 
             Spacer(Modifier.height(16.dp))
 
-            Row(
+            GlassActionRow(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
@@ -1611,7 +1616,7 @@ private fun NewThemeSuiteDialog(
                 Text(stringResource(error), color = AppColors.Destructive, fontSize = AppType.Caption)
             }
             Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+            GlassActionRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                 LiquidGlassTextButton(text = stringResource(R.string.cancel), onClick = onDismiss)
                 LiquidGlassTextButton(
                     text = stringResource(R.string.confirm),
@@ -3102,17 +3107,25 @@ fun AdvancedSettingsSheet(
                                 onSelected = onTextAlignmentChange
                             )
                             Spacer(Modifier.height(16.dp))
-                            Text(
-                                stringResource(R.string.reader_punctuation_width),
-                                fontSize = AppType.BodySmall,
-                                color = AppColors.TextPrimary
-                            )
+                            val punctuationDiscovery = discovery()
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(R.string.reader_punctuation_width),
+                                    fontSize = AppType.BodySmall,
+                                    color = AppColors.TextPrimary,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                FeatureMark(NewFeature.PUNCTUATION_WIDTH)
+                            }
                             Spacer(Modifier.height(8.dp))
                             val options = ReaderPunctuationWidth.entries
                             LiquidGlassSegmentedControl(
                                 itemCount = options.size,
                                 selectedIndex = punctuationWidth.ordinal,
-                                onSelected = { onPunctuationWidthChange(options[it]) },
+                                onSelected = {
+                                    punctuationDiscovery.read(NewFeature.PUNCTUATION_WIDTH)
+                                    onPunctuationWidthChange(options[it])
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             ) { index, _ ->
                                 val label = when (options[index]) {
@@ -3739,6 +3752,7 @@ internal fun ReaderStatusBarToggle(onCheckedChange: (Boolean) -> Unit) {
     AdvancedToggleRow(
         title = stringResource(R.string.reader_show_status_bar),
         checked = LocalReaderStatusBarVisible.current,
+        newFeature = NewFeature.READER_STATUS_BAR,
         onCheckedChange = onCheckedChange
     )
 }
@@ -3748,14 +3762,19 @@ private fun AdvancedToggleRow(
     title: String,
     hint: String? = null,
     checked: Boolean,
+    newFeature: NewFeature? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val discovery = newFeature?.let { discovery() }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = AppType.BodySmall, color = AppColors.TextPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontSize = AppType.BodySmall, color = AppColors.TextPrimary, modifier = Modifier.weight(1f, fill = false))
+                newFeature?.let { FeatureMark(it) }
+            }
             if (hint != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(hint, fontSize = AppType.Caption, color = LightTextSecondary)
@@ -3763,7 +3782,10 @@ private fun AdvancedToggleRow(
         }
         LiquidGlassSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange
+            onCheckedChange = { checked ->
+                newFeature?.let { discovery?.read(it) }
+                onCheckedChange(checked)
+            }
         )
     }
 }
@@ -3822,6 +3844,7 @@ private fun ReaderCornerSelectionRow(
     var menuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     val options = ReaderCornerContent.entries
     val labeledOptions = options.map { option -> option to readerCornerContentLabel(option) }
+    val discovery = discovery()
     val menuSurfaceColor = LightCardBg
     val liquidMenuHost = LocalLiquidGlassMenuHost.current
 
@@ -3854,6 +3877,7 @@ private fun ReaderCornerSelectionRow(
                                         LiquidGlassMenuItem(
                                             label = optionLabel,
                                             selected = option == selected,
+                                            newFeature = NewFeature.READER_BATTERY.takeIf { option == ReaderCornerContent.BATTERY_MONO },
                                             onClick = { onSelected(option) }
                                         )
                                     }
@@ -3891,15 +3915,15 @@ private fun ReaderCornerSelectionRow(
                 labeledOptions.forEach { (option, optionLabel) ->
                     DropdownMenuItem(
                         text = {
-                            Text(
-                                text = optionLabel,
-                                fontSize = AppType.Footnote,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center) {
+                                Text(text = optionLabel, fontSize = AppType.Footnote, textAlign = TextAlign.Center)
+                                if (option == ReaderCornerContent.BATTERY_MONO) FeatureMark(NewFeature.READER_BATTERY)
+                            }
                         },
                         onClick = {
                             expanded = false
+                            if (option == ReaderCornerContent.BATTERY_MONO) discovery.read(NewFeature.READER_BATTERY)
                             onSelected(option)
                         }
                     )
@@ -4327,6 +4351,7 @@ private fun readerCornerContentLabel(content: ReaderCornerContent): String = str
         ReaderCornerContent.GLOBAL_PAGE_NUMBER -> R.string.reader_corner_content_global_page_number
         ReaderCornerContent.BATTERY_INSIDE -> R.string.reader_corner_content_battery_inside
         ReaderCornerContent.BATTERY -> R.string.reader_corner_content_battery
+        ReaderCornerContent.BATTERY_MONO -> R.string.reader_corner_content_battery_mono
         ReaderCornerContent.TIME -> R.string.reader_corner_content_time
         ReaderCornerContent.TIME_BATTERY -> R.string.reader_corner_content_time_battery
         ReaderCornerContent.PAGE_NUMBER_BOOK_PROGRESS -> R.string.reader_corner_content_page_number_book_progress
@@ -4775,7 +4800,7 @@ private fun SliderValueInputDialog(
             Spacer(Modifier.height(20.dp))
 
             // 底部按钮
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlassActionRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LiquidGlassTextButton(
                     text = stringResource(R.string.cancel),
                     onClick = onDismiss,
@@ -5119,7 +5144,7 @@ private fun FontImportNameDialog(
                 )
             }
             Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+            GlassActionRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                 LiquidGlassTextButton(text = stringResource(R.string.cancel), onClick = onDismiss)
                 LiquidGlassTextButton(
                     text = stringResource(R.string.confirm),

@@ -1,5 +1,9 @@
 package com.huangder.lumibooks.ui.components
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -97,13 +101,18 @@ internal fun LumiRow(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     onClick: (() -> Unit)? = null,
+    newFeature: NewFeature? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
+    val discovery = newFeature?.let { discovery() }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = LumiRowMinHeight)
-            .then(if (onClick != null) Modifier.lumiRowClickable(enabled, role, onClick) else Modifier)
+            .then(if (onClick != null) Modifier.lumiRowClickable(enabled, role) {
+                newFeature?.let { discovery?.read(it) }
+                onClick()
+            } else Modifier)
             .graphicsLayer { alpha = if (enabled) 1f else .45f }
             .padding(horizontal = AppSpace.md, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -119,7 +128,14 @@ internal fun LumiRow(
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = AppType.Body, color = titleColor)
+            if (newFeature == null) {
+                Text(title, fontSize = AppType.Body, color = titleColor)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, fontSize = AppType.Body, color = titleColor, modifier = Modifier.weight(1f, fill = false))
+                    FeatureMark(newFeature)
+                }
+            }
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(subtitle, fontSize = AppType.Caption, color = AppColors.TextSecondary)
@@ -150,8 +166,10 @@ internal fun LumiNavigationRow(
     value: String? = null,
     icon: ImageVector? = null,
     iconTint: Color? = null,
-    enabled: Boolean = true
-) = LumiRow(title, modifier, subtitle, icon, iconTint, value = value, showChevron = true, enabled = enabled, onClick = onClick)
+    enabled: Boolean = true,
+    newFeature: NewFeature? = null
+) = LumiRow(title, modifier, subtitle, icon, iconTint, value = value, showChevron = true,
+    enabled = enabled, onClick = onClick, newFeature = newFeature)
 
 /** Whole row toggles the switch, like iOS. */
 @Composable
@@ -162,10 +180,20 @@ internal fun LumiSwitchRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     icon: ImageVector? = null,
-    iconTint: Color? = null
-) = LumiRow(title, modifier, subtitle, icon, iconTint, enabled = true, role = Role.Switch,
-    onClick = onCheckedChange?.let { change -> { change(!checked) } }) {
-    LiquidGlassSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    iconTint: Color? = null,
+    newFeature: NewFeature? = null
+) {
+    val discovery = newFeature?.let { discovery() }
+    val update = onCheckedChange?.let { change: (Boolean) -> Unit ->
+        { value: Boolean ->
+            newFeature?.let { discovery?.read(it) }
+            change(value)
+        }
+    }
+    LumiRow(title, modifier, subtitle, icon, iconTint, role = Role.Switch,
+        onClick = onCheckedChange?.let { change -> { change(!checked) } }, newFeature = newFeature) {
+        LiquidGlassSwitch(checked = checked, onCheckedChange = update)
+    }
 }
 
 /** Action row; [external] actions (open link, share, export) omit the chevron. */
@@ -179,10 +207,12 @@ internal fun LumiActionRow(
     destructive: Boolean = false,
     external: Boolean = false,
     value: String? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    newFeature: NewFeature? = null
 ) = LumiRow(title, modifier, icon = icon, iconTint = iconTint,
     titleColor = if (destructive) AppColors.Destructive else AppColors.TextPrimary,
-    value = value, showChevron = !external && !destructive, enabled = enabled, onClick = onClick)
+    value = value, showChevron = !external && !destructive, enabled = enabled, onClick = onClick,
+    newFeature = newFeature)
 
 /** Single-choice row with an animated trailing checkmark (iOS list selection). */
 @Composable

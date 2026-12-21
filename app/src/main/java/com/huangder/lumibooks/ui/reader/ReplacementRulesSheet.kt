@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -453,7 +454,7 @@ private fun ReplacementRuleCard(
                     enabled = enabled
                 )
             }
-            Row(
+            GlassActionRow(
                 Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
             ) {

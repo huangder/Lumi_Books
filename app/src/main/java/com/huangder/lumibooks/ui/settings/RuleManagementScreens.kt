@@ -1,5 +1,8 @@
 package com.huangder.lumibooks.ui.settings
 
+import com.huangder.lumibooks.ui.NewFeature
+
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -9,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +24,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,16 +35,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -47,17 +59,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.domain.model.HighlightRule
+import com.huangder.lumibooks.domain.model.moveRule
 import com.huangder.lumibooks.highlight.HighlightRuleCodec
 import com.huangder.lumibooks.highlight.HighlightRuleImportAnalysis
 import com.huangder.lumibooks.replacement.ReplacementRule
 import com.huangder.lumibooks.ui.components.AppDialogAction
 import com.huangder.lumibooks.ui.components.AppDialogActionRole
 import com.huangder.lumibooks.ui.components.AppDropdownMenu
-import com.huangder.lumibooks.ui.components.GroupedRowDivider
+import com.huangder.lumibooks.ui.components.GroupedCard
 import com.huangder.lumibooks.ui.components.LiquidGlassAlertDialog
 import com.huangder.lumibooks.ui.components.LiquidGlassButton
 import com.huangder.lumibooks.ui.components.LocalLiquidGlassBackdrop
 import com.huangder.lumibooks.ui.components.lumiRowClickable
+import com.huangder.lumibooks.ui.components.rememberLazyListReorderState
+import com.huangder.lumibooks.ui.components.reorderableItemMotion
 import com.huangder.lumibooks.ui.icons.AppIcons
 import com.huangder.lumibooks.ui.reader.HighlightRuleEditorSheet
 import com.huangder.lumibooks.ui.reader.TxtTocRuleHelpActivity
@@ -65,6 +80,8 @@ import com.huangder.lumibooks.ui.reader.ReplacementRuleHelpActivity
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.AppSpace
 import com.huangder.lumibooks.ui.theme.AppType
+import com.huangder.lumibooks.ui.theme.LocalEInkMode
+import com.huangder.lumibooks.ui.theme.LocalMotionEnabled
 import com.huangder.lumibooks.util.parser.TxtTocRule
 import com.huangder.lumibooks.util.parser.TxtTocRuleKey
 import java.io.ByteArrayOutputStream
@@ -73,8 +90,10 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** DetailActivity categories of the three rule management pages. */
 internal object RuleManagement {
@@ -160,7 +179,9 @@ private fun datedFileName(prefix: String, extension: String): String =
  * Tap a rule to edit it. Selection mode keeps the existing batch export and deletion actions.
  */
 @Composable
-private fun RuleManagementContent(
+internal fun RuleManagementPage(
+    title: String,
+    onBack: () -> Unit,
     description: String? = null,
     groups: List<ManagedRuleGroup>,
     onImport: () -> Unit,
@@ -172,12 +193,22 @@ private fun RuleManagementContent(
     onHelp: (() -> Unit)? = null,
     footer: String? = null,
     extraCommands: List<RuleCommandSpec> = emptyList(),
-    extraSelectionCommands: (Set<String>) -> List<RuleCommandSpec> = { emptyList() }
+    extraSelectionCommands: (Set<String>) -> List<RuleCommandSpec> = { emptyList() },
+    overlay: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val drag = rememberLazyListReorderState<String>(listState) { "rule:$it" }
+    val motion = LocalMotionEnabled.current && !LocalEInkMode.current
+    val haptic = LocalHapticFeedback.current
     val allRules = groups.flatMap { it.rules }
-    val allIds = allRules.mapTo(mutableSetOf(), ManagedRule::id)
+    val byId = allRules.associateBy(ManagedRule::id)
+    val allIds = byId.keys
+    val groupOrders = groups.map { group -> group.rules.map(ManagedRule::id) }
+    val latestOrders by rememberUpdatedState(groupOrders)
+    val latestMove by rememberUpdatedState(onMove)
+    var pendingOrder by remember { mutableStateOf<List<String>?>(null) }
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var pendingDelete by remember { mutableStateOf(emptySet<String>()) }
@@ -187,117 +218,189 @@ private fun RuleManagementContent(
     }
     BackHandler(enabled = selecting && pendingDelete.isEmpty(), onBack = ::finishSelecting)
     LaunchedEffect(allIds) { selected = selected.intersect(allIds) }
+    LaunchedEffect(groupOrders) { drag.cancel() }
 
-    // Text outside cards sits on the section-title guide; command capsules span the card width.
-    if (description != null) RuleOutsideText(description, top = AppSpace.sm, bottom = AppSpace.md)
-    RuleCommandGrid(
-        buildList {
-            add(RuleCommandSpec(stringResource(R.string.rules_import), AppIcons.DownloadSimple, onClick = onImport))
-            add(RuleCommandSpec(stringResource(R.string.rules_export_all), AppIcons.UploadSimple,
-                enabled = allIds.isNotEmpty(), onClick = onExportAll))
-            add(RuleCommandSpec(stringResource(if (selecting) R.string.done else R.string.rules_select),
-                AppIcons.CheckCircle, enabled = selecting || allIds.isNotEmpty()) {
-                if (selecting) finishSelecting() else selecting = true
-            })
-            addAll(extraCommands)
-            if (onHelp != null) add(RuleCommandSpec(stringResource(R.string.rules_toc_help), AppIcons.Info, onClick = onHelp))
+    fun saveOrder(id: String, order: List<String>, newOrder: List<String>) {
+        if (order == newOrder || pendingOrder != null) return
+        val delta = newOrder.indexOf(id) - order.indexOf(id)
+        pendingOrder = newOrder
+        scope.launch {
+            try {
+                if (saveRuleChange(context) { latestMove(id, delta) }) {
+                    // Keep the dropped order visible until the database flow publishes the change.
+                    withTimeoutOrNull(1_000) { snapshotFlow { latestOrders }.first { order !in it } }
+                }
+            } finally {
+                pendingOrder = null
+            }
         }
-    )
+    }
+
+    val saveDrop by rememberUpdatedState(::saveOrder)
+    val canDrag = pendingOrder == null
+    val moveUpLabel = stringResource(R.string.move_up)
+    val moveDownLabel = stringResource(R.string.move_down)
+    val commands = buildList {
+        add(RuleCommandSpec(stringResource(R.string.rules_import), AppIcons.DownloadSimple, onClick = onImport))
+        add(RuleCommandSpec(stringResource(R.string.rules_export_all), AppIcons.UploadSimple,
+            enabled = allIds.isNotEmpty(), onClick = onExportAll))
+        add(RuleCommandSpec(stringResource(if (selecting) R.string.done else R.string.rules_select),
+            AppIcons.CheckCircle, enabled = selecting || allIds.isNotEmpty()) {
+            if (selecting) finishSelecting() else selecting = true
+        })
+        addAll(extraCommands)
+        if (onHelp != null) add(RuleCommandSpec(stringResource(R.string.rules_toc_help), AppIcons.Info, onClick = onHelp))
+    }
 
     val allSelected = allIds.isNotEmpty() && selected == allIds
     val selectAllLabel = stringResource(if (allSelected) R.string.rules_select_none else R.string.rules_select_all)
     val exportSelectedLabel = stringResource(R.string.rules_export_selected)
     val deleteSelectedLabel = stringResource(R.string.rules_delete_selected)
-    AnimatedVisibility(selecting) {
-        Column(Modifier.fillMaxWidth()) {
-            RuleOutsideText(
-                stringResource(R.string.rules_selected_count, selected.size),
-                top = AppSpace.md, bottom = AppSpace.sm,
-                color = AppColors.TextPrimary, fontWeight = FontWeight.Medium
-            )
-            RuleCommandGrid(
-                buildList {
-                    add(RuleCommandSpec(selectAllLabel, AppIcons.CheckCircle, enabled = allIds.isNotEmpty()) {
-                        selected = if (allSelected) emptySet() else allIds
-                    })
-                    add(RuleCommandSpec(exportSelectedLabel, AppIcons.UploadSimple, enabled = selected.isNotEmpty()) {
-                        onExportSelected(selected)
-                    })
-                    if (selected.isNotEmpty()) addAll(extraSelectionCommands(selected))
-                    add(RuleCommandSpec(deleteSelectedLabel, AppIcons.TrashSimple,
-                        enabled = selected.isNotEmpty(), destructive = true) {
-                        pendingDelete = selected
-                    })
-                }
-            )
-        }
-    }
-
-    if (allIds.isEmpty()) {
-        Spacer(Modifier.height(AppSpace.md))
-        DetailCard {
-            Text(
-                stringResource(R.string.rules_empty),
-                color = AppColors.TextSecondary,
-                fontSize = AppType.BodySmall,
-                modifier = Modifier.fillMaxWidth()
-                    .padding(horizontal = AppSpace.md, vertical = 18.dp)
-            )
-        }
-    }
-    groups.filter { it.rules.isNotEmpty() }.forEach { group ->
-        if (group.title != null) {
-            RuleOutsideText(group.title, top = AppSpace.md, bottom = AppSpace.sm, fontWeight = FontWeight.Medium)
-        } else {
-            Spacer(Modifier.height(AppSpace.md))
-        }
-        DetailCard {
-            group.rules.forEachIndexed { index, rule ->
-                if (index > 0) GroupedRowDivider(startInset = if (selecting) AppSpace.md * 2 + 22.dp else AppSpace.md)
-                key(rule.id) {
-                    ManagedRuleRow(
-                        rule = rule,
-                        selecting = selecting,
-                        selected = rule.id in selected,
-                        onClick = {
-                            if (selecting) {
-                                selected = if (rule.id in selected) selected - rule.id else selected + rule.id
-                            } else onEdit(rule.id)
-                        },
-                        canMoveUp = index > 0,
-                        canMoveDown = index < group.rules.lastIndex,
-                        onMove = { delta -> scope.launch { saveRuleChange(context) { onMove(rule.id, delta) } } },
-                        onDelete = { pendingDelete = setOf(rule.id) }
+    DetailPage(
+        title = title,
+        onBack = onBack,
+        lazyState = listState,
+        overlay = {
+            overlay()
+            if (pendingDelete.isNotEmpty()) {
+                val ids = pendingDelete
+                val ruleTitle = ids.singleOrNull()?.let { byId[it]?.title }
+                LiquidGlassAlertDialog(
+                    onDismissRequest = { pendingDelete = emptySet() },
+                    titleText = stringResource(R.string.rules_delete_confirm_title),
+                    text = {
+                        val message = if (ruleTitle == null) stringResource(R.string.rules_delete_confirm_message, ids.size)
+                            else stringResource(R.string.rules_delete_one_message, ruleTitle)
+                        Text(message, color = AppColors.TextSecondary)
+                    },
+                    actions = listOf(
+                        AppDialogAction(stringResource(R.string.delete), {
+                            pendingDelete = emptySet()
+                            scope.launch {
+                                if (saveRuleChange(context) { onDelete(ids) }) selected = selected - ids
+                            }
+                        }, AppDialogActionRole.Destructive),
+                        AppDialogAction(stringResource(R.string.cancel), { pendingDelete = emptySet() }, AppDialogActionRole.Cancel)
                     )
+                )
+            }
+        },
+        lazyBody = {
+            item("rule-commands") {
+                Column {
+                    if (description != null) RuleOutsideText(description, top = AppSpace.sm, bottom = AppSpace.md)
+                    RuleCommandGrid(commands)
                 }
             }
-        }
-    }
-    if (footer != null) RuleOutsideText(footer, top = AppSpace.sm, bottom = 0.dp)
-    Spacer(Modifier.height(AppSpace.xl))
-
-    if (pendingDelete.isNotEmpty()) {
-        val ids = pendingDelete
-        val ruleTitle = ids.singleOrNull()?.let { id -> allRules.firstOrNull { it.id == id }?.title }
-        LiquidGlassAlertDialog(
-            onDismissRequest = { pendingDelete = emptySet() },
-            titleText = stringResource(R.string.rules_delete_confirm_title),
-            text = {
-                val message = if (ruleTitle == null) stringResource(R.string.rules_delete_confirm_message, ids.size)
-                    else stringResource(R.string.rules_delete_one_message, ruleTitle)
-                Text(message, color = AppColors.TextSecondary)
-            },
-            actions = listOf(
-                AppDialogAction(stringResource(R.string.delete), {
-                    pendingDelete = emptySet()
-                    scope.launch {
-                        if (saveRuleChange(context) { onDelete(ids) }) selected = selected - ids
+            item("rule-selection") {
+                AnimatedVisibility(selecting) {
+                    Column(Modifier.fillMaxWidth()) {
+                        RuleOutsideText(
+                            stringResource(R.string.rules_selected_count, selected.size),
+                            top = AppSpace.md, bottom = AppSpace.sm,
+                            color = AppColors.TextPrimary, fontWeight = FontWeight.Medium
+                        )
+                        RuleCommandGrid(
+                            buildList {
+                                add(RuleCommandSpec(selectAllLabel, AppIcons.CheckCircle, enabled = allIds.isNotEmpty()) {
+                                    selected = if (allSelected) emptySet() else allIds
+                                })
+                                add(RuleCommandSpec(exportSelectedLabel, AppIcons.UploadSimple, enabled = selected.isNotEmpty()) {
+                                    onExportSelected(selected)
+                                })
+                                if (selected.isNotEmpty()) addAll(extraSelectionCommands(selected))
+                                add(RuleCommandSpec(deleteSelectedLabel, AppIcons.TrashSimple,
+                                    enabled = selected.isNotEmpty(), destructive = true) {
+                                    pendingDelete = selected
+                                })
+                            }
+                        )
                     }
-                }, AppDialogActionRole.Destructive),
-                AppDialogAction(stringResource(R.string.cancel), { pendingDelete = emptySet() }, AppDialogActionRole.Cancel)
-            )
-        )
-    }
+                }
+            }
+
+            if (allIds.isEmpty()) item("rule-empty") {
+                Column {
+                    Spacer(Modifier.height(AppSpace.md))
+                    DetailCard {
+                        Text(
+                            stringResource(R.string.rules_empty),
+                            color = AppColors.TextSecondary,
+                            fontSize = AppType.BodySmall,
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = AppSpace.md, vertical = 18.dp)
+                        )
+                    }
+                }
+            }
+            groups.forEachIndexed { groupIndex, group ->
+                val order = groupOrders[groupIndex]
+                if (order.isEmpty()) return@forEachIndexed
+                item("rule-group:$groupIndex") {
+                    if (group.title != null) {
+                        RuleOutsideText(group.title, top = AppSpace.md, bottom = AppSpace.sm, fontWeight = FontWeight.Medium)
+                    } else {
+                        Spacer(Modifier.height(AppSpace.md))
+                    }
+                }
+                val preview = drag.draftOrder ?: pendingOrder
+                val visibleOrder = preview?.takeIf { it.size == order.size && it.toSet() == order.toSet() } ?: order
+                items(visibleOrder, key = { "rule:$it" }) { id ->
+                    val rule = byId.getValue(id)
+                    val reorderable = order.size > 1
+                    val gesture = if (reorderable && canDrag) Modifier.pointerInput(drag, order, haptic, motion) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                if (drag.start(id, order)) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDragCancel = { if (drag.draggedItem == id) drag.cancel() },
+                            onDragEnd = {
+                                if (drag.draggedItem == id) {
+                                    drag.finish(motion)?.let { saveDrop(id, order, it) }
+                                }
+                            }
+                        ) { change, amount ->
+                            if (drag.draggedItem == id) {
+                                change.consume()
+                                drag.dragBy(amount.y)
+                            }
+                        }
+                    } else Modifier
+                    val moveActions = if (canDrag && drag.draggedItem == null) {
+                        val index = order.indexOf(id)
+                        buildList {
+                            fun addMove(label: String, delta: Int) {
+                                add(CustomAccessibilityAction(label) {
+                                    saveOrder(id, order, order.moveRule(id, delta) { it })
+                                    true
+                                })
+                            }
+                            if (index > 0) addMove(moveUpLabel, -1)
+                            if (index < order.lastIndex) addMove(moveDownLabel, 1)
+                        }
+                    } else emptyList()
+                    GroupedCard(modifier = reorderableItemMotion(id, drag, motion).padding(vertical = 4.dp)) {
+                        ManagedRuleRow(
+                            rule = rule,
+                            selecting = selecting,
+                            selected = rule.id in selected,
+                            dragGesture = gesture,
+                            showDragHandle = reorderable,
+                            moveActions = moveActions,
+                            onClick = {
+                                if (selecting) {
+                                    selected = if (rule.id in selected) selected - rule.id else selected + rule.id
+                                } else onEdit(rule.id)
+                            },
+                            onDelete = { pendingDelete = setOf(rule.id) }
+                        )
+                    }
+                }
+            }
+            if (footer != null) item("rule-notice") { RuleOutsideText(footer, top = AppSpace.sm, bottom = 0.dp) }
+            item("rule-bottom-space") { Spacer(Modifier.height(AppSpace.xl)) }
+        }
+    ) {}
 }
 
 internal class RuleCommandSpec(
@@ -341,7 +444,7 @@ internal fun RuleCommandGrid(commands: List<RuleCommandSpec>) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         commands.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassActionRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { command -> RuleCommand(command, Modifier.weight(1f)) }
             }
         }
@@ -370,21 +473,24 @@ private fun ManagedRuleRow(
     rule: ManagedRule,
     selecting: Boolean,
     selected: Boolean,
+    dragGesture: Modifier,
+    showDragHandle: Boolean,
+    moveActions: List<CustomAccessibilityAction>,
     onClick: () -> Unit,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onMove: (Int) -> Unit,
     onDelete: () -> Unit
 ) {
     var menuVisible by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).then(dragGesture),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             Modifier.weight(1f).heightIn(min = 56.dp)
                 .lumiRowClickable(role = if (selecting) Role.Checkbox else Role.Button, onClick = onClick)
-                .semantics { if (selecting) toggleableState = ToggleableState(selected) }
+                .semantics {
+                    if (selecting) toggleableState = ToggleableState(selected)
+                    customActions = moveActions
+                }
                 .padding(horizontal = AppSpace.md, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -407,6 +513,14 @@ private fun ManagedRuleRow(
                 }
             }
         }
+        if (showDragHandle) {
+            Icon(
+                AppIcons.List,
+                contentDescription = stringResource(R.string.pur_drag),
+                modifier = Modifier.padding(horizontal = 12.dp).size(20.dp),
+                tint = AppColors.TextSecondary
+            )
+        }
         if (!selecting) {
             Box(Modifier.padding(end = AppSpace.xs)) {
                 IconButton(onClick = { menuVisible = true }) {
@@ -417,14 +531,6 @@ private fun ManagedRuleRow(
                     DropdownMenuItem(text = { Text(stringResource(R.string.edit)) }, onClick = {
                         menuVisible = false
                         onClick()
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.move_up)) }, enabled = canMoveUp, onClick = {
-                        menuVisible = false
-                        onMove(-1)
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.move_down)) }, enabled = canMoveDown, onClick = {
-                        menuVisible = false
-                        onMove(1)
                     })
                     DropdownMenuItem(text = { Text(stringResource(R.string.delete), color = AppColors.Destructive) }, onClick = {
                         menuVisible = false
@@ -496,9 +602,9 @@ private fun ReplacementRule.toManaged(): ManagedRule {
 // ─── 目录规则 ────────────────────────────────────────────────
 
 @Composable
-internal fun TxtTocRulesManagementDetail(viewModel: SettingsViewModel) {
+internal fun TxtTocRulesManagementPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val model = com.huangder.lumibooks.ui.discovery()
-    androidx.compose.runtime.LaunchedEffect(Unit) { model.read("toc") }
+    androidx.compose.runtime.LaunchedEffect(Unit) { model.read(NewFeature.TOC) }
     val context = LocalContext.current
     val custom by viewModel.txtTocCustomRules.collectAsState(initial = emptyList())
     val compat by viewModel.txtTocThirdPartyRules.collectAsState(initial = emptyList())
@@ -530,7 +636,9 @@ internal fun TxtTocRulesManagementDetail(viewModel: SettingsViewModel) {
     fun TxtTocRule.toManaged() = ManagedRule(
         managementId, name, chapterRegex + if (hasIgnoredScript) " · $scriptBadge" else ""
     )
-    RuleManagementContent(
+    RuleManagementPage(
+        title = stringResource(R.string.rules_toc),
+        onBack = onBack,
         groups = listOf(
             ManagedRuleGroup(stringResource(R.string.rules_toc_custom_group), custom.map { it.toManaged() }),
             ManagedRuleGroup(stringResource(R.string.rules_toc_compat_group), compat.map { it.toManaged() })
@@ -557,25 +665,24 @@ internal fun TxtTocRulesManagementDetail(viewModel: SettingsViewModel) {
                 }
             }
         )
-    )
-
-    editingRule?.let {
-        TxtTocRuleManagementEditor(it, viewModel::updateTxtTocRule, onDismiss = { editingRule = null })
-    }
-
-    if (compatNoticeVisible && !noticeAcknowledged) {
-        LiquidGlassAlertDialog(
-            onDismissRequest = { compatNoticeVisible = false },
-            titleText = stringResource(R.string.txt_toc_compat_notice_title),
-            text = { Text(stringResource(R.string.txt_toc_compat_notice_body), color = AppColors.TextSecondary) },
-            actions = listOf(
-                AppDialogAction(stringResource(R.string.txt_toc_compat_notice_confirm), {
-                    compatNoticeVisible = false
-                    viewModel.acknowledgeTxtTocCompatNotice()
-                }, AppDialogActionRole.Primary),
-                AppDialogAction(stringResource(R.string.cancel), { compatNoticeVisible = false }, AppDialogActionRole.Cancel)
+    ) {
+        editingRule?.let {
+            TxtTocRuleManagementEditor(it, viewModel::updateTxtTocRule, onDismiss = { editingRule = null })
+        }
+        if (compatNoticeVisible && !noticeAcknowledged) {
+            LiquidGlassAlertDialog(
+                onDismissRequest = { compatNoticeVisible = false },
+                titleText = stringResource(R.string.txt_toc_compat_notice_title),
+                text = { Text(stringResource(R.string.txt_toc_compat_notice_body), color = AppColors.TextSecondary) },
+                actions = listOf(
+                    AppDialogAction(stringResource(R.string.txt_toc_compat_notice_confirm), {
+                        compatNoticeVisible = false
+                        viewModel.acknowledgeTxtTocCompatNotice()
+                    }, AppDialogActionRole.Primary),
+                    AppDialogAction(stringResource(R.string.cancel), { compatNoticeVisible = false }, AppDialogActionRole.Cancel)
+                )
             )
-        )
+        }
     }
 }
 
@@ -589,29 +696,6 @@ internal fun HighlightRulesManagementPage(viewModel: SettingsViewModel, onBack: 
     val scope = rememberCoroutineScope()
     val fonts by viewModel.ruleEditorFonts.collectAsState(initial = emptyList())
     var editingRule by remember { mutableStateOf<HighlightRule?>(null) }
-    DetailPage(
-        title = stringResource(R.string.rules_highlight),
-        onBack = onBack,
-        overlay = {
-            editingRule?.let { rule ->
-                HighlightRuleEditorSheet(
-                    rule = rule,
-                    backdrop = LocalLiquidGlassBackdrop.current,
-                    customFonts = fonts,
-                    onDismiss = { editingRule = null },
-                    onSave = { updated -> scope.launch { saveRuleChange(context) { viewModel.updateHighlightRule(updated) } } }
-                )
-            }
-        }
-    ) {
-        HighlightRulesManagementDetail(viewModel, onEdit = { editingRule = it })
-    }
-}
-
-@Composable
-private fun HighlightRulesManagementDetail(viewModel: SettingsViewModel, onEdit: (HighlightRule) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val rules by viewModel.highlightRules.collectAsState(initial = emptyList())
     var preview by remember { mutableStateOf<Pair<ByteArray, HighlightRuleImportAnalysis>?>(null) }
     val exportJson = rememberRuleExporter("application/json")
@@ -645,14 +729,16 @@ private fun HighlightRulesManagementDetail(viewModel: SettingsViewModel, onEdit:
         }
     }
     val exportSelectedZipLabel = stringResource(R.string.rules_export_selected_zip)
-    RuleManagementContent(
+    RuleManagementPage(
+        title = stringResource(R.string.rules_highlight),
+        onBack = onBack,
         description = stringResource(R.string.rules_highlight_desc),
         groups = listOf(ManagedRuleGroup(null, rules.map(HighlightRule::toManaged))),
         onImport = import,
         onExportAll = { export(null, false) },
         onExportSelected = { export(it, false) },
         onDelete = viewModel::deleteHighlightRules,
-        onEdit = { id -> rules.firstOrNull { it.id == id }?.let(onEdit) },
+        onEdit = { id -> editingRule = rules.firstOrNull { it.id == id } },
         onMove = viewModel::moveHighlightRule,
         footer = stringResource(R.string.highlight_rules_compat_notice),
         extraCommands = listOf(
@@ -662,32 +748,41 @@ private fun HighlightRulesManagementDetail(viewModel: SettingsViewModel, onEdit:
         extraSelectionCommands = { ids ->
             listOf(RuleCommandSpec(exportSelectedZipLabel, AppIcons.Archive) { export(ids, true) })
         }
-    )
-
-    preview?.let { (bytes, analysis) ->
-        LiquidGlassAlertDialog(
-            onDismissRequest = { preview = null },
-            titleText = stringResource(R.string.highlight_rules_import_preview),
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.highlight_rules_import_valid, analysis.supported), color = AppColors.TextPrimary)
-                    Text(stringResource(R.string.highlight_rules_import_duplicate, analysis.duplicates), color = AppColors.TextSecondary)
-                    Text(stringResource(R.string.highlight_rules_import_conflict, analysis.conflicts), color = AppColors.TextSecondary)
-                    Text(stringResource(R.string.highlight_rules_import_unsupported, analysis.unsupported), color = AppColors.TextSecondary)
-                }
-            },
-            actions = listOf(
-                AppDialogAction(stringResource(R.string.highlight_rules_import_keep), {
-                    preview = null
-                    runImport(bytes, false)
-                }),
-                AppDialogAction(stringResource(R.string.highlight_rules_import_replace), {
-                    preview = null
-                    runImport(bytes, true)
-                }, AppDialogActionRole.Secondary),
-                AppDialogAction(stringResource(R.string.cancel), { preview = null }, AppDialogActionRole.Cancel)
+    ) {
+        editingRule?.let { rule ->
+            HighlightRuleEditorSheet(
+                rule = rule,
+                backdrop = LocalLiquidGlassBackdrop.current,
+                customFonts = fonts,
+                onDismiss = { editingRule = null },
+                onSave = { updated -> scope.launch { saveRuleChange(context) { viewModel.updateHighlightRule(updated) } } }
             )
-        )
+        }
+        preview?.let { (bytes, analysis) ->
+            LiquidGlassAlertDialog(
+                onDismissRequest = { preview = null },
+                titleText = stringResource(R.string.highlight_rules_import_preview),
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.highlight_rules_import_valid, analysis.supported), color = AppColors.TextPrimary)
+                        Text(stringResource(R.string.highlight_rules_import_duplicate, analysis.duplicates), color = AppColors.TextSecondary)
+                        Text(stringResource(R.string.highlight_rules_import_conflict, analysis.conflicts), color = AppColors.TextSecondary)
+                        Text(stringResource(R.string.highlight_rules_import_unsupported, analysis.unsupported), color = AppColors.TextSecondary)
+                    }
+                },
+                actions = listOf(
+                    AppDialogAction(stringResource(R.string.highlight_rules_import_keep), {
+                        preview = null
+                        runImport(bytes, false)
+                    }),
+                    AppDialogAction(stringResource(R.string.highlight_rules_import_replace), {
+                        preview = null
+                        runImport(bytes, true)
+                    }, AppDialogActionRole.Secondary),
+                    AppDialogAction(stringResource(R.string.cancel), { preview = null }, AppDialogActionRole.Cancel)
+                )
+            )
+        }
     }
 }
 

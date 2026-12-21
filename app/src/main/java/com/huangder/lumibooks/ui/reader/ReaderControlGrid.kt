@@ -1,5 +1,9 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
 import com.huangder.lumibooks.domain.model.ReaderLayoutTarget
 import androidx.compose.animation.core.Animatable
 import com.huangder.lumibooks.ui.theme.usesFlatLumiChrome
@@ -326,7 +330,12 @@ private fun ReaderButtonModule(
     }
     val tint = if (active && !expressive && control != ReaderControl.TOGGLE_NIGHT) AppColors.Accent else contentColor
     val label = stringResource(control.labelRes())
-    val action = onClick ?: { binding.perform(control) }
+    val feature = NewFeature.FOREIGN_LANGUAGE.takeIf { control == ReaderControl.FOREIGN_LANGUAGE_MODE && onClick == null }
+    val discovery = feature?.let { discovery() }
+    val action = onClick ?: {
+        feature?.let { discovery?.read(it) }
+        binding.perform(control)
+    }
     LiquidGlassSurface(
         role = AppSurfaceRole.Control,
         controlEdge = true,
@@ -400,6 +409,7 @@ private fun ReaderButtonModule(
                     }
                 }
             }
+            feature?.let { FeatureMark(it, Modifier.align(Alignment.TopEnd).padding(4.dp), dot = true) }
         }
     }
 }
@@ -651,6 +661,7 @@ internal fun ReaderCustomTopBar(
                     LiquidGlassMenuItem(
                         label = moreLabels[index],
                         icon = control.icon(latestBinding.isActive(control)),
+                        newFeature = NewFeature.FOREIGN_LANGUAGE.takeIf { control == ReaderControl.FOREIGN_LANGUAGE_MODE },
                         selectedState = if (control.isToggle) ({ latestBinding.isActive(control) }) else null,
                         onClick = { latestBinding.perform(control) }
                     )
@@ -658,7 +669,7 @@ internal fun ReaderCustomTopBar(
             }
             binding.onCustomize?.let { customize ->
                 add(LiquidGlassMenuItem(customizeLabel, AppIcons.SquaresFour,
-                    dividerBefore = moreControls.isNotEmpty(), onClick = customize))
+                    dividerBefore = moreControls.isNotEmpty(), newFeature = NewFeature.READER_CONTROLS, onClick = customize))
             }
         }
         menuHost.toggle(

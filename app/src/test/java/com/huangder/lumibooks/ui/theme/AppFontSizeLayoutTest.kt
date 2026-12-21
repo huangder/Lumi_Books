@@ -69,7 +69,8 @@ class AppFontSizeLayoutTest {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, current.systemScale)) {
                 EBookReaderTheme(appFontSize = current.size, appTheme = current.theme,
                     darkTheme = current.dark, dynamicColor = current.theme == "material3",
-                    eInkMode = current.ink, motionPreference = MotionPreference.REDUCED) {
+                    eInkMode = current.ink, motionPreference = MotionPreference.REDUCED,
+                    showBottomBarLabels = true) {
                     // Exercise both shared-button branches even on software-only rendering hosts.
                     CompositionLocalProvider(LocalAppTheme provides if (current.ink) "lumi" else current.theme) {
                         Column(Modifier.fillMaxSize().background(AppColors.PageBg)) {

@@ -5,6 +5,7 @@ import androidx.webkit.WebViewAssetLoader
 import com.huangder.lumibooks.replacement.ReplacementProgram
 import com.huangder.lumibooks.replacement.ReplacementResult
 import com.huangder.lumibooks.replacement.applyReplacementRules
+import com.huangder.lumibooks.util.ReaderFontFileFormat
 import com.huangder.lumibooks.util.parser.MobiParser
 import org.jsoup.nodes.Document
 import java.io.ByteArrayInputStream
@@ -161,9 +162,9 @@ class MobiRenderSession internal constructor(
         val file = filePath?.takeIf(String::isNotBlank)?.let(::File) ?: return null
         val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return null
         if (!canonical.isFile || canonical.length() <= 0L || canonical.length() > MAX_READER_FONT_BYTES) return null
-        val extension = canonical.extension.lowercase().takeIf { it in READER_FONT_EXTENSIONS } ?: "ttf"
         val canonicalPath = canonical.path
         val key = readerFontKeysByPath.getOrPut(canonicalPath) {
+            val extension = ReaderFontFileFormat.detect(canonical)?.extension ?: "ttf"
             UUID.randomUUID().toString() + "." + extension
         }
         readerFontFiles[key] = canonical
@@ -212,12 +213,7 @@ class MobiRenderSession internal constructor(
         ) {
             return null
         }
-        val mimeType = when (canonical.extension.lowercase()) {
-            "otf" -> "font/otf"
-            "woff" -> "font/woff"
-            "woff2" -> "font/woff2"
-            else -> "font/ttf"
-        }
+        val mimeType = ReaderFontFileFormat.mimeTypeForExtension(requestedPath.substringAfterLast('.'))
         return WebResourceResponse(mimeType, null, FileInputStream(canonical)).apply {
             responseHeaders = mapOf(
                 "Cache-Control" to "private, max-age=3600",
@@ -387,7 +383,6 @@ class MobiRenderSession internal constructor(
         const val ASSET_DOMAIN = BookRenderSession.ASSET_DOMAIN
         private const val MAX_RESOURCE_BYTES = 64 * 1024 * 1024
         private const val MAX_READER_FONT_BYTES = 64L * 1024L * 1024L
-        private val READER_FONT_EXTENSIONS = setOf("ttf", "otf", "woff", "woff2")
         private val RESPONSE_HEADERS = mapOf(
             "Content-Security-Policy" to
                 "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +

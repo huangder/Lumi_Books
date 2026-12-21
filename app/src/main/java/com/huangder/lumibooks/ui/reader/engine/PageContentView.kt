@@ -456,41 +456,24 @@ class PageContentView(context: Context) : FrameLayout(context) {
         (textView as? RoundedHighlightTextView)?.readerForceLastLineJustification = justifyLastLine
         justifiedView.justifyLastLine = justifyLastLine
 
-        val subText = fullText.subSequence(actualStart, endChar)
-
-        // 简繁转换（在切片后、应用高亮前）
-        // 🔥 使用 convertPreservingSpans 保留所有 span（ImageSpan/LeadingMarginSpan 等）
-        val pageText = if (chineseMode != "original") {
-            com.huangder.lumibooks.util.ChineseConverter.convertPreservingSpans(subText, chineseMode)
+        // Slice directly into the editable page. subSequence on a styled chapter
+        // would copy every bionic and rule span into an intermediate builder.
+        val spannable = if (chineseMode == "original") {
+            SpannableStringBuilder(fullText, actualStart, endChar)
         } else {
-            subText
+            SpannableStringBuilder(com.huangder.lumibooks.util.ChineseConverter.convertPreservingSpans(
+                fullText.subSequence(actualStart, endChar), chineseMode
+            ))
         }
-
-        // 🔥 保留 span：直接用 SpannableStringBuilder(Spanned) 保留所有 span（含 ImageSpan）
-        // toString() 会把 ImageSpan 变成 U+FFFC "obj" 字符，图片丢失
-        val spannable = if (pageText is android.text.Spanned) {
-            SpannableStringBuilder(pageText)
-        } else {
-            SpannableStringBuilder(pageText)
-        }
-        if (subText is android.text.Spanned) {
-            // SpannableStringBuilder(pageText) 已复制原段落的 LeadingMarginSpan。
-            // 必须先移除，再按页面是否从段落中间开始重新挂载。
-            spannable.getSpans(0, spannable.length, android.text.style.LeadingMarginSpan::class.java)
-                .forEach(spannable::removeSpan)
-            spannable.getSpans(
-                0,
-                spannable.length,
-                com.huangder.lumibooks.util.parser.EpubParser.ParagraphLineHeightSpan::class.java
-            ).forEach(spannable::removeSpan)
-
+        if (fullText is Spanned) {
             // 恢复 LeadingMarginSpan（首行缩进）
             // 如果页面从段落中间开始（前一个字符不是 \n），跳过开头到第一个 \n 的缩进
             val startsMidParagraph = pageStartsMidParagraph(fullText, actualStart)
-            val lms = subText.getSpans(0, subText.length, android.text.style.LeadingMarginSpan::class.java)
+            val lms = spannable.getSpans(0, spannable.length, android.text.style.LeadingMarginSpan::class.java)
             for (lm in lms) {
-                val start = subText.getSpanStart(lm).coerceIn(0, spannable.length)
-                val end = subText.getSpanEnd(lm).coerceIn(0, spannable.length)
+                val start = spannable.getSpanStart(lm)
+                val end = spannable.getSpanEnd(lm)
+                spannable.removeSpan(lm)
                 if (start < end) {
                     if (startsMidParagraph && start == 0) {
                         // 段落跨页续行：去掉开头到第一个 \n 的缩进
@@ -505,10 +488,11 @@ class PageContentView(context: Context) : FrameLayout(context) {
                 }
             }
             // 恢复 ParagraphLineHeightSpan（段间距）
-            val lhs = subText.getSpans(0, subText.length, com.huangder.lumibooks.util.parser.EpubParser.ParagraphLineHeightSpan::class.java)
+            val lhs = spannable.getSpans(0, spannable.length, com.huangder.lumibooks.util.parser.EpubParser.ParagraphLineHeightSpan::class.java)
             for (lh in lhs) {
-                val start = subText.getSpanStart(lh).coerceIn(0, spannable.length)
-                val end = subText.getSpanEnd(lh).coerceIn(0, spannable.length)
+                val start = spannable.getSpanStart(lh)
+                val end = spannable.getSpanEnd(lh)
+                spannable.removeSpan(lh)
                 val coversOnlySpacerLine = start < end &&
                     (start until end).all { index ->
                         spannable[index] == '\n' || spannable[index] == '\r'

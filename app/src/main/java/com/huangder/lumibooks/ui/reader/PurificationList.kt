@@ -1,5 +1,8 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.NewFeature
+
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.TransformOrigin
@@ -42,7 +45,7 @@ internal fun PurificationList(
     edit: (ReplacementRule) -> Unit, export: (Set<String>) -> Unit
 ) {
     val discovery = com.huangder.lumibooks.ui.discovery()
-    LaunchedEffect(Unit) { discovery.read("cleanup") }
+    LaunchedEffect(Unit) { discovery.read(NewFeature.CLEANUP) }
     var folded by remember { mutableStateOf(emptySet<String>()) }
     val byGroup = remember(state.rules) { state.rules.groupBy { it.group } }
     Column(Modifier.fillMaxWidth()) {
@@ -105,7 +108,7 @@ private enum class RulePrompt { GROUP, MOVE, DELETE }
 internal fun PurificationPage(state: BookReplacementRules, back: () -> Unit, change: ChangeRules,
     edit: (ReplacementRule) -> Unit, export: (Set<String>) -> Unit, commands: @Composable (RuleCommandSpec) -> Unit) {
     val discovery = com.huangder.lumibooks.ui.discovery()
-    LaunchedEffect(Unit) { discovery.read("cleanup") }
+    LaunchedEffect(Unit) { discovery.read(NewFeature.CLEANUP) }
     val list = rememberLazyListState()
     val groupDrag = rememberLazyListReorderState<String>(list) { "group:$it" }
     val childDrag = rememberLazyListReorderState<String>(list) { it }
@@ -261,7 +264,7 @@ internal fun PurificationPage(state: BookReplacementRules, back: () -> Unit, cha
                         val size = 44.dp
                         val labelWidth = ((maxWidth - size * 3 - gap * 4) / 2).coerceAtLeast(68.dp)
                         val labelButton = Modifier.widthIn(min = labelWidth).heightIn(min = size)
-                        Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
+                        GlassActionRow(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                             verticalAlignment = Alignment.CenterVertically) {
                             val all = selection == byId.keys

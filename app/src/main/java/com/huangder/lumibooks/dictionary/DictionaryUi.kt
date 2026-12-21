@@ -1,5 +1,9 @@
 package com.huangder.lumibooks.dictionary
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -188,10 +192,19 @@ internal fun DictionaryManagementButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    newFeature: NewFeature? = null
 ) {
-    LiquidGlassButton(onClick = onClick, modifier = modifier, enabled = enabled) {
-        Text(label, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+    val discovery = newFeature?.let { discovery() }
+    LiquidGlassButton(onClick = {
+        newFeature?.let { discovery?.read(it) }
+        onClick()
+    }, modifier = modifier, enabled = enabled) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Text(label, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false))
+            newFeature?.let { FeatureMark(it, Modifier.padding(start = 4.dp), dot = true) }
+        }
     }
 }
 

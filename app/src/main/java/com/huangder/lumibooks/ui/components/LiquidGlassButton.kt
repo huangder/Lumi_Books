@@ -70,16 +70,23 @@ fun LiquidGlassButton(
         return
     }
 
+    // Card and gray fills are solid-theme defaults. Keep explicit foreground
+    // contrast and semantic colors intact when switching to floating glass.
+    val neutral = (tintedColor == AppColors.CardBg || tintedColor == AppColors.BgGray) &&
+        (contentColor == AppColors.TextPrimary || contentColor == AppColors.TextSecondary ||
+            contentColor == AppColors.Destructive)
+    val glassTint = tintedColor.takeUnless { neutral }
     LiquidGlassSurface(
+        floatingGlass = FloatingGlass.Filter,
         controlEdge = true,
         shape = shape,
-        fallbackColor = tintedColor ?: AppColors.CardBg,
-        contentScrimColor = if (tintedColor == null) {
+        fallbackColor = glassTint ?: AppColors.CardBg,
+        contentScrimColor = if (glassTint == null) {
             AppColors.CardBg.copy(alpha = 0.24f)
         } else {
             Color.Transparent
         },
-        tintColor = tintedColor,
+        tintColor = glassTint,
         enabled = enabled,
         onClick = onClick,
         decorationModifier = decorationModifier ?: Modifier,

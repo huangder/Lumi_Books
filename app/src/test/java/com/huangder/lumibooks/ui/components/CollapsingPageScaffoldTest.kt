@@ -20,6 +20,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.huangder.lumibooks.ui.theme.EBookReaderTheme
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.MotionPreference
@@ -109,6 +110,40 @@ class CollapsingPageScaffoldTest {
         page()
         compose.onNodeWithTag("rows").performScrollToIndex(50)
         compose.runOnIdle { assertEquals(0f, state.progress, 0.001f) }
+    }
+
+    @Test fun documentMovesWithoutResizingOrSamplingTheNativeSurface() {
+        var sampled = true
+        compose.setContent {
+            EBookReaderTheme(appTheme = "lumi", motionPreference = MotionPreference.REDUCED) {
+                CompositionLocalProvider(
+                    LocalAppTheme provides "liquid_glass",
+                    LocalLiquidGlassCapability provides LiquidGlassCapability(true, false)
+                ) {
+                    state = rememberCollapsingPageState()
+                    CollapsingPageScaffold("Privacy", {}, state = state, nativeSurfaceContent = true,
+                        actions = { sampled = LocalLiquidGlassBackdrop.current != null }) {
+                        AndroidView(
+                            factory = { context -> View(context).also { view = it } },
+                            modifier = Modifier.fillMaxSize().testTag("document")
+                        )
+                    }
+                }
+            }
+        }
+        val document = compose.onNodeWithTag("document")
+        val expanded = document.getUnclippedBoundsInRoot()
+        val height = compose.runOnIdle { view.height }
+        assertTrue(height > 0)
+        for (progress in listOf(.25f, .5f, 1f, .5f, 0f)) {
+            compose.runOnIdle { state.consumeDelta((state.progress - progress) * state.titleHeightPx) }
+            val bounds = document.getUnclippedBoundsInRoot()
+            compose.runOnIdle {
+                assertFalse(sampled)
+                assertEquals(height, view.height)
+                assertEquals(expanded.top.value - progress * state.titleHeightPx, bounds.top.value, 1f)
+            }
+        }
     }
 
     @Test fun toolbarActionsHaveSeparateTouchTargetsWithVisibleSpace() {

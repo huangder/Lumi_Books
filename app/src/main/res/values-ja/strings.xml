@@ -472,6 +472,7 @@
     <string name="reader_corner_content_global_page_number">全体ページ番号</string>
     <string name="reader_corner_content_battery_inside">電池（残量を内側に表示）</string>
     <string name="reader_corner_content_battery">電池（残量を外側に表示）</string>
+    <string name="reader_corner_content_battery_mono">電池（単色）</string>
     <string name="reader_corner_content_time">時刻</string>
     <string name="search_placeholder">キーワードを入力</string>
     <string name="search_results_found">%d件見つかりました</string>

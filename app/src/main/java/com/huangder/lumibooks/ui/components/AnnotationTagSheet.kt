@@ -314,7 +314,7 @@ fun AnnotationTagSheet(
                 }
                 }
                 Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassActionRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LiquidGlassTextButton(stringResource(R.string.cancel), close, Modifier.weight(1f),
                         enabled = pendingSave == null && !isCreating && !isClosing)
                     LiquidGlassTextButton(

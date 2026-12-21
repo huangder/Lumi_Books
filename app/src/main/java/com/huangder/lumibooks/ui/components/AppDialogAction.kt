@@ -86,7 +86,7 @@ internal fun AppDialogActions(actions: List<AppDialogAction>) {
                 ordered.forEach { AppDialogActionButton(it, Modifier.fillMaxWidth()) }
             }
         } else {
-            Row(Modifier.fillMaxWidth().testTag("dialog_actions_horizontal"), horizontalArrangement = Arrangement.spacedBy(AppPresentation.ActionGap)) {
+            GlassActionRow(Modifier.fillMaxWidth().testTag("dialog_actions_horizontal"), horizontalArrangement = Arrangement.spacedBy(AppPresentation.ActionGap)) {
                 ordered.forEach { AppDialogActionButton(it, Modifier.weight(1f)) }
             }
         }

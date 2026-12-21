@@ -19,6 +19,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -30,6 +31,24 @@ import kotlin.system.measureNanoTime
 class BionicReaderRenderingTest {
     private val sample = "The office, suddenly silent, felt different. Don't forget the coffee: " +
         "a fine afternoon awaits. An efficient reader can select every word.\n"
+
+    @Test fun pageSliceKeepsBionicAndRuleSpansWithoutEditingTheChapter() {
+        val chapter = SpannableStringBuilder(BionicReadingFormatter.format(sample.repeat(2), true))
+        val start = sample.length
+        val rule = ForegroundColorSpan(Color.RED)
+        chapter.setSpan(rule, start - 2, start + 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val page = PageContentView(RuntimeEnvironment.getApplication())
+        page.setPageContent(chapter, start, chapter.length, listOf(Triple(start + 4, start + 10, Color.YELLOW)))
+        val text = page.textView.text as Spanned
+        assertEquals(0, text.getSpanStart(rule))
+        assertEquals(8, text.getSpanEnd(rule))
+        assertTrue(text.getSpans(0, 3, StyleSpan::class.java).isNotEmpty())
+        val mark = text.getSpans(0, text.length, ReaderHighlightSpan::class.java).single()
+        assertEquals(4, text.getSpanStart(mark))
+        assertEquals(10, text.getSpanEnd(mark))
+        assertEquals(-1, chapter.getSpanStart(mark))
+        assertEquals(start - 2, chapter.getSpanStart(rule))
+    }
 
     @Test fun bionicPrefixesKeepPlatformShapingAndExistingStyles() {
         for (raw in listOf(sample, "office affinity AV Cafe\u0301 nai\u0308ve")) {

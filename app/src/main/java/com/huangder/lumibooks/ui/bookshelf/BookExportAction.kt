@@ -1,5 +1,8 @@
 package com.huangder.lumibooks.ui.bookshelf
 
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
@@ -64,6 +67,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun rememberBookExportAction(): (List<Book>) -> Unit {
     val viewModel: BookExportViewModel = hiltViewModel()
+    val discovery = discovery()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val launcher = rememberLauncherForActivityResult(
@@ -81,7 +85,10 @@ internal fun rememberBookExportAction(): (List<Book>) -> Unit {
             }
         )
     }
-    return viewModel::requestDestination
+    return { books ->
+        discovery.read(NewFeature.BOOK_EXPORT)
+        viewModel.requestDestination(books)
+    }
 }
 
 @Composable

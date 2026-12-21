@@ -1,5 +1,9 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -137,6 +141,7 @@ internal class NoteDraft(private val context: Context, private val original: Not
 
 @Composable
 internal fun NoteTools(draft: NoteDraft, forceSolid: Boolean = false, onTags: () -> Unit) {
+    val discovery = discovery()
     val motion = LocalMotionEnabled.current && !LocalEInkMode.current
     val glass = LocalAppTheme.current == "liquid_glass" && !forceSolid && !LocalEInkMode.current
     val rotation = animateFloatAsState(
@@ -164,7 +169,8 @@ internal fun NoteTools(draft: NoteDraft, forceSolid: Boolean = false, onTags: ()
         draft.expanded = false
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        @Composable fun RowScope.action(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, active: Boolean = false, click: () -> Unit) {
+        @Composable fun RowScope.action(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+            active: Boolean = false, newFeature: NewFeature? = null, click: () -> Unit) {
             val fill = if (active) AppColors.Accent.copy(alpha = .12f) else AppColors.BgGray
             LiquidGlassSurface(
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
@@ -184,6 +190,7 @@ internal fun NoteTools(draft: NoteDraft, forceSolid: Boolean = false, onTags: ()
                         color = ink, fontSize = AppType.BodySmall)
                     if (icon == AppIcons.CaretDown) Icon(icon, null, Modifier.size(13.dp)
                         .graphicsLayer { rotationZ = rotation.value }, tint = ink)
+                    newFeature?.let { FeatureMark(it, dot = true) }
                 }
             }
         }
@@ -193,7 +200,8 @@ internal fun NoteTools(draft: NoteDraft, forceSolid: Boolean = false, onTags: ()
             collapse()
             draft.expanded = open
         }
-        action(stringResource(R.string.note_tool_photos), AppIcons.Image) {
+        action(stringResource(R.string.note_tool_photos), AppIcons.Image, newFeature = NewFeature.NOTE_PHOTOS) {
+            discovery.read(NewFeature.NOTE_PHOTOS)
             collapse()
             if (draft.photos.size >= NotePhotos.LIMIT) Toast.makeText(context, R.string.note_tool_limit, Toast.LENGTH_SHORT).show()
             else picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))

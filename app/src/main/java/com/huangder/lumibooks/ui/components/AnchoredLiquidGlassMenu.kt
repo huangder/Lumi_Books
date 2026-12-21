@@ -1,4 +1,8 @@
 package com.huangder.lumibooks.ui.components
+
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
 import com.huangder.lumibooks.ui.theme.LocalReduceTransparency
 import android.os.Build
 import androidx.activity.OnBackPressedCallback
@@ -152,6 +156,7 @@ data class LiquidGlassMenuItem(
     val subtitle: String? = null,
     val submenuItems: List<LiquidGlassMenuItem> = emptyList(),
     val enabled: Boolean = true,
+    val newFeature: NewFeature? = null,
     val onClick: () -> Unit = {}
 ) {
     fun isSelected(): Boolean = selectedState?.invoke() ?: selected
@@ -919,6 +924,7 @@ private fun LiquidGlassMenuRow(
     val itemSelected = item.isSelected()
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
+    val discovery = item.newFeature?.let { discovery() }
     val itemColor = when {
         item.destructive -> AppColors.Destructive
         !isLiquidGlass && itemSelected -> AppColors.Accent
@@ -937,7 +943,10 @@ private fun LiquidGlassMenuRow(
                 enabled = enabled && item.enabled,
                 indication = null,
                 interactionSource = interactions,
-                onClick = onClick
+                onClick = {
+                    item.newFeature?.let { discovery?.read(it) }
+                    onClick()
+                }
             )
             .padding(horizontal = if (tabShortcut) 16.dp else 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -970,6 +979,7 @@ private fun LiquidGlassMenuRow(
                     fontSize = AppType.Caption2, lineHeight = 16.sp)
             }
         }
+        item.newFeature?.let { FeatureMark(it, Modifier.padding(end = 4.dp)) }
         if (item.submenuItems.isNotEmpty()) {
             Icon(
                 directionalIcon(AppIcons.CaretRight, AppIcons.CaretLeft), null,

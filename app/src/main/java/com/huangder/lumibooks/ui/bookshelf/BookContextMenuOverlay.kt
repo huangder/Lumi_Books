@@ -1,4 +1,8 @@
 package com.huangder.lumibooks.ui.bookshelf
+
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
 import com.huangder.lumibooks.ui.icons.AppIcons
 
 import androidx.compose.foundation.background
@@ -490,7 +494,8 @@ private fun MenuActionsPanel(
     val favoriteLabel = if (isFavorite) stringResource(R.string.remove_favorite_short) else stringResource(R.string.favorite)
     val pinLabel = if (isPinned) stringResource(R.string.book_unpin) else stringResource(R.string.book_pin)
     val readStatusLabel = if (isReadingFinished) stringResource(R.string.book_unmark_read) else stringResource(R.string.book_mark_read)
-    data class MenuItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val action: ContextMenuAction)
+    data class MenuItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val action: ContextMenuAction,
+        val newFeature: NewFeature? = null)
     val menuItems = buildList {
         add(MenuItem(stringResource(R.string.book_details), AppIcons.Info, ContextMenuAction.BookDetails))
         add(MenuItem(readStatusLabel, AppIcons.BookOpen, ContextMenuAction.ToggleReadStatus))
@@ -509,10 +514,12 @@ private fun MenuActionsPanel(
             add(MenuItem(stringResource(R.string.add_tag), AppIcons.Tag, ContextMenuAction.Tags))
             add(MenuItem(stringResource(R.string.move_to_folder), AppIcons.FolderSimple, ContextMenuAction.MoveToFolder))
         }
-        if (canPinToSpace) add(MenuItem(stringResource(R.string.space_pin_to_wall), AppIcons.PushPin, ContextMenuAction.PinToSpace))
+        if (canPinToSpace) add(MenuItem(stringResource(R.string.space_pin_to_wall), AppIcons.PushPin, ContextMenuAction.PinToSpace,
+            NewFeature.SPACE_PIN))
         add(MenuItem(stringResource(R.string.bookmarks_notes), AppIcons.Bookmark.regular, ContextMenuAction.BookmarksNotes))
         if (canExport) {
-            add(MenuItem(stringResource(R.string.book_export_action), AppIcons.DownloadSimple, ContextMenuAction.ExportBook))
+            add(MenuItem(stringResource(R.string.book_export_action), AppIcons.DownloadSimple, ContextMenuAction.ExportBook,
+                NewFeature.BOOK_EXPORT))
         }
         add(MenuItem(stringResource(R.string.custom_cover), AppIcons.Image, ContextMenuAction.CustomCover))
         if (hasCustomCover) add(MenuItem(stringResource(R.string.remove_custom_cover), AppIcons.ArrowCounterClockwise, ContextMenuAction.RemoveCustomCover))
@@ -573,6 +580,7 @@ private fun MenuActionsPanel(
                 label = item.label,
                 icon = item.icon,
                 compact = compact,
+                newFeature = item.newFeature,
                 modifier = if (index == 0) Modifier.onSizeChanged { rowHeightPx = it.height } else Modifier,
                 onClick = { onAction(item.action) }
             )
@@ -592,15 +600,20 @@ private fun MenuActionItem(
     alpha: Float = 1f,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
+    newFeature: NewFeature? = null,
     onClick: () -> Unit
 ) {
+    val discovery = newFeature?.let { discovery() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { this.alpha = alpha }
             .clip(AppRoundedCornerShape(AppRadius.sm))
-            .clickable(onClick = onClick)
+            .clickable {
+                newFeature?.let { discovery?.read(it) }
+                onClick()
+            }
             .padding(
                 horizontal = if (compact) 6.dp else 10.dp,
                 vertical = if (compact) 8.dp else 10.dp
@@ -616,7 +629,9 @@ private fun MenuActionItem(
         Text(
             text = label,
             fontSize = AppType.BodySmall,
-            color = AppColors.TextPrimary
+            color = AppColors.TextPrimary,
+            modifier = Modifier.weight(1f, fill = false)
         )
+        newFeature?.let { FeatureMark(it) }
     }
 }

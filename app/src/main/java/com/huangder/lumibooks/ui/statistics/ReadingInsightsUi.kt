@@ -1,5 +1,8 @@
 package com.huangder.lumibooks.ui.statistics
 
+import com.huangder.lumibooks.ui.components.LiquidGlassButton
+import com.huangder.lumibooks.ui.theme.LocalAppTheme
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.components.LumiMorphText
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
@@ -763,14 +766,22 @@ internal class ReadingDayViewModel @Inject constructor(private val repository: R
         primary -> AppColors.OnAccent
         else -> AppColors.TextPrimary
     }
+    val label: @Composable () -> Unit = {
+        if (icon != null) { ControlIcon(icon, null, tint = content, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(text, color = content, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (!eInk && LocalAppTheme.current == "liquid_glass") {
+        LiquidGlassButton(onClick = onClick, modifier = modifier.heightIn(min = 40.dp), enabled = enabled,
+            compact = true, tintedColor = container.takeIf { primary }, contentColor = content) { label() }
+        return
+    }
     Row(modifier.heightIn(min = 40.dp).lumiPressable(interaction, pressedScale = .95f).clip(shape)
         .then(if (eInk && !primary) Modifier.border(1.dp, Color.Black, shape) else Modifier)
         .background(container).graphicsLayer { alpha = if (enabled) 1f else .45f }
         .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center) {
-        if (icon != null) { ControlIcon(icon, null, tint = content, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, color = content, fontSize = AppType.BodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        label()
     }
 }
 
@@ -811,7 +822,7 @@ internal class ReadingDayViewModel @Inject constructor(private val repository: R
                                 if (marks > 0) InsightsPill(stringResource(R.string.insights_marks_count, marks), InsightsHue.Yellow, icon = AppIcons.PencilSimple)
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             InsightsCapsuleButton(stringResource(R.string.book_details), { BookDetailsActivity.start(context, entry.book.id) },
                                 Modifier.weight(1f), icon = AppIcons.BookOpen)
                             InsightsCapsuleButton(stringResource(R.string.insights_check_in), { BookShareActivity.start(context, entry.book.id, date) },

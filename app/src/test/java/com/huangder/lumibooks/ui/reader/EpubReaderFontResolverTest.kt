@@ -3,7 +3,9 @@ package com.huangder.lumibooks.ui.reader
 import android.app.Application
 import android.net.Uri
 import com.huangder.lumibooks.domain.model.CustomFontPreset
+import com.huangder.lumibooks.util.MobiTestFixtures
 import com.huangder.lumibooks.util.epub.EpubRenderSession
+import com.huangder.lumibooks.util.parser.MobiParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -60,6 +62,29 @@ class EpubReaderFontResolverTest {
             val response = requireNotNull(session.assetLoader.shouldInterceptRequest(Uri.parse(prepared.url)))
             assertEquals("font/collection", response.mimeType)
             assertEquals("ttcf", response.data.bufferedReader().use { it.readText() })
+        }
+    }
+
+    @Test fun mobiServesLegacyImportsUsingTheFontSignature() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val font = File(context.cacheDir, "legacy-mobi-font.ttf").apply { writeBytes("wOF2".toByteArray()) }
+        val book = MobiTestFixtures.writeMobiFile(File(context.cacheDir, "font-test.mobi"),
+            listOf("<p>Rule font test</p>".toByteArray()),
+            record0 = MobiTestFixtures.buildRecord0(firstImageIndex = 0, textRecordCount = 1))
+        val parser = MobiParser()
+        try {
+            parser.parse(book.path)
+            parser.openRenderSession().use { session ->
+                val preset = CustomFontPreset("legacy", font.path)
+                val prepared = prepareEpubRuleFonts(context, session, setOf(preset.fontTypeKey), listOf(preset))
+                    .getValue(preset.fontTypeKey)
+                assertTrue(prepared.url.endsWith(".woff2"))
+                val response = requireNotNull(session.assetLoader.shouldInterceptRequest(Uri.parse(prepared.url)))
+                assertEquals("font/woff2", response.mimeType)
+                assertEquals("wOF2", response.data.bufferedReader().use { it.readText() })
+            }
+        } finally {
+            parser.close()
         }
     }
 }

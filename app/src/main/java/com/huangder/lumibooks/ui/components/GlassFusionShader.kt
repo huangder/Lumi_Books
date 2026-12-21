@@ -9,6 +9,8 @@ uniform float4 rightCap;
 uniform float4 optics; // sampled dp, progress, pressed side, drag toward neighbour
 uniform float4 material; // left and right opacity, dark mode, edge lighting
 uniform float2 lens;
+layout(color) uniform half4 leftTint;
+layout(color) uniform half4 rightTint;
 
 float3 capsule(float2 p, float4 box) {
     float2 c = box.xy;
@@ -58,6 +60,9 @@ half4 main(float2 p) {
     float wash = mix(material.y, material.x, h) + max(0.0, -y - 0.16) * 0.065 + max(0.0, y + 0.16) * 0.022;
     float3 tint = mix(float3(1.0), float3(0.145, 0.145, 0.157) + max(-y, 0.0) * 0.07, dark);
     float4 color = mix(float4(base), float4(tint, 1.0), clamp(wash, 0.0, 1.0));
+    // Preserve accent and destructive fills, blending only through the neck.
+    half4 fill = mix(rightTint, leftTint, h);
+    color.rgb = mix(color.rgb, float3(fill.rgb), 0.82 * fill.a);
     float unit = max(dp, 1.0);
     float rim = 1.0 - smoothstep(0.0, 0.48 * unit + aa, depth);
     float spec = max(0.0, dot(n, float2(0.55, -0.835)));

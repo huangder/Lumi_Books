@@ -7,9 +7,12 @@ const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const source = readFileSync(join(__dirname, '../app/src/main/java/com/huangder/lumibooks/util/epub/EpubDocumentTransformer.kt'), 'utf8');
 const css = source.match(/private const val READER_CSS = """([\s\S]*?)"""/)[1];
-const script = [...source.matchAll(/private const val READER_SCRIPT_PART_\w+ = """([\s\S]*?)"""/g)].map(m => m[1]).join('');
+const alignmentSource = readFileSync(join(__dirname, '../app/src/main/java/com/huangder/lumibooks/util/epub/EpubReaderAlignment.kt'), 'utf8');
+const alignment = alignmentSource.match(/EPUB_READER_ALIGNMENT_SCRIPT = """([\s\S]*?)"""/)[1];
+const script = [...source.matchAll(/private const val (READER_SCRIPT_PART_\w+) = """([\s\S]*?)"""/g)]
+  .map(([, name, part]) => part + (name === 'READER_SCRIPT_PART_1' ? alignment : '')).join('');
 
-async function verify(flow, fallback) {
+async function verify(flow, fallback, fontUrl) {
   const check = (ok, message) => { if (!ok) throw Error(message); };
   const settle = () => new Promise(resolve => setTimeout(resolve, 250));
   try {
@@ -57,6 +60,49 @@ async function verify(flow, fallback) {
     window.LumiReader.setHighlights([]);
     await settle();
     check(!document.querySelector('#lumi-highlight-layer').children.length, 'Marks remained after clearing all');
+
+    const configure = (bionicReading, chineseMode = 'original', fontFamily = 'serif') => window.LumiReader.configure({ flow,
+      transition: 'none', fontFamily, bodyFontWeight: 500, bionicReading, chineseMode,
+      chineseSource: '册', chineseTarget: '冊',
+      insets: { top: 0, right: 0, bottom: 0, left: 0 } });
+    configure(true);
+    await settle();
+    const ruleStyle = { fontFamily: 'LumiTestRuleFont', fontWeight: 400, fontUrl,
+      fontWeightDescriptor: '200 900' };
+    const rule = { exact: 'rule text', generatedByRule: true, ruleStyle };
+    window.LumiReader.setHighlights([rule]);
+    await settle();
+    const faces = await document.fonts.load('400 24px "LumiTestRuleFont"', rule.exact);
+    check(faces.length === 1 && faces[0].status === 'loaded', 'Imported font did not load');
+    for (const bionicReading of [true, false, true]) {
+      configure(bionicReading);
+      await settle();
+      const spans = [...target.querySelectorAll('[data-lumi-rule-font]')];
+      check(spans.map(span => span.textContent).join('') === rule.exact,
+        `Font lost part of the match when bionic reading was ${bionicReading}`);
+      check(spans.every(span => getComputedStyle(span).fontFamily.includes(ruleStyle.fontFamily)),
+        `Font cascade changed when bionic reading was ${bionicReading}`);
+      check(spans.every(span => getComputedStyle(span).fontFamily.includes(',')),
+        'Missing glyphs should fall back to the surrounding text font');
+      check(target.textContent === 'before rule text after', 'Changing reader style altered the chapter text');
+      checks++;
+    }
+    const chinese = document.getElementById('chinese');
+    configure(false);
+    window.LumiReader.setHighlights([{ ...rule, exact: '册册' }]);
+    for (const [mode, text] of [['traditional', '翻冊冊看'], ['original', '翻册册看']]) {
+      configure(false, mode);
+      await settle();
+      check(chinese.textContent === text, `Changing Chinese script corrupted the match in ${mode}`);
+      check(chinese.querySelector('[data-lumi-rule-font]')?.textContent === text.slice(1, 3),
+        `Rule font was lost after changing Chinese script to ${mode}`);
+      checks++;
+    }
+    configure(false, 'original', 'monospace');
+    await settle();
+    check(getComputedStyle(chinese.querySelector('[data-lumi-rule-font]')).fontFamily.includes('monospace'),
+      'Changing the body font left the rule with a stale fallback font');
+    checks++;
     document.getElementById('result').textContent = JSON.stringify({ passed: true, checks });
   } catch (error) {
     document.getElementById('result').textContent = JSON.stringify({ passed: false, error: error.message });
@@ -64,17 +110,21 @@ async function verify(flow, fallback) {
 }
 
 const directory = mkdtempSync(join(tmpdir(), 'lumi-epub-rule-styles-'));
+const fontUrl = pathToFileURL(join(__dirname, '../app/src/main/res/font/source_serif4_regular.ttf')).href;
 try {
   let checks = 0;
-  for (const flow of ['paginated', 'scrolled']) for (const fallback of [false, true]) {
-    const file = join(directory, `${flow}-${fallback}.html`);
-    writeFileSync(file, `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style>
+  for (const extension of ['html', 'xhtml']) for (const flow of ['paginated', 'scrolled']) for (const fallback of [false, true]) {
+    const file = join(directory, `${flow}-${fallback}.${extension}`);
+    writeFileSync(file, `<!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8" />
+      <style>/*<![CDATA[*/\n${css}\n/*]]>*/</style>
       <style>body,p,span{font-family:serif!important;font-weight:500!important;font-style:normal!important;color:#123456!important}
       p{font-size:24px;line-height:1.7;margin:0}</style></head><body data-lumi-layout="reflowable">
-      <p id="marked">before rule text after</p><p>manual annotation</p><pre id="result" style="display:none"></pre>
-      <script>${script}</script><script>(${verify.toString()})(${JSON.stringify(flow)},${fallback})</script></body></html>`);
+      <p id="marked">before rule text after</p><p id="chinese">翻册册看</p><p>manual annotation</p><pre id="result" style="display:none"></pre>
+      <script>//<![CDATA[\n${script}\n//]]></script>
+      <script>//<![CDATA[\n(${verify.toString()})(${JSON.stringify(flow)},${fallback},${JSON.stringify(fontUrl)})\n//]]></script></body></html>`);
     const result = spawnSync(process.env.EPUB_PROBE_BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
       '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+      '--allow-file-access-from-files',
       '--user-data-dir=' + join(directory, 'profile'), '--window-size=480,700', '--virtual-time-budget=12000',
       '--dump-dom', pathToFileURL(file).href
     ], { windowsHide: true, encoding: 'utf8', timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
@@ -83,7 +133,7 @@ try {
     const match = result.stdout.match(/<pre id="result"[^>]*>([^<]+)<\/pre>/);
     assert.ok(match, 'Missing browser report');
     const report = JSON.parse(match[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
-    assert.ok(report.passed, `${flow}, fallback ${fallback}: ${report.error}`);
+    assert.ok(report.passed, `${extension}, ${flow}, fallback ${fallback}: ${report.error}`);
     checks += report.checks;
   }
   console.log(`PASS: ${checks} EPUB rule font/disable checks across flows and CSS highlight support.`);

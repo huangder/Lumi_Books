@@ -823,7 +823,12 @@ class MainActivity : ComponentActivity() {
         val startupNavigationAtLaunch: StartupNavigationSnapshot? = LaunchThemeController.startupNavigationSnapshot(this)
         setContent {
             val appTheme by dataStoreManager.appTheme.collectAsState(initial = launchTheme.appTheme)
-            val showBottomBarLabels by dataStoreManager.showBottomBarLabels.collectAsState(initial = true)
+            val showBottomBarLabels by dataStoreManager.showBottomBarLabels.collectAsState(
+                initial = DataStoreManager.DEFAULT_SHOW_BOTTOM_BAR_LABELS
+            )
+            val animateBottomBarIcons by dataStoreManager.animateBottomBarIcons.collectAsState(
+                initial = DataStoreManager.DEFAULT_ANIMATE_BOTTOM_BAR_ICONS
+            )
             val appUiIconStyle by dataStoreManager.appUiIconStyle.collectAsState(initial = AppUiIconStyle.DEFAULT.storedValue)
             // The mirrored value decides this launch; the Application collector refreshes
             // it from DataStore, so a stale mirror is corrected for the next launch.
@@ -947,6 +952,7 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = effectiveAppTheme == "material3",
                 appTheme = appTheme,
                 showBottomBarLabels = showBottomBarLabels,
+                animateBottomBarIcons = animateBottomBarIcons,
                 appUiIconStyle = AppUiIconStyle.fromStoredValue(appUiIconStyle),
                 appAccentColor = appAccentColor,
                 liquidGlassTransparency = liquidGlassTransparency,

@@ -196,6 +196,7 @@ internal class EpubContentWebView(context: android.content.Context) : WebView(co
         private set
     var onAppearanceChanged: (() -> Unit)? = null
     private val visualCommands = mutableMapOf<String, String>()
+    val highlightCommands = EpubHighlightCommands()
 
     fun evaluateVisualUpdate(key: String, script: String) {
         if (released || visualCommands[key] == script) return
@@ -242,6 +243,7 @@ internal class EpubContentWebView(context: android.content.Context) : WebView(co
         documentLifecycle.beginDocument()
         pendingDrawCallbacks.clear()
         visualCommands.clear()
+        highlightCommands.clear()
         appearanceVersion++
         super.loadUrl(url)
     }
@@ -1505,6 +1507,16 @@ internal fun EpubWebViewReaderContent(
                 fun warmPageTarget(): EpubPageTarget? {
                     val current = pageTurnHost.currentPageTarget()
                     val slots = listOf(EpubPageTurnHost.PreloadSlot.PREVIOUS, EpubPageTurnHost.PreloadSlot.NEXT)
+                    // Keep the independent warm view ready for the chapter control even
+                    // while the visible chapter is far from its boundary. The adjacent
+                    // slots continue preparing the pages used by normal page turns.
+                    if (!latestContinuousScroll.value && latestBackgroundPreparationEnabled.value) {
+                        val chapterStart = EpubPageTarget(current.chapterIndex + 1, 0)
+                        if (chapterStart.chapterIndex < session.chapterCount &&
+                            slots.none { pageTurnHost.hasPreparedPage(it, chapterStart) ||
+                                pageTurnHost.preloadTarget(it) == chapterStart }
+                        ) return chapterStart
+                    }
                     if (latestPageTransition.value == "curl" && !latestContinuousScroll.value) {
                         val ahead = warmAheadSlot()
                         val view = pageTurnHost.preloadView(ahead)
@@ -2183,7 +2195,6 @@ internal fun EpubWebViewReaderContent(
                     if (pageTurnHost.released) return
                     if (navigationInFlight?.request == request) return
                     pageTurnHost.removeCallbacks(warmWork)
-                    pageTurnHost.discardWarmPage()
                     pageTurnHost.cancelPendingInput("nav_start")
                     navigationInFlight?.let {
                         cancelNavigation(it.request.operationId, replaced = true)
@@ -2217,7 +2228,7 @@ internal fun EpubWebViewReaderContent(
                         epubDocumentMessageMatches(activeView.url, session.chapterUrl(request.targetChapterIndex)) &&
                         activeLifecycle.isStable(activeLifecycle.configurationGeneration, activeLifecycle.layoutRevision)
                     val inPlace = !request.requiresStaging(loadedChapter.value, activeDocumentReady)
-                    val slot = if (inPlace) {
+                    var slot = if (inPlace) {
                         null
                     } else {
                         listOf(
@@ -2231,14 +2242,24 @@ internal fun EpubWebViewReaderContent(
                                     candidateView.url,
                                     session.chapterUrl(request.targetChapterIndex)
                                 )
-                        } ?: EpubPageTurnHost.PreloadSlot.NEXT
+                        }
                     }
-                    val view = if (slot == null) activeView else pageTurnHost.ensurePreloadView(slot) ?: return
-                    val generation = ++nextPreloadGeneration
                     val requestedTarget = EpubPageTarget(
                         request.targetChapterIndex,
                         request.destination.requestedPageIndex()
                     )
+                    if (slot == null && !inPlace &&
+                        adoptMatchingWarmPage(EpubPageTurnHost.PreloadSlot.NEXT, requestedTarget)
+                    ) {
+                        slot = EpubPageTurnHost.PreloadSlot.NEXT
+                    }
+                    if (!inPlace && slot == null) {
+                        pageTurnHost.discardWarmPage()
+                        slot = EpubPageTurnHost.PreloadSlot.NEXT
+                    }
+                    val view = if (inPlace) activeView
+                        else pageTurnHost.ensurePreloadView(requireNotNull(slot)) ?: return
+                    val generation = ++nextPreloadGeneration
                     val expectedUrl = session.chapterUrl(request.targetChapterIndex).substringBefore('#')
                     val inFlight = EpubNavigationInFlight(
                         request = request,
@@ -4438,11 +4459,7 @@ internal fun configureReader(
             append(");")
         }
         if (notes != null) {
-            append("window.LumiReader.setHighlights(")
-            append(highlightsJson(notes, ruleFonts).toString())
-            append(",")
-            append(annotationGeometryJson(annotationStyle).toString())
-            append(");")
+            append(view.highlightCommands.script(notes, ruleFonts, annotationStyle))
         }
         // Foreign-language glosses; the JS side skips unchanged input.
         append(ReaderGlossBridge.script.value)
@@ -4567,16 +4584,40 @@ internal suspend fun requestPageText(
     }
 }
 
+/** One command per document. A promoted page can receive several identical updates
+ * before and after its first draw. Avoid decoding all locators and rule styles again. */
+internal class EpubHighlightCommands {
+    private var lastNotes: List<Note> = emptyList()
+    private var lastFonts: Map<String, EpubRuleFont> = emptyMap()
+    private var lastStyle: ReaderAnnotationStyle? = null
+    private var command = ""
+
+    fun clear() {
+        lastNotes = emptyList()
+        lastFonts = emptyMap()
+        lastStyle = null
+        command = ""
+    }
+
+    fun script(notes: List<Note>, fonts: Map<String, EpubRuleFont>, style: ReaderAnnotationStyle): String {
+        if (lastStyle == style && lastFonts == fonts && lastNotes == notes) return command
+        command = "window.LumiReader&&window.LumiReader.setHighlights(" +
+            "${highlightsJson(notes, fonts)},${annotationGeometryJson(style)});"
+        lastNotes = notes.toList()
+        lastFonts = fonts.toMap()
+        lastStyle = style
+        return command
+    }
+}
+
 internal fun applyHighlights(
-    view: WebView,
+    view: EpubContentWebView,
     notes: List<Note>,
     ruleFonts: Map<String, EpubRuleFont>,
     annotationStyle: ReaderAnnotationStyle
 ) {
-    val script = "window.LumiReader&&window.LumiReader.setHighlights(" +
-        "${highlightsJson(notes, ruleFonts)},${annotationGeometryJson(annotationStyle)});"
-    if (view is EpubContentWebView) view.evaluateVisualUpdate("highlights", script)
-    else view.evaluateJavascript(script, null)
+    val script = view.highlightCommands.script(notes, ruleFonts, annotationStyle)
+    view.evaluateVisualUpdate("highlights", script)
 }
 
 internal fun applyTtsHighlight(

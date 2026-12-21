@@ -1,5 +1,9 @@
 package com.huangder.lumibooks.ui.space
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -129,7 +133,7 @@ internal fun SpaceAddBar(
                         AddChoice(stringResource(R.string.space_note), colors, onNote) {
                             Icon(AppIcons.PencilSimple, null, tint = colors.ink, modifier = Modifier.size(20.dp))
                         }
-                        if (canImportPhoto) AddChoice(stringResource(R.string.space_photo), colors, onPhoto) {
+                        if (canImportPhoto) AddChoice(stringResource(R.string.space_photo), colors, onPhoto, NewFeature.SPACE_PHOTO) {
                             Icon(AppIcons.Image, null, tint = colors.ink, modifier = Modifier.size(20.dp))
                         }
                     }
@@ -147,17 +151,25 @@ internal fun SpaceAddBar(
 }
 
 @Composable
-private fun AddChoice(label: String, colors: SpaceColors, onClick: () -> Unit, icon: @Composable () -> Unit) {
+private fun AddChoice(label: String, colors: SpaceColors, onClick: () -> Unit, newFeature: NewFeature? = null,
+    icon: @Composable () -> Unit) {
+    val discovery = newFeature?.let { discovery() }
     Column(
         Modifier
             .clip(RoundedCornerShape(50))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                newFeature?.let { discovery?.read(it) }
+                onClick()
+            }
             .widthIn(min = 44.dp).heightIn(min = 44.dp)
             .padding(horizontal = AppSpace.sm, vertical = AppSpace.xs),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            icon()
+            newFeature?.let { FeatureMark(it, Modifier.align(Alignment.TopEnd), dot = true) }
+        }
         Text(label, color = colors.ink, fontSize = AppType.Caption2, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }

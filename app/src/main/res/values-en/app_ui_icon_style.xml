@@ -5,4 +5,5 @@
     <string name="app_ui_icon_style_filled_monochrome">Filled monochrome</string>
     <string name="app_ui_icon_style_outline_monochrome">Outline monochrome</string>
     <string name="show_bottom_bar_labels">Show bottom bar labels</string>
+    <string name="animate_bottom_bar_icons">Animated icons</string>
 </resources>

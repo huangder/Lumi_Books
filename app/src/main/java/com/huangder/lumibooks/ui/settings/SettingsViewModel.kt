@@ -354,6 +354,11 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            dataStoreManager.animateBottomBarIcons.collectLatest { enabled ->
+                _uiState.update { it.copy(animateBottomBarIcons = enabled) }
+            }
+        }
+        viewModelScope.launch {
             dataStoreManager.appUiIconStyle.collectLatest { style ->
                 _uiState.update { it.copy(appUiIconStyle = style) }
             }
@@ -742,6 +747,12 @@ class SettingsViewModel @Inject constructor(
         if (_uiState.value.showBottomBarLabels == show) return
         _uiState.update { it.copy(showBottomBarLabels = show) }
         viewModelScope.launch { dataStoreManager.saveShowBottomBarLabels(show) }
+    }
+
+    fun saveAnimateBottomBarIcons(enabled: Boolean) {
+        if (_uiState.value.animateBottomBarIcons == enabled) return
+        _uiState.update { it.copy(animateBottomBarIcons = enabled) }
+        viewModelScope.launch { dataStoreManager.saveAnimateBottomBarIcons(enabled) }
     }
 
     fun saveAppUiIconStyle(style: String) {
@@ -1411,6 +1422,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     // ─── 备份 ───
+
+    suspend fun backupCatalog() = backupArchiveManager.catalog()
 
     suspend fun backup(outputUri: Uri): String {
         _uiState.value = _uiState.value.copy(

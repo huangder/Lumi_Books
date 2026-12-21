@@ -5,4 +5,5 @@
     <string name="app_ui_icon_style_filled_monochrome">實心黑白</string>
     <string name="app_ui_icon_style_outline_monochrome">線條黑白</string>
     <string name="show_bottom_bar_labels">顯示底欄標籤</string>
+    <string name="animate_bottom_bar_icons">動態圖示</string>
 </resources>

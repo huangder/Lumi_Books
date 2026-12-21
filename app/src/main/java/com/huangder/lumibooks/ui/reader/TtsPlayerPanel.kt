@@ -1,5 +1,7 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.NewFeature
+
 import com.huangder.lumibooks.ui.icons.ControlIcon
 import com.huangder.lumibooks.ui.icons.AppIcons
 
@@ -177,10 +179,8 @@ internal fun TtsPlayerPanel(
     val moreId = remember { Any() }
     var capsuleBounds by remember { mutableStateOf(Rect.Zero) }
     val pauseMenu = ttsPauseDurationMenu(pauseDuration, onPauseDurationChange)
-    val discovery = com.huangder.lumibooks.ui.discovery()
     val highlightStyleLabel = stringResource(R.string.tts_highlight_style)
-    val dimTitle = stringResource(R.string.line_guide_dim) +
-        if (discovery.unread("focus")) "  ·  " + stringResource(R.string.learn_new) else ""
+    val dimTitle = stringResource(R.string.line_guide_dim)
     val dimLabels = listOf(R.string.line_guide_dim_none, R.string.line_guide_dim_low,
         R.string.line_guide_dim_medium, R.string.line_guide_dim_high, R.string.line_guide_dim_very_high)
         .map { stringResource(it) }
@@ -287,6 +287,7 @@ internal fun TtsPlayerPanel(
                 LiquidGlassMenuItem(autoPageTurnLabel, selectedState = { currentAutoPageTurn },
                     onClick = { currentOnAutoPageTurnChange(!currentAutoPageTurn) }),
                 LiquidGlassMenuItem(allowConcurrentPlaybackLabel, selectedState = { currentAllowConcurrentPlayback },
+                    newFeature = NewFeature.LISTENING_CONCURRENT,
                     onClick = { currentOnAllowConcurrentPlaybackChange(!currentAllowConcurrentPlayback) }),
                 LiquidGlassMenuItem(timerLabel, dividerBefore = true,
                     subtitle = sleepTimerRemainingMs?.let(::formatSleepTimer), submenuItems = choices(TtsMenuKind.Timer)),
@@ -299,6 +300,7 @@ internal fun TtsPlayerPanel(
             ) + listOfNotNull(onHighlightStyleChange?.let { selectStyle ->
                 LiquidGlassMenuItem(
                     label = highlightStyleLabel,
+                    newFeature = NewFeature.LISTENING_HIGHLIGHT,
                     subtitle = highlightLabels.getValue(highlightStyle.base),
                     submenuItems = highlightLabels.map { (style, label) ->
                         LiquidGlassMenuItem(label, selected = style == highlightStyle.base,
@@ -306,10 +308,9 @@ internal fun TtsPlayerPanel(
                     }
                 )
             }, onHighlightStyleChange?.let { selectStyle ->
-                LiquidGlassMenuItem(dimTitle, subtitle = dimLabels[highlightStyle.depth],
+                LiquidGlassMenuItem(dimTitle, subtitle = dimLabels[highlightStyle.depth], newFeature = NewFeature.FOCUS,
                     submenuItems = dimLabels.mapIndexed { level, label ->
                         LiquidGlassMenuItem(label, selected = highlightStyle.depth == level, onClick = {
-                            discovery.read("focus")
                             selectStyle(highlightStyle.copy(depth = level))
                         })
                     })

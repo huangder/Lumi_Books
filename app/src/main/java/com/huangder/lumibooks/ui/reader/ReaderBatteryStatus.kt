@@ -35,7 +35,12 @@ import com.huangder.lumibooks.ui.theme.AppType
 internal val LocalBatteryPaperColor = compositionLocalOf { Color.White }
 
 @Composable
-internal fun ReaderBatteryStatus(contentColor: Color, modifier: Modifier = Modifier, inside: Boolean = false) {
+internal fun ReaderBatteryStatus(
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    inside: Boolean = false,
+    monochrome: Boolean = false
+) {
     val battery = rememberReaderBattery()
     val descriptionRes = when (battery.status) {
         BatteryManager.BATTERY_STATUS_CHARGING -> R.string.reader_battery_charging
@@ -55,7 +60,8 @@ internal fun ReaderBatteryStatus(contentColor: Color, modifier: Modifier = Modif
                 battery.status == BatteryManager.BATTERY_STATUS_FULL,
             color = contentColor,
             inside = inside,
-            powerSave = battery.powerSave
+            powerSave = battery.powerSave,
+            monochrome = monochrome
         )
         if (inside) return@Row
         Spacer(Modifier.width(3.dp))
@@ -151,11 +157,12 @@ private fun HorizontalBatteryIcon(
     hasChargingIndicator: Boolean,
     powerSave: Boolean,
     inside: Boolean,
-    color: Color
+    color: Color,
+    monochrome: Boolean
 ) {
     val paper = LocalBatteryPaperColor.current
     val ink = batteryInk(paper)
-    val fill = batteryFill(batteryPercent, hasChargingIndicator, powerSave, color)
+    val fill = if (monochrome) color else batteryFill(batteryPercent, hasChargingIndicator, powerSave, color)
     val digits = batteryPercent.toString()
     val cutout = inside && !hasChargingIndicator && !powerSave && batteryPercent > 20
     val paint = remember(ink, cutout) {

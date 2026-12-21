@@ -86,7 +86,24 @@ class ScheduledBackupTest {
         assertEquals(3, provider.entries.size)
     }
 
-    @Test fun sharedScopeDefaultsToFullAndPersistsEveryNonemptySelection() {
+    @Test fun defaultsAndLegacyScopeAreIndependentAcrossProfiles() {
+        assertTrue(BackupScope.read(app).isFull)
+        assertEquals(BackupScope(books = false), BackupScope.read(app, scheduled = true))
+        app.getSharedPreferences("scheduled_backup", 0).edit().putInt("archive_scope", 1).commit()
+        val old = BackupScope(books = false, settings = false)
+        assertEquals(old, BackupScope.read(app))
+        assertEquals(old, BackupScope.read(app, true))
+        val custom = BackupScope(mode = BookBackupMode.CUSTOM,
+            selection = BookSelection(setOf("shelf"), setOf("a"), setOf("b")))
+        custom.save(app, true)
+        assertEquals(custom, BackupScope.read(app, true))
+        assertFalse(custom.isFull)
+        assertEquals(old, BackupScope.read(app))
+        BackupScope().save(app)
+        assertEquals(custom, BackupScope.read(app, true))
+    }
+
+    @Test fun manualScopeDefaultsToFullAndPersistsEveryNonemptySelection() {
         assertTrue(BackupScope.read(app).isFull)
         for (mask in 1..7) {
             val choice = BackupScope(mask and 1 != 0, mask and 2 != 0, mask and 4 != 0)

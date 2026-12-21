@@ -1,5 +1,9 @@
 package com.huangder.lumibooks.ui.space
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -983,6 +987,10 @@ internal fun SpaceTopBar(
     modifier: Modifier
 ) {
     var rulerOpen by remember { mutableStateOf(false) }
+    val discovery = discovery()
+    LaunchedEffect(handbook) {
+        if (handbook) discovery.read(NewFeature.SPACE)
+    }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val compact = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.2f
         val iconActions = maxWidth < 320.dp || (maxWidth < 380.dp && LocalDensity.current.fontScale > 1.3f)
@@ -1007,6 +1015,7 @@ internal fun SpaceTopBar(
                         val logoSize = if (compact) 18.sp else 22.sp
                         Text("LUMI", color = colors.wallInk, fontSize = logoSize, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
                         Text("SPACE", color = colors.wallInk, fontSize = logoSize, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp)
+                        FeatureMark(NewFeature.SPACE, Modifier.padding(start = if (compact) 4.dp else 0.dp), dot = compact)
                     }
                     ZoomLabel(colors, camera, big = false) { rulerOpen = !rulerOpen }
                 }
@@ -1015,11 +1024,15 @@ internal fun SpaceTopBar(
             if (handbook) {
                 if (onExport != null) {
                     TopAction(colors, glass, stringResource(R.string.space_share), AppIcons.ShareNetwork,
-                        iconActions, false) { rulerOpen = false; onExport() }
+                        iconActions, false, newFeature = NewFeature.SPACE_EXPORT) {
+                        discovery.read(NewFeature.SPACE_EXPORT)
+                        rulerOpen = false
+                        onExport()
+                    }
                     Spacer(Modifier.width(AppSpace.sm))
                 }
                 TopAction(colors, glass, stringResource(if (editMode) R.string.space_done else R.string.space_edit),
-                    if (editMode) AppIcons.Check else AppIcons.PencilSimple, iconActions, editMode, onEditToggle)
+                    if (editMode) AppIcons.Check else AppIcons.PencilSimple, iconActions, editMode, onClick = onEditToggle)
             } else {
                 WeekRings(colors, weekRead, todayIndex, onOpenGoal, Modifier.widthIn(max = ringsWidth))
             }
@@ -1039,13 +1052,14 @@ internal fun SpaceTopBar(
 private fun TopAction(
     colors: SpaceColors, glass: com.kyant.backdrop.Backdrop?, label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector, compact: Boolean,
-    active: Boolean, onClick: () -> Unit
+    active: Boolean, newFeature: NewFeature? = null, onClick: () -> Unit
 ) {
     val tint = if (active) colors.accent else colors.ink
     GlassSurface(colors, glass, RoundedCornerShape(50), Modifier.height(44.dp).widthIn(min = 44.dp), onClick) {
         if (compact) Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp))
         else Text(label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, modifier = Modifier.padding(horizontal = 18.dp))
+        newFeature?.let { FeatureMark(it, Modifier.align(Alignment.TopEnd).padding(4.dp), dot = true) }
     }
 }
 

@@ -1,5 +1,8 @@
 package com.huangder.lumibooks.ui.components
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
 import androidx.compose.animation.AnimatedContent
@@ -36,6 +39,7 @@ internal data class SelectionAction(
     val icon: ImageVector,
     val label: String,
     val destructive: Boolean = false,
+    val newFeature: NewFeature? = null,
     val onClick: () -> Unit
 )
 
@@ -164,7 +168,10 @@ internal fun SelectionActionBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
                 ) {
-                    ControlIcon(action.icon, null, tint = tint, modifier = Modifier.size(22.dp))
+                    Box {
+                        ControlIcon(action.icon, null, tint = tint, modifier = Modifier.size(22.dp))
+                        action.newFeature?.let { FeatureMark(it, Modifier.align(Alignment.TopEnd), dot = true) }
+                    }
                     Text(action.label, color = tint, fontSize = AppType.Caption2, fontWeight = FontWeight.Medium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }

@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.home
 
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
 import com.huangder.lumibooks.ui.components.AppLoadingIndicator
@@ -424,7 +425,7 @@ private fun ImportActionsStage(
         )
         Spacer(Modifier.height(8.dp))
         // Keep the half-width pair aligned with the tighter vertical button spacing.
-        Row(
+        GlassActionRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -504,7 +505,7 @@ private fun ImportActionButton(
     enabled: Boolean = true,
     floatingShadow: Boolean = false
 ) {
-    val shape = AppRoundedCornerShape(16.dp)
+    val shape = if (LocalAppTheme.current == "liquid_glass") AppRoundedCornerShape(50) else AppRoundedCornerShape(16.dp)
     val activePrimary = primary && enabled
     val buttonColor = if (activePrimary) AppColors.Accent else AppColors.BgGray
     val labelColor = if (activePrimary) AppColors.OnAccent else if (enabled) {

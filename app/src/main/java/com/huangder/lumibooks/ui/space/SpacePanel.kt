@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.huangder.lumibooks.R
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
 import com.huangder.lumibooks.domain.model.Book
 import com.huangder.lumibooks.ui.animation.BookCoverTitleColor
 import com.huangder.lumibooks.ui.animation.BookCoverTitleStyle
@@ -104,23 +106,21 @@ internal fun SpacePanelHeader(
             )
         }
         Spacer(Modifier.width(AppSpace.md))
-        Box(
-            Modifier
-                .size(44.dp)
-                .spaceWaveItem(weight = 1.1f)
-                .clip(CircleShape)
-                .background(colors.card)
-                .clickable(onClick = onAvatarClick),
-            contentAlignment = Alignment.Center
-        ) {
-            if (avatarUri != null) {
-                AsyncImage(
-                    model = java.io.File(avatarUri), contentDescription = stringResource(R.string.avatar),
-                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
-                )
-            } else {
-                Icon(AppIcons.UserCircle, contentDescription = stringResource(R.string.settings), tint = colors.cardInkSoft, modifier = Modifier.size(30.dp))
+        Box(Modifier.size(44.dp).spaceWaveItem(weight = 1.1f)) {
+            Box(
+                Modifier.fillMaxSize().clip(CircleShape).background(colors.card).clickable(onClick = onAvatarClick),
+                contentAlignment = Alignment.Center
+            ) {
+                if (avatarUri != null) {
+                    AsyncImage(
+                        model = java.io.File(avatarUri), contentDescription = stringResource(R.string.avatar),
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(AppIcons.UserCircle, contentDescription = stringResource(R.string.settings), tint = colors.cardInkSoft, modifier = Modifier.size(30.dp))
+                }
             }
+            FeatureMark(NewFeature.SETTINGS, Modifier.align(Alignment.TopEnd), dot = true)
         }
     }
 }

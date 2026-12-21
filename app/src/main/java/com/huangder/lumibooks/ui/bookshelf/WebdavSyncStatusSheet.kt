@@ -1,5 +1,7 @@
 package com.huangder.lumibooks.ui.bookshelf
 
+import com.huangder.lumibooks.ui.NewFeature
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -185,6 +187,7 @@ internal fun WebdavSyncStatusSheet(
                 if (enabled && supersededCopies.isNotEmpty()) {
                     LumiActionRow(
                         title = stringResource(R.string.webdav_status_clean_duplicates, supersededCopies.size),
+                        newFeature = NewFeature.WEBDAV_CLEANUP,
                         icon = AppIcons.Trash,
                         enabled = status !is WebdavSyncStatus.Running && !library.isBookDeleteInProgress,
                         onClick = { confirmCleanup = true }

@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.bookshare
 
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
 import android.Manifest
@@ -179,7 +180,7 @@ internal class BookShareViewModel @Inject constructor(
                     }
                 },
                 bottomBar = {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = AppSpace.md + 4.dp, vertical = AppSpace.md),
+                    GlassActionRow(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = AppSpace.md + 4.dp, vertical = AppSpace.md),
                         horizontalArrangement = Arrangement.spacedBy(AppSpace.sm)) {
                         LiquidGlassButton(onClick = { permission(activeStyle) { export(true) } }, enabled = canExport, modifier = Modifier.weight(1f)) {
                             ControlIcon(AppIcons.ShareNetwork, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))

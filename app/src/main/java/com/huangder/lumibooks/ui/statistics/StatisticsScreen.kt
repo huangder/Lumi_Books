@@ -1,4 +1,7 @@
 package com.huangder.lumibooks.ui.statistics
+
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -230,6 +233,7 @@ internal fun StatisticsShortcutCard(
     icon: ImageVector,
     tint: Color,
     detail: String? = null,
+    newFeature: NewFeature? = null,
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -263,6 +267,7 @@ internal fun StatisticsShortcutCard(
                 ControlIcon(icon, null, Modifier.size(22.dp), tint = iconTint)
             }
             Spacer(Modifier.weight(1f))
+            newFeature?.let { FeatureMark(it, Modifier.padding(end = 6.dp)) }
             ControlIcon(AppIcons.CaretRight, null, Modifier.size(16.dp), tint = AppColors.TextSecondary.copy(alpha = 0.55f))
         }
         // Title and detail sit at the bottom of the square, whatever its height.

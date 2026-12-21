@@ -72,6 +72,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.huangder.lumibooks.R
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
 import com.huangder.lumibooks.ui.animation.AppEasing
 import com.huangder.lumibooks.ui.components.ConfigurableBackHandler
 import com.huangder.lumibooks.ui.components.GroupedCard
@@ -246,6 +249,7 @@ private fun SettingsSearchPill(
     modifier: Modifier
 ) {
     val hint = stringResource(R.string.settings_search_hint)
+    val discovery = discovery()
     val glass = LocalAppTheme.current == "liquid_glass" && !LocalEInkMode.current
     LiquidGlassSurface(
         controlEdge = glass,
@@ -260,7 +264,10 @@ private fun SettingsSearchPill(
             modifier = Modifier.fillMaxWidth().height(SearchPillHeight)
                 .then(
                     if (expanded) Modifier.testTag("settings-search-field")
-                    else Modifier.testTag("settings-search-launcher").clickable(role = Role.Button, onClick = onOpen)
+                    else Modifier.testTag("settings-search-launcher").clickable(role = Role.Button) {
+                        discovery.read(NewFeature.SETTINGS_SEARCH)
+                        onOpen()
+                    }
                 )
                 .padding(start = AppSpace.md, end = if (expanded) AppSpace.xs else AppSpace.md),
             verticalAlignment = Alignment.CenterVertically
@@ -294,6 +301,7 @@ private fun SettingsSearchPill(
                 }
             } else {
                 SearchHint(hint)
+                FeatureMark(NewFeature.SETTINGS_SEARCH, Modifier.padding(start = 8.dp))
             }
         }
     }

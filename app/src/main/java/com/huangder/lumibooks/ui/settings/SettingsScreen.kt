@@ -50,6 +50,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.huangder.lumibooks.R
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.NewFeatureBadge
+import com.huangder.lumibooks.ui.discovery
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -85,6 +89,7 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val discovery = discovery()
     val scope = rememberCoroutineScope()
 
     // 昵称编辑对话框状态
@@ -241,11 +246,17 @@ fun SettingsScreen(
         preferences = {
                 // 分类列表：按设置域分组，组内使用细分隔线保持扫描节奏。
                 SettingsCategoryGroup {
-                    CategoryItem(AppIcons.Tile.Reading, stringResource(R.string.title_reading_settings), showRuleBadge = true, grouped = true, tileColor = SettingsTileColors.Orange) {
+                    CategoryItem(AppIcons.Tile.Reading, stringResource(R.string.title_reading_settings), grouped = true,
+                        tileColor = SettingsTileColors.Orange,
+                        hasNewFeatures = listOf(NewFeature.READER_CONTROLS, NewFeature.CLEANUP, NewFeature.TOC,
+                            NewFeature.HIGHLIGHT_RULES, NewFeature.IMPORT_METHOD, NewFeature.CATALOG_PROGRESS).any(discovery::unread)) {
                         context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "reading"))
                     }
                     SettingsTileDivider()
-                    CategoryItem(AppIcons.Tile.Display, stringResource(R.string.category_display), grouped = true, tileColor = SettingsTileColors.Blue) {
+                    CategoryItem(AppIcons.Tile.Display, stringResource(R.string.category_display), grouped = true,
+                        tileColor = SettingsTileColors.Blue, hasNewFeatures = discovery.unread(NewFeature.ICON_STYLE) ||
+                            discovery.unread(NewFeature.BOTTOM_BAR_LABELS) ||
+                            com.huangder.lumibooks.BuildConfig.PREMIUM_EDITION && discovery.unread(NewFeature.APP_THEME)) {
                         context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "display"))
                     }
                     SettingsTileDivider()
@@ -263,17 +274,22 @@ fun SettingsScreen(
                         context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "storage"))
                     }
                     SettingsTileDivider()
-                    CategoryItem(AppIcons.Tile.Backup, stringResource(R.string.category_backup), grouped = true, tileColor = SettingsTileColors.Teal) {
+                    CategoryItem(AppIcons.Tile.Backup, stringResource(R.string.category_backup), grouped = true,
+                        tileColor = SettingsTileColors.Teal,
+                        hasNewFeatures = discovery.unread(NewFeature.BACKUP_SCHEDULE) || discovery.unread(NewFeature.BACKUP_SELECTION)) {
                         context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "backup"))
                     }
                 }
                 Spacer(Modifier.height(AppSpace.lg))
                 SettingsCategoryGroup {
-                    CategoryItem(AppIcons.Tile.Services, stringResource(R.string.category_third_party_services), grouped = true, tileColor = SettingsTileColors.Cyan) {
+                    CategoryItem(AppIcons.Tile.Services, stringResource(R.string.category_third_party_services), grouped = true,
+                        tileColor = SettingsTileColors.Cyan, hasNewFeatures = discovery.unread(NewFeature.PERSONAL_DICTIONARY) ||
+                            com.huangder.lumibooks.BuildConfig.PREMIUM_EDITION && discovery.unread(NewFeature.MDX_IMPORT)) {
                         context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "third_party_services"))
                     }
                     SettingsTileDivider()
-                    CategoryItem(AppIcons.Tile.About, stringResource(R.string.category_about), grouped = true, tileColor = SettingsTileColors.Gray) {
+                    CategoryItem(AppIcons.Tile.About, stringResource(R.string.category_about), grouped = true,
+                        tileColor = SettingsTileColors.Gray, hasNewFeatures = discovery.unread(NewFeature.UPDATE_CHANNEL)) {
                         context.startActivity(Intent(context, DetailActivity::class.java).putExtra("category", "about"))
                     }
                     SettingsTileDivider()
@@ -286,13 +302,17 @@ fun SettingsScreen(
                     }
                 }
                 androidx.compose.material3.TextButton(
-                    onClick = { viewModel.saveSpaceHomeEnabled(!uiState.spaceHomeEnabled) },
+                    onClick = {
+                        discovery.read(NewFeature.SPACE)
+                        viewModel.saveSpaceHomeEnabled(!uiState.spaceHomeEnabled)
+                    },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpace.page)
                 ) {
                     Text(
                         stringResource(if (uiState.spaceHomeEnabled) R.string.space_switch_classic else R.string.space_switch_space),
                         color = AppColors.Accent, fontSize = AppType.BodySmall
                     )
+                    FeatureMark(NewFeature.SPACE)
                 }
         }
     )
@@ -323,12 +343,15 @@ fun SettingsScreen(
 @Composable
 fun ThirdPartyServicesDetail() {
     val context = LocalContext.current
+    val discovery = discovery()
 
     SettingsSectionTitle(stringResource(R.string.settings_section_services_reading), "services_reading")
     SettingsCategoryGroup {
         CategoryItem(
             label = stringResource(R.string.dictionary_title),
-            grouped = true
+            grouped = true,
+            hasNewFeatures = discovery.unread(NewFeature.PERSONAL_DICTIONARY) ||
+                com.huangder.lumibooks.BuildConfig.PREMIUM_EDITION && discovery.unread(NewFeature.MDX_IMPORT)
         ) {
             com.huangder.lumibooks.dictionary.openDictionarySettings(context)
         }
@@ -401,7 +424,7 @@ internal fun CategoryItem(
     grouped: Boolean = false,
     tileColor: Color? = null,
     value: String? = null,
-    showRuleBadge: Boolean = false,
+    hasNewFeatures: Boolean = false,
     onClick: () -> Unit
 ) {
     val expressive = LocalUseMaterial3Theme.current
@@ -441,12 +464,8 @@ internal fun CategoryItem(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, fontSize = AppType.Body,
                     fontWeight = if (expressive || flat) FontWeight.Medium else FontWeight.Normal,
-                    color = AppColors.TextPrimary)
-                if (showRuleBadge) {
-                    val model = com.huangder.lumibooks.ui.discovery()
-                    if (model.unread("cleanup") || model.unread("toc"))
-                        com.huangder.lumibooks.ui.FeatureMark("", dot = true)
-                }
+                    color = AppColors.TextPrimary, modifier = Modifier.weight(1f, fill = false))
+                if (hasNewFeatures) NewFeatureBadge(Modifier.padding(start = 6.dp), dot = true)
             }
             if (supportingText != null) {
                 Spacer(Modifier.height(2.dp))

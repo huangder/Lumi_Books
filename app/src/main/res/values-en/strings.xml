@@ -637,6 +637,7 @@
     <string name="reader_corner_content_global_page_number">Global page number</string>
     <string name="reader_corner_content_battery_inside">Battery (% inside)</string>
     <string name="reader_corner_content_battery">Battery (% outside)</string>
+    <string name="reader_corner_content_battery_mono">Battery (single color)</string>
     <string name="reader_corner_content_time">Time</string>
     <string name="search_placeholder">Enter keywords</string>
     <string name="search_results_found">Found %d results</string>

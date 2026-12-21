@@ -1,5 +1,7 @@
 package com.huangder.lumibooks.ui.bookshelf
 
+import com.huangder.lumibooks.ui.NewFeature
+
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
 import com.huangder.lumibooks.ui.components.liquidGlassMenuAnchor
@@ -131,7 +133,7 @@ internal fun CoverFlowActionBar(
                     add(LiquidGlassMenuItem(tagsLabel, AppIcons.Tag) { run(actions.tags) })
                     add(LiquidGlassMenuItem(notesLabel, AppIcons.Bookmark.regular) { run(actions.notes) })
                     actions.export?.let { export ->
-                        add(LiquidGlassMenuItem(exportLabel, AppIcons.DownloadSimple) { run(export) })
+                        add(LiquidGlassMenuItem(exportLabel, AppIcons.DownloadSimple, newFeature = NewFeature.BOOK_EXPORT) { run(export) })
                     }
                     add(LiquidGlassMenuItem(moveLabel, AppIcons.FolderSimple) { run(actions.move) })
                     actions.archive?.let { archive ->

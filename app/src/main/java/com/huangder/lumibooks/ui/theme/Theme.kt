@@ -139,14 +139,19 @@ private fun darkAppColorScheme(accentArgb: Int, lightAccentArgb: Int) = DarkColo
     inversePrimary = Color(lightAccentArgb)
 )
 
-internal val LocalShowBottomBarLabels = androidx.compose.runtime.compositionLocalOf { true }
+internal val LocalShowBottomBarLabels = androidx.compose.runtime.compositionLocalOf {
+    DataStoreManager.DEFAULT_SHOW_BOTTOM_BAR_LABELS
+}
+internal val LocalAnimateBottomBarIcons = androidx.compose.runtime.compositionLocalOf {
+    DataStoreManager.DEFAULT_ANIMATE_BOTTOM_BAR_ICONS
+}
 
 @Composable
 fun EBookReaderTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     appTheme: String = "lumi",
-    showBottomBarLabels: Boolean = true,
+    showBottomBarLabels: Boolean = DataStoreManager.DEFAULT_SHOW_BOTTOM_BAR_LABELS,
     appUiIconStyle: AppUiIconStyle = AppUiIconStyle.DEFAULT,
     appAccentColor: String = DEFAULT_APP_ACCENT_HEX,
     reduceTransparencyEnabled: Boolean = LocalReduceTransparency.current,
@@ -164,6 +169,7 @@ fun EBookReaderTheme(
     menuAnimationStyle: com.huangder.lumibooks.domain.model.MenuAnimationStyle = LocalMenuAnimationStyle.current,
     lumiBackgroundScene: LumiBackgroundScene? = null,
     themePageGroup: AppPageGroup? = null,
+    animateBottomBarIcons: Boolean = LocalAnimateBottomBarIcons.current,
     content: @Composable () -> Unit
 ) {
     val baseDensity = LocalAppBaseDensity.current ?: LocalDensity.current
@@ -244,6 +250,7 @@ fun EBookReaderTheme(
         LocalAppTheme provides effectiveAppTheme,
         LocalAppThemeVariant provides appTheme,
         LocalShowBottomBarLabels provides showBottomBarLabels,
+        LocalAnimateBottomBarIcons provides animateBottomBarIcons,
         LocalAppUiIconStyle provides appUiIconStyle,
         LocalAppAccentHex provides normalizedAccentHex,
         LocalAppAccentColor provides effectiveAccentColor,

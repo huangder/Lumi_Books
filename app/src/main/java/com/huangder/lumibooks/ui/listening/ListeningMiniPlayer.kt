@@ -1,5 +1,9 @@
 package com.huangder.lumibooks.ui.listening
 
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -86,6 +90,11 @@ fun ListeningMiniPlayer(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
+    val discovery = discovery()
+    val open = {
+        discovery.read(NewFeature.LISTENING_MINI_PLAYER)
+        onOpen()
+    }
     val motionEnabled = LocalMotionEnabled.current
     // Content follows the capsule's morph instead of switching at its midpoint.
     val coverSize by animateDpAsState(
@@ -123,7 +132,10 @@ fun ListeningMiniPlayer(
                 .padding(start = 8.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ListeningCover(state, size = coverSize)
+            Box {
+                ListeningCover(state, size = coverSize)
+                FeatureMark(NewFeature.LISTENING_MINI_PLAYER, Modifier.align(Alignment.TopEnd), dot = true)
+            }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -187,7 +199,7 @@ fun ListeningMiniPlayer(
             backdrop = liquidGlassBackdrop,
             contentScrimColor = (if (isDark) Color.Black else Color.White).copy(alpha = scrimAlpha),
             modifier = surfaceModifier,
-            onClick = onOpen,
+            onClick = open,
             pressFeedbackEnabled = true,
             contentAlignment = Alignment.CenterStart
         ) { content() }
@@ -195,7 +207,7 @@ fun ListeningMiniPlayer(
         Box(
             modifier = surfaceModifier
                 .then(floatingBarPlainSurface(material, CircleShape, hazeState))
-                .clickable(onClick = onOpen),
+                .clickable(onClick = open),
             contentAlignment = Alignment.CenterStart
         ) { content() }
     }

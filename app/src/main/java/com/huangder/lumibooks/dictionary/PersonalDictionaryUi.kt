@@ -1,5 +1,7 @@
 package com.huangder.lumibooks.dictionary
 
+import com.huangder.lumibooks.ui.NewFeature
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,7 +52,8 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun PersonalDictionarySettings(viewModel: DictionaryViewModel, modifier: Modifier) {
     var show by rememberSaveable { mutableStateOf(false) }
-    DictionaryManagementButton(stringResource(R.string.personal_dictionary_title), { show = true }, modifier)
+    DictionaryManagementButton(stringResource(R.string.personal_dictionary_title), { show = true }, modifier,
+        newFeature = NewFeature.PERSONAL_DICTIONARY)
     if (show) PersonalDictionaryManager(viewModel, onDismiss = { show = false })
 }
 

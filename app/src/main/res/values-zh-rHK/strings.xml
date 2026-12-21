@@ -472,6 +472,7 @@
     <string name="reader_corner_content_global_page_number">全局頁碼</string>
     <string name="reader_corner_content_battery_inside">電量（內百分比）</string>
     <string name="reader_corner_content_battery">電量（外百分比）</string>
+    <string name="reader_corner_content_battery_mono">電量（單色）</string>
     <string name="reader_corner_content_time">時間</string>
     <string name="search_placeholder">輸入關鍵詞</string>
     <string name="search_results_found">搵到 %d 條結果</string>

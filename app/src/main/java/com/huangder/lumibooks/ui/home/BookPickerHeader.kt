@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.home
 
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
 import androidx.compose.foundation.background
@@ -82,7 +83,7 @@ internal fun BookPickerHeader(
                     .height(44.dp)
             )
             Spacer(Modifier.width(AppSpace.sm))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassActionRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 sortControl()
                 LiquidGlassIconButton(
                     imageVector = if (layoutMode == 1) AppIcons.List else AppIcons.SquaresFour,

@@ -262,9 +262,7 @@ class DetailActivity : ComponentActivity() {
                             }
                         }
                         RuleManagement.REPLACEMENT -> ReplacementRulesManagementDetail(viewModel, onBack)
-                        RuleManagement.TOC -> DetailPage(stringResource(R.string.rules_toc), onBack) {
-                            TxtTocRulesManagementDetail(viewModel)
-                        }
+                        RuleManagement.TOC -> TxtTocRulesManagementPage(viewModel, onBack)
                         RuleManagement.HIGHLIGHT -> HighlightRulesManagementPage(viewModel, onBack)
                         "highlight_color" -> DetailPage(stringResource(R.string.highlight_color_palette), onBack) {
                             HighlightColorDetail(viewModel)

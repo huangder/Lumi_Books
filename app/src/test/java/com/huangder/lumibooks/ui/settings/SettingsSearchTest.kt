@@ -68,6 +68,9 @@ class SettingsSearchTest {
         assertTrue(findSettings(index, "ziti").any { it.entry.title == R.string.label_app_font_size })
         assertTrue(findSettings(index, "zt").any { it.entry.title == R.string.label_app_font_size })
         assertTrue(findSettings(index, "记住本次选择").any { it.entry.title == R.string.external_import_method })
+        for (query in listOf("Animated icons", "dongtaitubiao", "底栏动画")) {
+            assertEquals(R.string.animate_bottom_bar_icons, findSettings(index, query).first().entry.title)
+        }
         for (query in listOf("震动", "振动", "haptics")) {
             assertTrue(findSettings(index, query).any { it.entry.title == R.string.space_haptics_enabled })
         }

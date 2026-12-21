@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.reader
 
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
 import com.huangder.lumibooks.ui.components.AppDialogAction
@@ -934,7 +935,7 @@ internal fun HighlightRuleEditorSheet(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(
+                    GlassActionRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
                     ) {
@@ -1178,7 +1179,7 @@ private fun HighlightRuleColorDialog(
                     fontSize = AppType.Caption
                 )
             }
-            Row(
+            GlassActionRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
             ) {
@@ -1228,6 +1229,8 @@ private fun RuleFontSelector(
         }
     }
     val bodyLabel = stringResource(R.string.highlight_rule_font_body)
+    val kaitiLabel = stringResource(R.string.font_kaiti)
+    val serifLabel = stringResource(R.string.font_serif)
     val importLabel = stringResource(R.string.highlight_rule_font_import)
     val unavailableLabel = stringResource(R.string.highlight_rule_font_unavailable)
     val fontMenuSurfaceColor = AppColors.CardBg
@@ -1246,6 +1249,8 @@ private fun RuleFontSelector(
     }
     val options = buildList {
         add(RuleFontOption("", bodyLabel, FontFamily.Default))
+        add(RuleFontOption("kaiti", kaitiLabel, KaiTi))
+        add(RuleFontOption("serif", serifLabel, rememberReaderSerifFontFamily()))
         addAll(customOptions)
         if (onImportFont != null) add(RuleFontOption("__import__", importLabel, FontFamily.Default, isImport = true))
     }

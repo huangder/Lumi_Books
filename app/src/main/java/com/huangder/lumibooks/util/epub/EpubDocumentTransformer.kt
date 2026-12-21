@@ -1239,7 +1239,11 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     var scrollInset = state.flow === 'scrolled' ? scrollContentInsets() : {top: 0, bottom: 0};
     var visibleTop = scrollInset.top;
     var visibleBottom = viewportHeight() - scrollInset.bottom;
-    for (var i = 0; i < index.nodes.length; i++) {
+    // Pagination already measured the first text on each physical column.
+    // Line spacing can replace a recorded node, in which case scan as usual.
+    var first = firstTextByColumn && firstTextByColumn[state.pageOffsets[state.page]];
+    var from = first ? index.nodes.findIndex(function (info) { return info.node === first; }) : 0;
+    for (var i = Math.max(0, from); i < index.nodes.length; i++) {
       var info = index.nodes[i];
       if (!info.node.nodeValue || !info.node.nodeValue.trim()) continue;
       nodeRange.selectNodeContents(info.node);
@@ -1307,7 +1311,11 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     };
   }
 
+  // The sanitized chapter is immutable between layout passes. Cache only the
+  // final paginated text, after line spacing and inline rules have split nodes.
+  var pagedTextIndex = null;
   function textIndex() {
+    if (pagedTextIndex) return pagedTextIndex;
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     var nodes = [];
     var text = '';
@@ -1318,10 +1326,13 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
       nodes.push({ node: node, start: text.length, end: text.length + node.nodeValue.length });
       text += node.nodeValue;
     }
-    return { nodes: nodes, text: text };
+    var index = { nodes: nodes, text: text };
+    if (firstTextByColumn && !state.paginating) pagedTextIndex = index;
+    return index;
   }
 
   function normalizedQuoteIndex(index) {
+    if (index.normalized) return index.normalized;
     var value = '';
     var sourceOffsets = [];
     var converted = normalizeQuoteCharacters(index.text);
@@ -1333,7 +1344,8 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
       value += character;
       sourceOffsets.push(i);
     }
-    return { value: value, sourceOffsets: sourceOffsets };
+    index.normalized = { value: value, sourceOffsets: sourceOffsets };
+    return index.normalized;
   }
 
   function normalizeQuoteText(value) {
@@ -1356,14 +1368,21 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
   }
 
   function rangeAtOffsets(index, start, end, measurementRange) {
-    var startInfo = null;
-    var endInfo = null;
-    for (var i = 0; i < index.nodes.length; i++) {
-      var info = index.nodes[i];
-      if (!startInfo && start >= info.start && (start < info.end || start === index.text.length)) startInfo = info;
-      if (!endInfo && end > info.start && end <= info.end) endInfo = info;
+    if (start < 0 || end < start || end > index.text.length) return null;
+    var nodes = index.nodes;
+    function firstEndingAfter(offset) {
+      var low = 0;
+      var high = nodes.length;
+      while (low < high) {
+        var middle = (low + high) >>> 1;
+        if (nodes[middle].end <= offset) low = middle + 1;
+        else high = middle;
+      }
+      return nodes[low] || null;
     }
-    if (end === start) endInfo = startInfo;
+    var startInfo = start === index.text.length
+      ? nodes[nodes.length - 1] || null : firstEndingAfter(start);
+    var endInfo = end === start ? startInfo : firstEndingAfter(end - 1);
     if (!startInfo || !endInfo) return null;
     var range = measurementRange || document.createRange();
     range.setStart(startInfo.node, Math.max(0, start - startInfo.start));
@@ -1371,10 +1390,10 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     return range;
   }
 
-  function quoteRange(target) {
+  function quoteRange(target, index) {
     var exact = target && target.exact ? String(target.exact) : '';
     if (!exact) return null;
-    var index = textIndex();
+    index = index || textIndex();
     var normalized = normalizedQuoteIndex(index);
     var normalizedExact = normalizeQuoteText(exact);
     if (!normalizedExact) return null;
@@ -1414,8 +1433,8 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     return !exact || normalizeQuoteText(range && range.toString()) === normalizeQuoteText(exact);
   }
 
-  function rangeFromLocators(start, end, exact) {
-    var index = textIndex();
+  function rangeFromLocators(start, end, exact, index) {
+    index = index || textIndex();
     if (start && end && typeof start.textPosition === 'number' && typeof end.textPosition === 'number') {
       var positioned = rangeAtOffsets(index, start.textPosition, end.textPosition);
       if (positioned && rangeMatchesExact(positioned, exact || start.exact)) return positioned;
@@ -1433,7 +1452,7 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     if (!start) return null;
     var quote = Object.assign({}, start);
     if (exact) quote.exact = exact;
-    return quoteRange(quote);
+    return quoteRange(quote, index);
   }
 
   function physicalPageForRect(rect) {
@@ -2668,13 +2687,17 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     fitReflowableTextOverflow(inset, availableWidth, tolerance);
   }
 
-  function collectOccupiedPages(maxPhysicalPage) {
+  var firstTextByColumn = null;
+  function collectOccupiedPages(maxPhysicalPage, firstText) {
     var range = document.createRange();
     var occupied = { 0: true };
     function mark(rect) {
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
       var page = Math.floor((Math.abs(rect.left) + 0.5) / Math.max(1, state.pageStep));
-      if (page >= 0 && page <= maxPhysicalPage) occupied[page] = true;
+      if (page >= 0 && page <= maxPhysicalPage) {
+        occupied[page] = true;
+        if (firstText && node && !firstText[page]) firstText[page] = node;
+      }
     }
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     var node;
@@ -2701,6 +2724,8 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     }
     clearTimeout(resizeTimer);
     state.layoutRevision += 1;
+    firstTextByColumn = null;
+    pagedTextIndex = null;
     state.stableLayoutRevision = -1;
     state.paginating = true;
     // A page animation owns geometry from before this layout. Clear it before
@@ -2891,7 +2916,8 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
       adjustReaderPunctuationLines();
       var extent = Math.max(document.documentElement.scrollWidth, body.scrollWidth, state.viewportWidth);
       var physicalTotal = Math.max(1, Math.ceil((extent - 1) / state.pageStep));
-      state.pageOffsets = collectOccupiedPages(physicalTotal - 1);
+      firstTextByColumn = [];
+      state.pageOffsets = collectOccupiedPages(physicalTotal - 1, firstTextByColumn);
       state.total = Math.max(1, state.pageOffsets.length);
       // Per-line measurement and wrapping is expensive on long chapters. It
       // doesn't change column breaks, so defer it until the slider settles.
@@ -3176,6 +3202,10 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     var key = [config.chineseMode, width, config.bionicReading === true].join('|');
     if (state.textConversionKey === key) return;
     state.textConversionKey = key;
+    // Bionic reading replaces text nodes. Remove the rule wrappers before changing
+    // that structure, then rebuild them from the saved locators during pagination.
+    clearRuleInlineStyles();
+    ruleStylesDirty = true;
     // Restore the original text nodes before changing width or script under bionic spans.
     applyBionicReading(false);
     var chineseMap = config.chineseMode === 'simplified' || config.chineseMode === 'traditional' ?
@@ -3231,6 +3261,11 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     var existing = document.getElementById('lumi-reader-overrides');
     var family = config.fontFamily ? String(config.fontFamily) : '';
     var fontUrl = config.fontUrl ? String(config.fontUrl) : '';
+    var fallbackKey = JSON.stringify([family, config.fontSystemSerifFallback === true, !!fontUrl]);
+    if (fallbackKey !== ruleFallbackKey) {
+      ruleFallbackKey = fallbackKey;
+      ruleStylesDirty = true;
+    }
     var bodyFontWeight = Math.max(100, Math.min(900, Number(config.bodyFontWeight) || 400));
     var textAlignment = String(config.textAlignment || '');
     // 原排版的「自然对齐」保留书籍 CSS（包括标题居中、段落继承和署名右对齐）。
@@ -3766,6 +3801,8 @@ html.lumi-paginated body[data-lumi-layout="reflowable"] [data-lumi-floated-media
     applyPublisherNightShade(publisherNightShade);
     applyReaderOverrides(config);
     if (geometryChanged) {
+      pagedTextIndex = null;
+      firstTextByColumn = null;
       clearReaderLineSpacing();
       applyReaderTextConversion(config);
     }
@@ -3947,7 +3984,11 @@ private const val READER_SCRIPT_PART_2B = """
     var hasFraction = Number.isFinite(target.scrollFraction);
     var offset = hasOffset ? target.scrollAnchorOffset : 0;
     var destination;
-    if (image) {
+    // At chapter start, keep anything before the first text anchor in view
+    // even when a cover or other leading content changes size after reflow.
+    if (target.scrollFraction === 0) {
+      destination = 0;
+    } else if (image) {
       var imageRect = image.getBoundingClientRect();
       var imageFraction = Math.max(0, Math.min(1, Number(target.comicImage.scroll) || 0));
       destination = metrics.scrollY + imageRect.top - top + imageRect.height * imageFraction - offset;
@@ -4217,33 +4258,41 @@ private const val READER_SCRIPT_PART_2B = """
     return rects;
   }
 
-  function textRectsForRange(range) {
-    if (!range || range.collapsed) return [];
-    var common = range.commonAncestorContainer;
-    var root = common.nodeType === Node.TEXT_NODE ? common.parentNode : common;
-    if (!root) return [];
-    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-    var nodes = [];
-    if (common.nodeType === Node.TEXT_NODE) nodes.push(common);
-    else {
-      var node;
-      while ((node = walker.nextNode())) nodes.push(node);
+  // Locators and gloss matches always have text endpoints. Visit only nodes
+  // between them, even when the common ancestor is a whole chapter.
+  function forEachTextSegment(range, visit) {
+    if (range.collapsed) return;
+    var node = range.startContainer;
+    if (node === range.endContainer) {
+      visit(node, range.startOffset, range.endOffset);
+      return;
     }
-    var rects = [];
-    nodes.forEach(function (node) {
-      if (!node.nodeValue || !range.intersectsNode(node)) return;
+    var walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+    walker.currentNode = node;
+    while (node) {
       var start = node === range.startContainer ? range.startOffset : 0;
       var end = node === range.endContainer ? range.endOffset : node.nodeValue.length;
-      start = Math.max(0, Math.min(start, node.nodeValue.length));
-      end = Math.max(start, Math.min(end, node.nodeValue.length));
-      if (start >= end || !node.nodeValue.substring(start, end).trim()) return;
-      var textRange = document.createRange();
+      if (end > start) visit(node, start, end);
+      if (node === range.endContainer) break;
+      node = walker.nextNode();
+    }
+  }
+
+  function textRectsForRange(range) {
+    if (!range || range.collapsed) return [];
+    if (range.lumiTextRects) return range.lumiTextRects;
+    var rects = [];
+    var textRange = document.createRange();
+    forEachTextSegment(range, function (node, start, end) {
+      if (!node.nodeValue.substring(start, end).trim()) return;
       textRange.setStart(node, start);
       textRange.setEnd(node, end);
       Array.prototype.forEach.call(textRange.getClientRects(), function (rect) {
         if (rect.width > 0 && rect.height > 0) rects.push(rect);
       });
     });
+    // Badges, backgrounds and underlines share one short-lived Range.
+    range.lumiTextRects = rects;
     return rects;
   }
 
@@ -4375,7 +4424,7 @@ private const val READER_SCRIPT_PART_2B = """
       path.setAttribute('stroke-width', String(g.underlineThickness));
       path.setAttribute('stroke-linecap', 'round');
       svg.appendChild(path);
-      layer.appendChild(svg);
+      layer.pending.appendChild(svg);
       count += 1;
     });
     return count;
@@ -4460,68 +4509,127 @@ private const val READER_SCRIPT_PART_3 = """
       } else if (lineBand) {
         block.style.boxShadow = 'inset 0 0 0 2px ' + color + ', inset 0 0 6px ' + color;
       }
-      layer.appendChild(block);
+      layer.pending.appendChild(block);
     });
     return merged.length;
   }
 
   function clearRuleInlineStyles() {
-    Array.from(document.querySelectorAll('[data-lumi-rule-style="true"]')).forEach(function (span) {
+    firstTextByColumn = null;
+    pagedTextIndex = null;
+    var parents = new Set();
+    Array.from(document.querySelectorAll('[data-lumi-rule-style="true"]')).reverse().forEach(function (span) {
       var parent = span.parentNode;
       if (!parent) return;
       while (span.firstChild) parent.insertBefore(span.firstChild, span);
       parent.removeChild(span);
-      parent.normalize();
+      parents.add(parent);
+    });
+    parents.forEach(function (parent) {
+      for (var node = parent.firstChild; node; node = node.nextSibling) {
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        var next;
+        while ((next = node.nextSibling) && next.nodeType === Node.TEXT_NODE) {
+          var original = node.__lumiOriginalText;
+          var nextOriginal = next.__lumiOriginalText;
+          if (original != null || nextOriginal != null) {
+            node.__lumiOriginalText = (original == null ? node.nodeValue : original) +
+              (nextOriginal == null ? next.nodeValue : nextOriginal);
+          }
+          node.appendData(next.nodeValue);
+          parent.removeChild(next);
+        }
+      }
     });
   }
 
-  function applyRuleInlineStyle(range, style, includePaint) {
+  function splitRuleText(node, offset) {
+    var suffix = node.splitText(offset);
+    var original = node.__lumiOriginalText;
+    if (original == null) return suffix;
+    // Character conversion is one-to-one in code points, even across UTF-16 widths.
+    var source = Array.from(original);
+    var split = Array.from(node.nodeValue).length;
+    node.__lumiOriginalText = source.slice(0, split).join('');
+    suffix.__lumiOriginalText = source.slice(split).join('');
+    return suffix;
+  }
+
+  function needsRuleWrapper(style, includePaint) {
+    return Number(style.fontWeight) >= 600 || style.italic === true || !!style.fontFamily ||
+      (includePaint && /^#[0-9a-f]{6,8}$/i.test(style.textColor || ''));
+  }
+
+  // Resolve every rule before splitting any text. A live Range loses its endpoints
+  // when an earlier match moves the same node under a new wrapper.
+  function collectRuleSegments(range, style, byNode) {
+    forEachTextSegment(range, function (node, start, end) {
+      var segments = byNode.get(node);
+      if (!segments) byNode.set(node, segments = []);
+      segments.push({ start: start, end: end, style: style });
+    });
+  }
+
+  function applyNodeRules(segments, node, includePaint) {
+    if (segments.length === 1 && segments[0].start === 0 && segments[0].end === node.length) {
+      applyRuleInlineStyle(node, segments[0].style, includePaint);
+      return;
+    }
+    // Split from right to left so every remaining boundary is still an offset
+    // in the original node. Overlaps retain the rule order and nested styles.
+    var edges = new Map();
+    function edge(at) {
+      if (!edges.has(at)) edges.set(at, { starts: [], ends: [] });
+      return edges.get(at);
+    }
+    segments.forEach(function (s, order) {
+      s.order = order;
+      edge(s.start).starts.push(s);
+      edge(s.end).ends.push(s);
+    });
+    var active = new Set();
+    var offsets = Array.from(edges.keys()).sort(function (a, b) { return a - b; });
+    if (offsets[offsets.length - 1] < node.length) splitRuleText(node, offsets[offsets.length - 1]);
+    for (var i = offsets.length - 2; i >= 0; i--) {
+      var boundary = edges.get(offsets[i + 1]);
+      boundary.starts.forEach(function (s) { active.delete(s); });
+      boundary.ends.forEach(function (s) { active.add(s); });
+      var start = offsets[i];
+      var target = start ? splitRuleText(node, start) : node;
+      Array.from(active).sort(function (a, b) { return a.order - b.order; }).forEach(function (s) {
+        applyRuleInlineStyle(target, s.style, includePaint);
+      });
+    }
+  }
+
+  function applyRuleInlineStyle(target, style, includePaint) {
     var hasColor = /^#[0-9a-f]{6,8}$/i.test(style.textColor || '');
     var hasFontFamily = typeof style.fontFamily === 'string' && style.fontFamily.length > 0;
-    var needsInline = Number(style.fontWeight) >= 600 || style.italic === true ||
-      hasFontFamily ||
-      (includePaint && hasColor);
-    if (!needsInline) return;
-    var root = range.commonAncestorContainer;
-    var walkerRoot = root.nodeType === Node.TEXT_NODE ? root.parentNode : root;
-    if (!walkerRoot) return;
-    var walker = document.createTreeWalker(walkerRoot, NodeFilter.SHOW_TEXT);
-    var segments = [];
-    var node;
-    while ((node = walker.nextNode())) {
-      var intersects = false;
-      try { intersects = range.intersectsNode(node); } catch (_) {}
-      if (!intersects || !node.nodeValue) continue;
-      var start = node === range.startContainer ? range.startOffset : 0;
-      var end = node === range.endContainer ? range.endOffset : node.nodeValue.length;
-      start = Math.max(0, Math.min(start, node.nodeValue.length));
-      end = Math.max(start, Math.min(end, node.nodeValue.length));
-      if (end > start) segments.push({ node: node, start: start, end: end });
+    var span = document.createElement('span');
+    span.setAttribute('data-lumi-rule-style', 'true');
+    if (hasFontFamily || Number(style.fontWeight) >= 600) span.setAttribute('data-lumi-rule-font', '');
+    if (hasFontFamily || Number(style.fontWeight) >= 600) {
+      var weight = Math.max(100, Math.min(900, Number(style.fontWeight) || 400));
+      span.style.setProperty('font-weight', String(weight), 'important');
     }
-    segments.reverse().forEach(function (segment) {
-      var target = segment.node;
-      if (segment.end < target.nodeValue.length) target.splitText(segment.end);
-      if (segment.start > 0) target = target.splitText(segment.start);
-      var span = document.createElement('span');
-      span.setAttribute('data-lumi-rule-style', 'true');
-      if (hasFontFamily || Number(style.fontWeight) >= 600) span.setAttribute('data-lumi-rule-font', '');
-      if (style.fontUrl || Number(style.fontWeight) >= 600) {
-        var weight = Math.max(100, Math.min(900, Number(style.fontWeight) || 400));
-        span.style.setProperty('font-weight', String(weight), 'important');
+    if (style.italic === true) span.style.setProperty('font-style', 'italic', 'important');
+    if (hasFontFamily) {
+      var family = /^(serif|sans-serif|monospace)$/.test(style.fontFamily)
+        ? style.fontFamily : JSON.stringify(style.fontFamily);
+      if (style.fontUrl) {
+        // Let the original text font supply characters absent from the rule face.
+        var inheritedFamily = getComputedStyle(target.parentElement).fontFamily;
+        if (inheritedFamily && inheritedFamily !== family) family += ', ' + inheritedFamily;
       }
-      if (style.italic === true) span.style.setProperty('font-style', 'italic', 'important');
-      if (hasFontFamily) {
-        var family = /^(serif|sans-serif|monospace)$/.test(style.fontFamily)
-          ? style.fontFamily : JSON.stringify(style.fontFamily);
-        span.style.setProperty('font-family', family, 'important');
-      }
-      if (includePaint && hasColor) span.style.setProperty('color', style.textColor, 'important');
-      target.parentNode.insertBefore(span, target);
-      span.appendChild(target);
-    });
+      span.style.setProperty('font-family', family, 'important');
+    }
+    if (includePaint && hasColor) span.style.setProperty('color', style.textColor, 'important');
+    target.parentNode.insertBefore(span, target);
+    span.appendChild(target);
   }
 
   var ruleStylesDirty = false;
+  var ruleFallbackKey = '';
   var highlightItemsKey = '[]';
   var ruleLayoutKey = '[]';
 
@@ -4552,14 +4660,19 @@ private const val READER_SCRIPT_PART_3 = """
         if (fontStyleElement.textContent !== nextFontCss) fontStyleElement.textContent = nextFontCss;
       } else if (fontStyleElement) fontStyleElement.remove();
       clearRuleInlineStyles();
+      var includePaint = !(window.CSS && CSS.highlights && window.Highlight);
+      var index = null;
+      var byNode = new Map();
       (state.highlightItems || []).forEach(function (item) {
         try {
-          if (!item || !item.ruleStyle) return;
-          var range = rangeFromLocators(item.start, item.end, item.exact) ||
-            (item.exact ? quoteRange(Object.assign({}, item.start || {}, { exact: item.exact })) : null);
-          if (range) applyRuleInlineStyle(range, item.ruleStyle, !(window.CSS && CSS.highlights && window.Highlight));
+          if (!item || !item.ruleStyle || !needsRuleWrapper(item.ruleStyle, includePaint)) return;
+          if (!index) index = textIndex();
+          var range = rangeFromLocators(item.start, item.end, item.exact, index) ||
+            (item.exact && !item.start ? quoteRange({ exact: item.exact }, index) : null);
+          if (range) collectRuleSegments(range, item.ruleStyle, byNode);
         } catch (_) { post('highlightDiagnostic', { stage: 'inline', failed: true }); }
       });
+      byNode.forEach(function (segments, node) { applyNodeRules(segments, node, includePaint); });
     } catch (_) { post('highlightDiagnostic', { stage: 'inline', failed: true }); }
   }
 
@@ -4574,8 +4687,18 @@ private const val READER_SCRIPT_PART_3 = """
   function renderHighlightLayer() {
     if (!document.body) return false;
     applyPendingRuleStyles();
+    // Build the chapter text index once after rule wrappers have been applied.
+    // Bionic reading splits text into many nodes, so rebuilding this index for
+    // every saved highlight made chapter redraw cost grow with both node and
+    // highlight counts.
+    var chapterTextIndex = state.highlightItems.length || state.ttsHighlight ||
+      state.searchHighlight || state.dictionarySelection ? textIndex() : null;
     var layer = annotationLayer('lumi-highlight-layer');
     var underlineLayer = annotationLayer('lumi-underline-layer');
+    // Keep geometry reads together. Inserting each mark before measuring the
+    // next one forces the browser to lay out the page repeatedly.
+    layer.pending = document.createDocumentFragment();
+    underlineLayer.pending = document.createDocumentFragment();
     if (window.CSS && CSS.highlights) {
       Array.from(CSS.highlights.keys()).forEach(function (key) {
         if (String(key).indexOf('lumi-rule-') === 0) CSS.highlights.delete(key);
@@ -4587,10 +4710,10 @@ private const val READER_SCRIPT_PART_3 = """
     (state.highlightItems || []).forEach(function (item, itemIndex) {
       try {
       if (!item) return;
-      var range = rangeFromLocators(item.start, item.end, item.exact);
-      if (!range && item.exact) {
+      var range = rangeFromLocators(item.start, item.end, item.exact, chapterTextIndex);
+      if (!range && !item.start && item.exact) {
         var quote = Object.assign({}, item.start || {}, { exact: item.exact });
-        range = quoteRange(quote);
+        range = quoteRange(quote, chapterTextIndex);
       }
       if (!range) return;
       var color = /^#[0-9a-f]{6,8}$/i.test(item.color || '') ? item.color : '#66ffeb3b';
@@ -4611,7 +4734,7 @@ private const val READER_SCRIPT_PART_3 = """
           badge.style.opacity = '.58';
           badge.style.color = getComputedStyle(document.body).color;
           badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.3"><path d="M2 2H14V11H8L5 14V11H2Z M4 5H12 M4 8H10"/></svg>';
-          layer.appendChild(badge);
+          layer.pending.appendChild(badge);
         }
       }
       if (item.type === 'frame') {
@@ -4673,7 +4796,7 @@ private const val READER_SCRIPT_PART_3 = """
     }
     if (state.ttsHighlight) {
       var tts = state.ttsHighlight;
-      var ttsRange = rangeAtOffsets(textIndex(), tts.start, tts.end);
+      var ttsRange = rangeAtOffsets(chapterTextIndex, tts.start, tts.end);
       if (ttsRange && tts.shade) appendHighlightRange(
         layer, ttsRange, tts.shade, 'lumi-tts-highlight-block', null, null, true, 'focus'
       );
@@ -4682,7 +4805,7 @@ private const val READER_SCRIPT_PART_3 = """
       );
     }
     if (state.searchHighlight && state.searchHighlight.exact) {
-      var searchRange = quoteRange(state.searchHighlight);
+      var searchRange = quoteRange(state.searchHighlight, chapterTextIndex);
       if (searchRange) appendHighlightRange(
         layer, searchRange, 'rgba(255,193,7,.62)', 'lumi-search-highlight-block'
       );
@@ -4691,12 +4814,15 @@ private const val READER_SCRIPT_PART_3 = """
       var dictionaryRange = rangeFromLocators(
         state.dictionarySelection.start,
         state.dictionarySelection.end,
-        state.dictionarySelection.exact
+        state.dictionarySelection.exact,
+        chapterTextIndex
       );
       if (dictionaryRange) appendHighlightRange(
         layer, dictionaryRange, 'rgba(255,193,7,.42)', 'lumi-dictionary-selection-block'
       );
     }
+    layer.appendChild(layer.pending);
+    underlineLayer.appendChild(underlineLayer.pending);
     try { renderGlossLayer(); } catch (_) { post('highlightDiagnostic', { stage: 'gloss', failed: true }); }
     return true;
   }
@@ -5009,7 +5135,6 @@ private const val READER_SCRIPT_PART_3 = """
     var key = JSON.stringify([items, nextGeometry]);
     if (key === highlightItemsKey) return true;
     state.annotationGeometry = nextGeometry;
-    var locator = state.ready ? currentLocator() : null;
     var nextLayoutKey = JSON.stringify(items.filter(function (item) {
       return item && item.ruleStyle && (
         Number(item.ruleStyle.fontWeight) >= 600 ||
@@ -5021,9 +5146,15 @@ private const val READER_SCRIPT_PART_3 = """
     ruleLayoutKey = nextLayoutKey;
     highlightItemsKey = key;
     state.highlightItems = items;
-    ruleStylesDirty = true;
-    if (layoutChanged && state.ready && !state.paginating) {
-      if (locator) state.pendingLocator = locator;
+    // Geometry and paint changes leave the same inline text nodes in place.
+    ruleStylesDirty = ruleStylesDirty || layoutChanged || !(window.CSS && CSS.highlights && window.Highlight);
+    if (!state.ready) {
+      // Start font loading now, but wait for real column dimensions to paint marks.
+      applyPendingRuleStyles();
+      return true;
+    }
+    if (layoutChanged && !state.paginating) {
+      state.pendingLocator = currentLocator();
       paginate(state.total > 1 ? state.page / (state.total - 1) : 0);
       return true;
     }
@@ -5044,9 +5175,9 @@ private const val READER_SCRIPT_PART_3 = """
     if (!isScrollContentPoint(y)) return null;
     var items = state.highlightItems || [];
     if (!items.length) return null;
-    var index = textIndex();
+    var index = null;
     var caret = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
-    var position = caret ? textOffsetForBoundary(index, caret.startContainer, caret.startOffset) : -1;
+    var position = -1;
     var hitSlop = 2;
     function rectContains(rect) {
       return x >= rect.left - hitSlop && x <= rect.right + hitSlop &&
@@ -5058,10 +5189,14 @@ private const val READER_SCRIPT_PART_3 = """
       // Rule styling follows normal reader taps. A style snapshot alone does
       // not identify a rule: manual underlines carry one too.
       if (item.generatedByRule === true) continue;
+      if (!index) {
+        index = textIndex();
+        if (caret) position = textOffsetForBoundary(index, caret.startContainer, caret.startOffset);
+      }
       var start = item.start && Number(item.start.textPosition);
       var end = item.end && Number(item.end.textPosition);
-      var range = rangeFromLocators(item.start, item.end, item.exact) ||
-        quoteRange(Object.assign({}, item.start || {}, { exact: item.exact }));
+      var range = rangeFromLocators(item.start, item.end, item.exact, index) ||
+        (!item.start ? quoteRange({ exact: item.exact }, index) : null);
       // A transformed/fixed-layout document can expose a caret one glyph away
       // from the painted highlight. Trust the actual range geometry first.
       if (range) {
@@ -5235,6 +5370,7 @@ private const val READER_SCRIPT_PART_3 = """
   }
 
   function setDictionarySelection(start, end, exact) {
+    if ((!start || !end) && !state.dictionarySelection) return true;
     state.dictionarySelection = start && end ? { start: start, end: end, exact: exact } : null;
     rebuildHighlightLayer();
     if (state.dictionarySelection) clearDocumentSelection();

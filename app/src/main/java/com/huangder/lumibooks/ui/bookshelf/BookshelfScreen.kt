@@ -2,6 +2,9 @@
 
 package com.huangder.lumibooks.ui.bookshelf
 
+import com.huangder.lumibooks.ui.NewFeature
+
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.components.LiquidGlassFusionGroup
 import com.huangder.lumibooks.ui.home.needsBackupFile
 import com.huangder.lumibooks.ui.components.LumiMorphText
@@ -2625,6 +2628,7 @@ private fun rememberBookshelfMoreMenu(
                         if (tileOptions?.showLayout == true) add(
                             LiquidGlassMenuItem(
                                 label = tilesLabel,
+                                newFeature = NewFeature.TILE_BOOKSHELF,
                                 icon = AppIcons.SquaresFour,
                                 selected = layoutMode == BookshelfLayout.Tiles,
                                 onClick = { onLayoutModeChange(BookshelfLayout.Tiles) }
@@ -2915,7 +2919,7 @@ internal fun BookshelfCapsuleHeader(
                         modifier = Modifier.fillMaxWidth()
                     ) { editing ->
                         if (editing) {
-                            Row(
+                            GlassActionRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
@@ -3096,7 +3100,8 @@ private fun BookshelfSelectionMoreButton(
                         items = listOf(
                             LiquidGlassMenuItem(moveLabel, AppIcons.FolderSimple, onClick = onMoveSelected),
                             LiquidGlassMenuItem(repairLabel, AppIcons.TextT, onClick = onRepairMetadata),
-                            LiquidGlassMenuItem(exportLabel, AppIcons.DownloadSimple, onClick = onExportSelected)
+                            LiquidGlassMenuItem(exportLabel, AppIcons.DownloadSimple,
+                                newFeature = NewFeature.BOOK_EXPORT, onClick = onExportSelected)
                         )
                     )
                 )

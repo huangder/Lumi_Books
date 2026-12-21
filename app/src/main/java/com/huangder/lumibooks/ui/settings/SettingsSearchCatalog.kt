@@ -145,6 +145,7 @@ internal fun settingsSearchCatalog(
     display.row(R.string.label_dark_mode, "shen se mo shi | an se mo shi | ye jian mo shi", "深色模式", "夜间模式", "夜間模式", "Dark mode")
     page(R.string.icon_style_title, "icon_style", Icon.Display, Tile.Blue, "ying yong tu biao", display)
     display.row(R.string.show_bottom_bar_labels, "xian shi di lan biao qian")
+    display.row(R.string.animate_bottom_bar_icons, "dong tai tu biao | di lan dong hua", "底栏图标", "底欄圖示", "底栏动画", "Animated icons")
     display.row(R.string.app_ui_icon_style_title, "jie mian tu biao yang shi")
     display.section(R.string.settings_section_app_fonts, "display_fonts", "ying yong zi ti | zi ti")
     display.row(R.string.label_global_font, "quan ju zi ti | zi ti")

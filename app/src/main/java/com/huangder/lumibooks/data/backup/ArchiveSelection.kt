@@ -5,11 +5,12 @@ import com.huangder.lumibooks.data.sync.readingPositionTimestamp
 import com.huangder.lumibooks.domain.model.NotePhotos
 
 /** Apply the same category boundary on export and import. WebDAV snapshots bypass it. */
-internal fun PortableSnapshot.forArchive(scope: BackupScope): PortableSnapshot {
+internal fun PortableSnapshot.forArchive(scope: BackupScope, legacyCovers: Boolean = false): PortableSnapshot {
     require(!scope.isEmpty)
     val selectedAssets = assets.filter {
         when (it.kind) {
-            "book", "book_cover", "folder_cover" -> scope.books
+            "book" -> scope.books
+            "book_cover", "folder_cover" -> scope.reading || (legacyCovers && scope.books)
             NotePhotos.KIND -> scope.reading
             else -> scope.settings
         }
@@ -19,7 +20,7 @@ internal fun PortableSnapshot.forArchive(scope: BackupScope): PortableSnapshot {
     if (!scope.reading) {
         // A file needs an identity to attach it to an existing book, but no reading history.
         val files = if (!scope.books) emptyList() else books.filter { it.bodyAssetId != null }.map {
-            it.copy(lastReadTime = 0, readingProgress = 0f, locatorJson = null, isFavorite = false,
+            it.copy(coverAssetId = it.coverAssetId.takeIf { legacyCovers }, lastReadTime = 0, readingProgress = 0f, locatorJson = null, isFavorite = false,
                 isPinned = false, isManuallyMarkedRead = false, isHidden = false, isArchived = null,
                 wantToReadAt = null, metadataUpdatedAt = it.createdAt)
         }
@@ -32,8 +33,7 @@ internal fun PortableSnapshot.forArchive(scope: BackupScope): PortableSnapshot {
     }
     return copy(
         preferences = selectedPreferences, assets = selectedAssets, spaceWallItems = wall,
-        books = if (scope.books) books else books.map { it.copy(bodyAssetId = null, coverAssetId = null) },
-        folders = if (scope.books) folders else folders.map { it.copy(coverPath = null) },
+        books = if (scope.books) books else books.map { it.copy(bodyAssetId = null) },
         // A backup adds records. Replaying old sync deletions could erase newer local data.
         tombstones = emptyList()
     )

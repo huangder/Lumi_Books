@@ -1,5 +1,6 @@
 package com.huangder.lumibooks.ui.settings
 
+import com.huangder.lumibooks.ui.components.GlassActionRow
 import com.huangder.lumibooks.ui.animation.pagePushToolbarItem
 import com.huangder.lumibooks.ui.icons.ControlIcon
 
@@ -698,7 +699,7 @@ internal fun ThemeSuiteRow(
     val revealProgress = (-displayOffset / revealPx).coerceIn(0f, 1f)
     Box(modifier = modifier.fillMaxWidth().testTag("theme_suite_row_" + suite.id)) {
         if (!suite.isBuiltIn) {
-            Row(
+            GlassActionRow(
                 modifier = Modifier
                     .matchParentSize()
                     .padding(end = AppSpace.sm)
@@ -976,7 +977,7 @@ internal fun NameDialog(
                 )
             }
             Spacer(Modifier.height(18.dp))
-            Row(
+            GlassActionRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
             ) {
@@ -2253,7 +2254,7 @@ private fun SliderValueInputDialog(
                 )
             }
             Spacer(Modifier.height(18.dp))
-            Row(
+            GlassActionRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {

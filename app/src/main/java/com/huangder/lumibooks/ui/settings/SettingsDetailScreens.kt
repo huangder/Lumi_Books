@@ -125,6 +125,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.huangder.lumibooks.R
+import com.huangder.lumibooks.ui.FeatureMark
+import com.huangder.lumibooks.ui.NewFeature
+import com.huangder.lumibooks.ui.discovery
 import com.huangder.lumibooks.data.local.DataStoreManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
@@ -332,6 +335,7 @@ fun ReadingSettingsDetail(viewModel: SettingsViewModel) {
         DropdownSettingRow(
             label = stringResource(R.string.reader_catalog_progress_scope),
             searchLabel = R.string.reader_catalog_progress_scope,
+            newFeature = NewFeature.CATALOG_PROGRESS,
             options = listOf(
                 CatalogProgressScope.CHAPTER.storageKey to stringResource(R.string.reader_catalog_progress_chapter),
                 CatalogProgressScope.BOOK.storageKey to stringResource(R.string.reader_catalog_progress_book)
@@ -363,7 +367,8 @@ fun ReadingSettingsDetail(viewModel: SettingsViewModel) {
         if (com.huangder.lumibooks.ui.reader.ReaderCustomization.enabled) {
             SettingsDivider()
             SettingsNavigationRow(
-                label = stringResource(R.string.reader_customization_title)
+                label = stringResource(R.string.reader_customization_title),
+                newFeature = NewFeature.READER_CONTROLS
             ) {
                 context.startActivity(com.huangder.lumibooks.ui.reader.ReaderCustomization.intent(context))
             }
@@ -419,6 +424,7 @@ fun ReadingSettingsDetail(viewModel: SettingsViewModel) {
         SettingsSwitchRow(
             label = stringResource(R.string.tts_allow_concurrent_playback),
             checked = uiState.ttsAllowConcurrentPlayback,
+            newFeature = NewFeature.LISTENING_CONCURRENT,
             onCheckedChange = viewModel::saveTtsAllowConcurrentPlayback
         )
         SettingsDivider()
@@ -437,25 +443,15 @@ fun ReadingSettingsDetail(viewModel: SettingsViewModel) {
 
     SettingsSectionTitle(stringResource(R.string.rules_section), "reading_toc")
     DetailCard {
-        androidx.compose.foundation.layout.Box {
-            SettingsNavigationRow(label = stringResource(R.string.rules_replacement)) {
-                context.startActivity(RuleManagement.intent(context, RuleManagement.REPLACEMENT))
-            }
-            androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 38.dp)) {
-                com.huangder.lumibooks.ui.FeatureMark("cleanup")
-            }
+        SettingsNavigationRow(label = stringResource(R.string.rules_replacement), newFeature = NewFeature.CLEANUP) {
+            context.startActivity(RuleManagement.intent(context, RuleManagement.REPLACEMENT))
         }
         SettingsDivider()
-        androidx.compose.foundation.layout.Box {
-            SettingsNavigationRow(label = stringResource(R.string.rules_toc)) {
-                context.startActivity(RuleManagement.intent(context, RuleManagement.TOC))
-            }
-            androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 38.dp)) {
-                com.huangder.lumibooks.ui.FeatureMark("toc")
-            }
+        SettingsNavigationRow(label = stringResource(R.string.rules_toc), newFeature = NewFeature.TOC) {
+            context.startActivity(RuleManagement.intent(context, RuleManagement.TOC))
         }
         SettingsDivider()
-        SettingsNavigationRow(label = stringResource(R.string.rules_highlight)) {
+        SettingsNavigationRow(label = stringResource(R.string.rules_highlight), newFeature = NewFeature.HIGHLIGHT_RULES) {
             context.startActivity(RuleManagement.intent(context, RuleManagement.HIGHLIGHT))
         }
     }
@@ -467,6 +463,7 @@ fun ReadingSettingsDetail(viewModel: SettingsViewModel) {
         DropdownSettingRow(
             label = stringResource(R.string.external_import_method),
             searchLabel = R.string.external_import_method,
+            newFeature = NewFeature.IMPORT_METHOD,
             options = listOf(
                 "" to stringResource(R.string.external_import_ask),
                 ExternalImportDestination.CopyIntoApp.key to stringResource(R.string.external_import_copy)
@@ -1099,6 +1096,7 @@ fun DisplayDetail(viewModel: SettingsViewModel) {
         DropdownSettingRow(
             label = stringResource(R.string.app_ui_icon_style_title),
             searchLabel = R.string.app_ui_icon_style_title,
+            newFeature = NewFeature.ICON_STYLE,
             options = listOf(
                 AppUiIconStyle.FILLED_COLORFUL.storedValue to stringResource(R.string.app_ui_icon_style_filled_colorful),
                 AppUiIconStyle.OUTLINE_COLORFUL.storedValue to stringResource(R.string.app_ui_icon_style_outline_colorful),
@@ -1112,8 +1110,16 @@ fun DisplayDetail(viewModel: SettingsViewModel) {
         SettingsSwitchRow(
             label = stringResource(R.string.show_bottom_bar_labels),
             searchLabel = R.string.show_bottom_bar_labels,
+            newFeature = NewFeature.BOTTOM_BAR_LABELS,
             checked = uiState.showBottomBarLabels,
             onCheckedChange = viewModel::saveShowBottomBarLabels
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            label = stringResource(R.string.animate_bottom_bar_icons),
+            searchLabel = R.string.animate_bottom_bar_icons,
+            checked = uiState.animateBottomBarIcons,
+            onCheckedChange = viewModel::saveAnimateBottomBarIcons
         )
     }
 
@@ -2367,18 +2373,13 @@ fun BackupRestoreDetail(viewModel: SettingsViewModel) {
         }
     }
 
-    BackupScopeSettings()
-    Spacer(Modifier.height(AppSpace.md))
+    var choosingBackup by rememberSaveable { mutableStateOf(false) }
 
     DetailCard {
         // 备份
-        ActionRow(AppIcons.UploadSimple, stringResource(R.string.backup_data_action), searchLabel = R.string.backup_data_action) {
-            val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())
-            runCatching {
-                backupLauncher.launch("lumi_backup_$timestamp.zip")
-            }.onFailure {
-                Toast.makeText(context, backupPickerFailureText, Toast.LENGTH_LONG).show()
-            }
+        ActionRow(AppIcons.UploadSimple, stringResource(R.string.backup_data_action), searchLabel = R.string.backup_data_action,
+            newFeature = NewFeature.BACKUP_SELECTION) {
+            choosingBackup = true
         }
         SettingsDivider()
         // 恢复
@@ -2399,7 +2400,19 @@ fun BackupRestoreDetail(viewModel: SettingsViewModel) {
 
     Spacer(Modifier.height(AppSpace.md))
 
-    ScheduledBackupSettings(viewModel.backupSchedule)
+    if (choosingBackup) BackupOptionsSheet(viewModel, scheduled = false,
+        onDismiss = { choosingBackup = false },
+        onConfirm = {
+            choosingBackup = false
+            val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())
+            runCatching {
+                backupLauncher.launch("lumi_backup_$timestamp.zip")
+            }.onFailure {
+                Toast.makeText(context, backupPickerFailureText, Toast.LENGTH_LONG).show()
+            }
+        }
+    )
+    ScheduledBackupSettings(viewModel.backupSchedule, viewModel)
 
     if (showRestoreConfirmation) {
         LiquidGlassAlertDialog(
@@ -3049,6 +3062,7 @@ private fun UpdateChannelSection(
     horizontalPadding: Dp,
     onSelect: (UpdateChecker.Channel) -> Unit
 ) {
+    val discovery = discovery()
     var showPreviewWarning by rememberSaveable { mutableStateOf(false) }
     val options = listOf(
         UpdateChecker.Channel.STABLE to stringResource(R.string.update_channel_stable),
@@ -3059,7 +3073,11 @@ private fun UpdateChannelSection(
             Modifier.fillMaxWidth().padding(horizontal = AppSpace.md, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(stringResource(R.string.update_channel_title), fontSize = AppType.Body, color = AppColors.TextPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.update_channel_title), fontSize = AppType.Body, color = AppColors.TextPrimary,
+                    modifier = Modifier.weight(1f, fill = false))
+                FeatureMark(NewFeature.UPDATE_CHANNEL)
+            }
             // Keep the indicator on the saved channel while confirmation is pending.
             key(showPreviewWarning) {
                 LumiSegmentedControl(
@@ -3089,6 +3107,7 @@ private fun UpdateChannelSection(
                     text = stringResource(R.string.update_channel_preview_confirm),
                     onClick = {
                         showPreviewWarning = false
+                        discovery.read(NewFeature.UPDATE_CHANNEL)
                         onSelect(UpdateChecker.Channel.BETA)
                     },
                     role = AppDialogActionRole.Primary
@@ -3124,9 +3143,11 @@ internal fun SettingsSwitchRow(
     supportingText: String? = null,
     checked: Boolean,
     searchLabel: Int? = null,
+    newFeature: NewFeature? = null,
     onCheckedChange: ((Boolean) -> Unit)?
 ) = com.huangder.lumibooks.ui.components.LumiSwitchRow(
-    label, checked, onCheckedChange, modifier = Modifier.settingsSearchAnchor(searchLabel), subtitle = supportingText
+    label, checked, onCheckedChange, modifier = Modifier.settingsSearchAnchor(searchLabel),
+    subtitle = supportingText, newFeature = newFeature
 )
 
 /** Navigation row; [value] shows the current choice before the chevron (iOS Settings). */
@@ -3137,9 +3158,11 @@ internal fun SettingsNavigationRow(
     icon: ImageVector? = null,
     value: String? = null,
     searchLabel: Int? = null,
+    newFeature: NewFeature? = null,
     onClick: () -> Unit
 ) = com.huangder.lumibooks.ui.components.LumiNavigationRow(
-    label, onClick, modifier = Modifier.settingsSearchAnchor(searchLabel), subtitle = supportingText, value = value, icon = icon
+    label, onClick, modifier = Modifier.settingsSearchAnchor(searchLabel), subtitle = supportingText,
+    value = value, icon = icon, newFeature = newFeature
 )
 
 @Composable
@@ -3283,12 +3306,23 @@ internal fun DropdownSettingRow(
     selected: String,
     onSelect: (String) -> Unit,
     outerPadding: Dp = AppSpace.md,
-    searchLabel: Int? = null
+    searchLabel: Int? = null,
+    newFeature: NewFeature? = null
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val optionStyle = LocalTextStyle.current.copy(fontSize = AppType.BodySmall)
     val labelStyle = LocalTextStyle.current.copy(fontSize = AppType.Body)
+    val discovery = newFeature?.let { discovery() }
+    val badgeWidth = if (newFeature != null && discovery?.unread(newFeature) == true) {
+        val badgeLabel = stringResource(R.string.learn_new)
+        val badgeStyle = labelStyle.copy(fontSize = AppType.Caption, fontWeight = FontWeight.SemiBold)
+        with(density) { measurer.measure(badgeLabel, badgeStyle).size.width.toDp() } + 18.dp
+    } else 0.dp
+    val select = { key: String ->
+        newFeature?.let { discovery?.read(it) }
+        onSelect(key)
+    }
     BoxWithConstraints(Modifier.settingsSearchAnchor(searchLabel).fillMaxWidth().padding(outerPadding)) {
         val optionWidth = options.maxOfOrNull { (_, display) ->
             measurer.measure(display, optionStyle, softWrap = false).size.width
@@ -3297,26 +3331,27 @@ internal fun DropdownSettingRow(
             .coerceAtMost(maxWidth)
         val labelWidth = with(density) {
             measurer.measure(label, labelStyle, softWrap = false).size.width.toDp()
-        } + if (icon != null) 22.dp + AppSpace.md else 0.dp
+        } + badgeWidth + (if (icon != null) 22.dp + AppSpace.md else 0.dp)
         val labelContent: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
                     Icon(icon, null, tint = AppColors.TextSecondary, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(AppSpace.md))
                 }
-                Text(label, fontSize = AppType.Body, color = AppColors.TextPrimary)
+                Text(label, fontSize = AppType.Body, color = AppColors.TextPrimary, modifier = Modifier.weight(1f, fill = false))
+                newFeature?.let { FeatureMark(it) }
             }
         }
         if (labelWidth + AppSpace.md + selectorWidth > maxWidth) {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpace.sm)) {
                 labelContent()
-                SettingsDropdownControl(options, selected, selectorWidth, onSelect)
+                SettingsDropdownControl(options, selected, selectorWidth, select)
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 labelContent()
-                SettingsDropdownControl(options, selected, selectorWidth, onSelect)
+                SettingsDropdownControl(options, selected, selectorWidth, select)
             }
         }
     }
@@ -3419,9 +3454,9 @@ private fun SettingsDropdownControl(
 
 @Composable
 internal fun ActionRow(icon: ImageVector? = null, label: String, labelColor: Color = AppColors.TextPrimary,
-    external: Boolean = false, searchLabel: Int? = null, onClick: () -> Unit) =
+    external: Boolean = false, searchLabel: Int? = null, newFeature: NewFeature? = null, onClick: () -> Unit) =
     com.huangder.lumibooks.ui.components.LumiRow(label, modifier = Modifier.settingsSearchAnchor(searchLabel), icon = icon, titleColor = labelColor,
-        showChevron = !external && labelColor != AppColors.Destructive, onClick = onClick)
+        showChevron = !external && labelColor != AppColors.Destructive, onClick = onClick, newFeature = newFeature)
 
 // ─── 语言设置 ────────────────────────────────────────────────
 

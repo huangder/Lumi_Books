@@ -195,6 +195,21 @@ async function verify(flow, fixed, night) {
       check(__lumiMessages.some(m => m.type === 'pagePrepared' && m.payload.requestToken === 23 &&
         m.payload.pageIndex === target), 'Neighbour preparation completes during publisher graphic motion');
     }
+    if (flow === 'scrolled') {
+      const card = document.getElementById('reading');
+      card.style.border = '2px solid black';
+      const cover = document.createElement('div');
+      cover.style.height = '30px';
+      card.prepend(cover);
+      reader.goToPage(0);
+      const chapterStart = JSON.parse(JSON.stringify(reader.currentLocator()));
+      check(chapterStart.scrollFraction === 0 && chapterStart.scrollAnchorOffset >= 30,
+        'Chapter start has a text anchor below the cover');
+      cover.style.height = '90px';
+      reader.restore(chapterStart);
+      check(window.scrollY === 0 && card.getBoundingClientRect().top >= config.scrollViewportInsets.top,
+        'Restoring chapter start after reflow keeps the card border and cover below the header: scrollY=' + window.scrollY);
+    }
     document.getElementById('result').textContent = JSON.stringify({ passed: true, checks });
   } catch (error) {
     document.getElementById('result').textContent = JSON.stringify({ passed: false, checks, error: error.message });

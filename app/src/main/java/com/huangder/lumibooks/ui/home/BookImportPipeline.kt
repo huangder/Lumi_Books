@@ -84,7 +84,8 @@ class BookImportPipeline @Inject constructor(
         targetFolderId: String?,
         groupByAuthorizedSource: Boolean,
         inheritHighlightSwitches: Boolean = false,
-        manualBackupBookId: String? = null
+        manualBackupBookId: String? = null,
+        attachMissingOnly: Boolean = false
     ): Result = importMutex.withLock {
         require(manualBackupBookId == null || (documents.size == 1 && copyIntoApp))
         val outcomes = mutableListOf<Outcome>()
@@ -142,6 +143,12 @@ class BookImportPipeline @Inject constructor(
                 findCloudBookForImport(incomingHash, format, knownBooks)
                     ?.takeIf { duplicate == null || it.id == duplicate.id }
             } else null
+            // A directory refresh must never import an unrelated new book, even if
+            // the original candidate changed while waiting for the import lock.
+            if (attachMissingOnly && cloudBook?.needsBackupFile != true) {
+                outcomes += Outcome(document, Status.DUPLICATE)
+                return@forEach
+            }
             if (duplicate != null && cloudBook == null) {
                 outcomes += Outcome(document, Status.DUPLICATE, duplicate.id)
                 return@forEach

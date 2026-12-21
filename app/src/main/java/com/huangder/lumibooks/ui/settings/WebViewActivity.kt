@@ -15,13 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.huangder.lumibooks.ui.components.CollapsingPageScaffold
-import com.huangder.lumibooks.ui.components.rememberCollapsingPageState
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import com.huangder.lumibooks.data.local.DataStoreManager
+import com.huangder.lumibooks.ui.animation.finishWithPush
+import com.huangder.lumibooks.ui.components.CollapsingPageScaffold
+import com.huangder.lumibooks.ui.components.rememberCollapsingPageState
 import com.huangder.lumibooks.ui.theme.AppColors
 import com.huangder.lumibooks.ui.theme.EBookReaderTheme
 import com.huangder.lumibooks.ui.theme.rememberLiquidGlassCapability
@@ -29,7 +30,6 @@ import com.huangder.lumibooks.ui.theme.effectiveAppTheme
 import com.huangder.lumibooks.util.LaunchThemeController
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import com.huangder.lumibooks.ui.animation.finishWithPush
 
 /**
  * 通用 WebView 页面 — 加载 assets/html/ 下的本地 HTML
@@ -112,7 +112,12 @@ private fun WebViewPage(title: String, assetFile: String, isDark: Boolean, onBac
             .background(AppColors.WindowBg)
     ) {
         val pageState = rememberCollapsingPageState()
-        CollapsingPageScaffold(title = title, onBack = onBack, state = pageState) {
+        CollapsingPageScaffold(
+            title = title,
+            onBack = onBack,
+            state = pageState,
+            nativeSurfaceContent = true
+        ) {
             BundledDocumentView(
                 assetFile = assetFile,
                 isDark = isDark,
