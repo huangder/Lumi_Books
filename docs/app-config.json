@@ -48,8 +48,8 @@
   ],
   "blocked_opds_urls": [],
   "premium_pricing": {
-    "price_minor": 2500,
-    "original_price_minor": 3500,
-    "paypal_price_minor": 400
+    "price_minor": 3500,
+    "original_price_minor": null,
+    "paypal_price_minor": 600
   }
 }
