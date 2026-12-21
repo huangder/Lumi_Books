@@ -982,6 +982,11 @@ internal fun Modifier.bookCoverTransitionAnchor(
         .onGloballyPositioned { coordinates ->
             val state = anchors.transitionState
             val root = coordinates.findRootCoordinates()
+            val library = librarySpace?.coordinates?.takeIf { it.isAttached }
+            if (library != null && library.findRootCoordinates() !== root) {
+                state.unregisterCoverAnchor(anchorKey)
+                return@onGloballyPositioned
+            }
             // boundsInRoot clips lazy-list cells to the viewport. The return cover
             // needs its complete rectangle, including a partially visible edge.
             val bounds = root.localBoundingBoxOf(coordinates, clipBounds = false)
@@ -991,7 +996,6 @@ internal fun Modifier.bookCoverTransitionAnchor(
             else 1f
             val centerX = rootSize.width / 2f
             val centerY = rootSize.height / 2f
-            val library = librarySpace?.coordinates?.takeIf { it.isAttached }
             val stableBounds = if (library != null) {
                 // Measure inside the transformed library, so scale changes do not
                 // alter the return anchor or depend on the previous render frame.

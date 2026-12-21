@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -404,9 +405,11 @@ internal fun DrawScope.drawToolbar(
     } else 0
     val sampleScale = toolbarBlurSamplingScale(blurStep)
     val effect = toolbarBlur(density, blurStep)
+    val root = page.findRootCoordinates()
     for (item in scene.controls.values) {
         val coordinates = item.coordinates?.takeIf { it.isAttached } ?: continue
         val bitmap = capture[item] ?: continue
+        if (coordinates.findRootCoordinates() !== root) continue
         if (item.renderedSnapshot !== bitmap || item.renderedScale != sampleScale) {
             val sampledSize = IntSize(
                 ceil(bitmap.width * sampleScale).toInt(),

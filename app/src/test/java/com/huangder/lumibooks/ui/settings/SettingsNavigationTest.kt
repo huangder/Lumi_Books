@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
 import com.huangder.lumibooks.R
 import com.huangder.lumibooks.ui.theme.EBookReaderTheme
 import com.huangder.lumibooks.ui.theme.MotionPreference
@@ -26,6 +28,36 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, qualifiers = "en-w360dp-h640dp-mdpi")
 class SettingsNavigationTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun settingsAnchorInDialogIsIgnoredByThePageNavigator() {
+        val navigator = SettingsSectionNavigator()
+        val showDialog = mutableStateOf(false)
+        compose.setContent {
+            EBookReaderTheme(appTheme = "lumi", motionPreference = MotionPreference.REDUCED) {
+                CompositionLocalProvider(LocalSettingsSectionNavigator provides navigator) {
+                    Column(Modifier.onGloballyPositioned(navigator::updateContent)) {
+                        CompositionLocalProvider(LocalSettingsTargetSection provides "page") {
+                            SettingsSectionTitle("Page section", "page")
+                        }
+                        if (showDialog.value) {
+                            Dialog(onDismissRequest = {}) {
+                                CompositionLocalProvider(LocalSettingsTargetSection provides "dialog") {
+                                    SettingsSectionTitle("Dialog section", "dialog")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        compose.runOnIdle {
+            assertTrue(navigator.offsets.containsKey("page"))
+            showDialog.value = true
+        }
+        compose.onNodeWithText("Dialog section").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(setOf("page"), navigator.offsets.keys.toSet()) }
+    }
 
     @Test fun movedLinksOpenTheRightPageAndSection() {
         compose.setContent {

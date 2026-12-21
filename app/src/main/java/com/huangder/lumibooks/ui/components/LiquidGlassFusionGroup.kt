@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -50,8 +51,9 @@ private class FusionState {
     fun hit(x: Float, y: Float, dp: Float): PairFrame? {
         val parent = host?.takeIf { it.isAttached } ?: return null
         if (members.size != 2) return null
+        val root = parent.findRootCoordinates()
         val parts = members.values.map { (child, profile) ->
-            if (!child.isAttached) return null
+            if (!child.isAttached || child.findRootCoordinates() !== root) return null
             Member(parent.localBoundingBoxOf(child, clipBounds = false), profile)
         }.sortedBy { it.bounds.left }
         val (a, b) = parts

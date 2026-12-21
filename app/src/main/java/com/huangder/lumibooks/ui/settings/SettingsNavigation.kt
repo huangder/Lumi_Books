@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,8 +48,12 @@ internal class SettingsSectionNavigator {
     fun updateSection(key: String, coordinates: LayoutCoordinates) {
         sections[key] = coordinates
         val content = contentCoordinates ?: return
-        if (content.isAttached && coordinates.isAttached) {
+        if (content.isAttached && coordinates.isAttached &&
+            content.findRootCoordinates() === coordinates.findRootCoordinates()
+        ) {
             offsets[key] = content.localPositionOf(coordinates, Offset.Zero).y.roundToInt()
+        } else {
+            offsets.remove(key)
         }
     }
 
