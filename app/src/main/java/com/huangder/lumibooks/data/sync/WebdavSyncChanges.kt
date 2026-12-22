@@ -18,8 +18,51 @@ class WebdavSyncChanges @Inject constructor(
     private val preferences = context.getSharedPreferences("webdav_change_baselines", Context.MODE_PRIVATE)
 
     fun key(config: WebdavConfig): String = syncFingerprint(
-        "body-reconciliation-v3:" + config.normalized().copy(lastSyncTime = 0)
+        "body-reconciliation-v4:" + config.normalized().copy(lastSyncTime = 0)
     )
+
+    fun bookDataBaseline(key: String): BookDataBaseline = BookDataBaseline(
+        localDigests = readStringMap("$key.bookDataLocal"),
+        remoteMarkers = readStringMap("$key.bookDataRemote")
+    )
+
+    fun isBookDataUnchanged(
+        key: String,
+        wireId: String,
+        localDigest: String,
+        remoteEntry: SyncFileEntry?
+    ): Boolean = bookDataBaseline(key).isUnchanged(wireId, localDigest, remoteEntry)
+
+    fun recordBookDataBaselines(
+        key: String,
+        localDigests: Map<String, String>,
+        remoteEntries: Map<String, SyncFileEntry>
+    ) {
+        val remoteMarkers = remoteEntries.mapValues { (_, entry) -> remoteDataMarker(entry) }
+        preferences.edit()
+            .putString("$key.bookDataLocal", JSONObject(localDigests).toString())
+            .putString("$key.bookDataRemote", JSONObject(remoteMarkers).toString())
+            .apply()
+    }
+
+    class BookDataBaseline(
+        private val localDigests: Map<String, String>,
+        private val remoteMarkers: Map<String, String>
+    ) {
+        fun isUnchanged(wireId: String, localDigest: String, remoteEntry: SyncFileEntry?): Boolean {
+            if (remoteEntry == null) return false
+            return localDigests[wireId] == localDigest &&
+                remoteMarkers[wireId] == remoteDataMarker(remoteEntry)
+        }
+    }
+
+    private fun readStringMap(prefKey: String): Map<String, String> {
+        val raw = preferences.getString(prefKey, null) ?: return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            obj.keys().asSequence().associateWith { obj.getString(it) }
+        }.getOrDefault(emptyMap())
+    }
 
     suspend fun unchanged(key: String, local: String, config: WebdavConfig, password: String): Boolean {
         if (preferences.getString("$key.local", null) != local) return false
@@ -81,9 +124,12 @@ class WebdavSyncChanges @Inject constructor(
         fun markLocalChanged(context: Context) {
             val preferences = context.getSharedPreferences("webdav_change_baselines", Context.MODE_PRIVATE)
             val editor = preferences.edit()
-            preferences.all.keys.filter { it.endsWith(".local") }.forEach(editor::remove)
+            preferences.all.keys.filter { it.endsWith(".local") || it.endsWith(".bookDataLocal") }.forEach(editor::remove)
             editor.apply()
         }
+
+        private fun remoteDataMarker(entry: SyncFileEntry): String =
+            "${entry.fileName}|${entry.lastModified}|${entry.sizeBytes}|${entry.sha256.lowercase()}"
     }
 }
 

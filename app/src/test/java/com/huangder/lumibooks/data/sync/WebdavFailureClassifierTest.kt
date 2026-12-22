@@ -14,6 +14,7 @@ class WebdavFailureClassifierTest {
         assertEquals(WebdavErrorKind.NOT_FOUND, WebdavFailureClassifier.kindForStatus(404))
         assertEquals(WebdavErrorKind.NOT_SUPPORTED, WebdavFailureClassifier.kindForStatus(405))
         assertEquals(WebdavErrorKind.NOT_SUPPORTED, WebdavFailureClassifier.kindForStatus(501))
+        assertEquals(WebdavErrorKind.SERVICE_UNAVAILABLE, WebdavFailureClassifier.kindForStatus(429))
         assertEquals(WebdavErrorKind.SERVICE_UNAVAILABLE, WebdavFailureClassifier.kindForStatus(503))
         assertEquals(WebdavErrorKind.UNKNOWN, WebdavFailureClassifier.kindForStatus(409))
     }

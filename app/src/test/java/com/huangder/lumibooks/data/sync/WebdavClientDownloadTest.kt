@@ -174,6 +174,90 @@ class WebdavClientDownloadTest {
         }
     }
 
+    @Test
+    fun ensureDirectoryCachesVerifiedPathsAndClearsOn404Put() = runTest {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(201))
+        server.enqueue(MockResponse().setResponseCode(201))
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(201))
+        server.enqueue(MockResponse().setResponseCode(201))
+        server.start()
+        try {
+            val client = WebdavClient()
+            val base = server.url("/").toString()
+            client.ensureDirectory(base, "user", "password", "LumiBooks/data")
+            client.ensureDirectory(base, "user", "password", "LumiBooks/data")
+            assertEquals(2, server.requestCount)
+
+            runCatching {
+                client.upload(server.url("/LumiBooks/data/book.json").toString(), byteArrayOf(1), "user", "password")
+            }
+            client.ensureDirectory(base, "user", "password", "LumiBooks/data")
+            assertEquals(5, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun ensureDirectoryCacheClearsOnUploadStream409AndDirectoryDelete() = runTest {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks/books
+        server.enqueue(MockResponse().setResponseCode(409)) // PUT_STREAM missing parent
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks/books
+        server.enqueue(MockResponse().setResponseCode(204)) // DELETE LumiBooks/books
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks/books
+        server.start()
+        try {
+            val client = WebdavClient()
+            val base = server.url("/").toString()
+            client.ensureDirectory(base, "user", "password", "LumiBooks/books")
+            assertEquals(2, server.requestCount)
+
+            runCatching {
+                client.uploadStream(
+                    url = server.url("/LumiBooks/books/book.epub").toString(),
+                    contentLength = 4L,
+                    inputStreamProvider = { byteArrayOf(1, 2, 3, 4).inputStream() },
+                    username = "user",
+                    password = "password"
+                )
+            }
+            client.ensureDirectory(base, "user", "password", "LumiBooks/books")
+            assertEquals(5, server.requestCount)
+
+            client.delete(server.url("/LumiBooks/books").toString(), "user", "password")
+            client.ensureDirectory(base, "user", "password", "LumiBooks/books")
+            assertEquals(7, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun downloadParsesServerRateLimitErrorCode() = runTest {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(503)
+                .setBody("<d:error xmlns:d=\"DAV:\"><s:exception>TrafficRateExhausted</s:exception></d:error>")
+        )
+        server.start()
+        try {
+            val error = runCatching {
+                WebdavClient().download(server.url("/books/book.epub").toString(), "user", "password")
+            }.exceptionOrNull() as WebdavException
+
+            assertEquals(503, error.statusCode)
+            assertEquals(WebdavFailureClassifier.QUOTA_SERVER_CODE, error.serverCode)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes)
         .joinToString("") { "%02x".format(it) }

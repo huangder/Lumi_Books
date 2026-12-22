@@ -543,12 +543,14 @@ class WebdavSyncManager @Inject constructor(
             var dataSynced = 0
             var dataDownloaded = 0
             var dataFailed = 0
+            val bookDataBaseline = syncChanges.bookDataBaseline(changeKey)
+            val recordedBookDataDigests = mutableMapOf<String, String>()
             if (normalized.syncsBookData) {
                 for ((alias, owner) in duplicateWires) {
                     val remoteData = dataEntries[alias] ?: continue
                     try {
                         if (downloadBookData(owner, serverUrl, username, password, syncPath, normalized,
-                                remoteData, preserveArchive = true, wireId = alias)) dataDownloaded++
+                                remoteData, preserveArchive = true, wireId = alias) != null) dataDownloaded++
                         else dataFailed++
                     } catch (error: Exception) {
                         if (error is CancellationException || error is WebdavException) throw error
@@ -575,31 +577,51 @@ class WebdavSyncManager @Inject constructor(
                             cloudFallbackTitle(book.id, remoteBook.fileName),
                             cloudFileTitle(remoteBook.fileName)
                         )
+                    val preSyncLocalData = computeLocalBookDataSnapshot(book, normalized)
+                    // Per-book cache skip is AUTO-only and requires a real manifest digest;
+                    // MANUAL sync always reconciles against live data/*.json to recover from crashes before manifest commit.
+                    val canSkipUnchangedBook = trigger == WebdavSyncTrigger.AUTO &&
+                        remoteData != null &&
+                        remoteData.sha256.isNotBlank() &&
+                        book.id in initialLocalIds &&
+                        !needsMetadataBackfill &&
+                        bookDataBaseline.isUnchanged(wireId, preSyncLocalData.digest, remoteData)
+                    if (canSkipUnchangedBook) {
+                        recordedBookDataDigests[wireId] = preSyncLocalData.digest
+                        continue
+                    }
                     try {
                         if (remoteData != null &&
                             (book.id !in initialLocalIds ||
-                                (!syncAnnotations && remoteData.lastModified > book.localReadingDataModifiedAt()) ||
+                                (!syncAnnotations && remoteData.lastModified > preSyncLocalData.lastModified) ||
                                 needsMetadataBackfill)
                         ) {
-                            if (downloadBookData(book.id, serverUrl, username, password, syncPath, normalized, remoteData,
-                                    preserveArchive = book.id in archiveOwners, wireId = wireId)) {
+                            val downloaded = downloadBookData(book.id, serverUrl, username, password, syncPath, normalized, remoteData,
+                                preserveArchive = book.id in archiveOwners, wireId = wireId)
+                            if (downloaded != null) {
+                                dataEntries[wireId] = downloaded
                                 dataDownloaded++
+                                bookRepository.getBookById(book.id)?.let { latest ->
+                                    recordedBookDataDigests[wireId] = computeLocalBookDataSnapshot(latest, normalized).digest
+                                }
                             } else {
                                 dataFailed++
                             }
                         } else if (book.id in initialLocalIds &&
-                            (remoteData == null || syncAnnotations ||
-                                book.localReadingDataModifiedAt() > remoteData.lastModified)
+                            (remoteData == null || syncAnnotations || trigger == WebdavSyncTrigger.MANUAL ||
+                                preSyncLocalData.lastModified > remoteData.lastModified)
                         ) {
                             val usedNames = dataEntries.filterKeys { it != wireId }.values.mapTo(mutableSetOf()) { it.fileName }
                             val remoteFileName = remoteData?.fileName?.takeIf { name ->
                                 name.isSafeWebdavFileName() && name !in usedNames
                             } ?: "$wireId.json".takeUnless { it in usedNames } ?: "$wireId-${UUID.randomUUID()}.json"
-                            uploadBookData(book.id, serverUrl, username, password, syncPath, normalized, wireId,
+                            val uploaded = uploadBookData(book.id, serverUrl, username, password, syncPath, normalized, wireId,
                                 remoteFileName, remoteData?.fileName, book.id in archiveOwners)
-                            val latest = bookRepository.getBookById(book.id) ?: book
-                            dataEntries[wireId] = buildBookDataManifestEntry(latest).copy(fileName = remoteFileName)
+                            dataEntries[wireId] = uploaded.manifestEntry
+                            recordedBookDataDigests[wireId] = uploaded.postSyncDigest
                             dataSynced++
+                        } else {
+                            recordedBookDataDigests[wireId] = preSyncLocalData.digest
                         }
                     } catch (error: Exception) {
                         if (error is CancellationException || error is ManifestConflict) throw error
@@ -663,6 +685,9 @@ class WebdavSyncManager @Inject constructor(
                     changeKey, localFingerprint, committedManifest,
                     portableResult?.remoteStateFingerprint, portableResult?.remotePersonalDictionaryFingerprint
                 )
+                if (normalized.syncsBookData) {
+                    syncChanges.recordBookDataBaselines(changeKey, recordedBookDataDigests, dataEntries)
+                }
             }
 
             val now = System.currentTimeMillis()
@@ -1925,6 +1950,68 @@ class WebdavSyncManager @Inject constructor(
             if (error.statusCode in setOf(404, 410)) null else throw error
         }
 
+    private data class LocalBookDataSnapshot(
+        val digest: String,
+        val lastModified: Long
+    )
+
+    private data class UploadedBookData(
+        val manifestEntry: SyncFileEntry,
+        val postSyncDigest: String
+    )
+
+    private suspend fun computeLocalBookDataSnapshot(
+        book: Book,
+        config: WebdavConfig
+    ): LocalBookDataSnapshot {
+        val bookmarks = if (config.syncBookmarks) {
+            readingRepository.getBookmarksByBookId(book.id).first().sortedBy { it.syncId }
+        } else emptyList()
+        val notes = if (config.syncNotes) {
+            readingRepository.getNotesByBookId(book.id).first().sortedBy { it.syncId }
+        } else emptyList()
+        var maxModified = book.localReadingDataModifiedAt()
+        for (b in bookmarks) maxModified = maxOf(maxModified, b.updatedAt, b.createdAt)
+        for (n in notes) maxModified = maxOf(maxModified, n.updatedAt, n.createdAt)
+        val payload = buildString {
+            append(book.toSyncMetadata().toJson().toString())
+            if (config.syncReadingRecords) {
+                append('|').append(book.readingProgress)
+                append('|').append(book.isManuallyMarkedRead)
+                append('|').append(book.locatorJson.orEmpty())
+                append('|').append(book.lastReadTime)
+            }
+            if (config.syncBookmarks) {
+                append("|B:")
+                for (b in bookmarks) {
+                    append(b.syncId).append(',').append(b.chapterIndex).append(',').append(b.position)
+                        .append(',').append(b.locatorJson.orEmpty()).append(',').append(b.title)
+                        .append(',').append(b.remark).append(',').append(b.tags.joinToString("\u001f"))
+                        .append(',').append(b.isStale).append(',').append(b.createdAt).append(',').append(b.updatedAt)
+                        .append(';')
+                }
+            }
+            if (config.syncNotes) {
+                append("|N:")
+                for (n in notes) {
+                    append(n.syncId).append(',').append(n.chapterIndex).append(',').append(n.startPosition)
+                        .append(',').append(n.endPosition).append(',').append(n.startLocatorJson.orEmpty())
+                        .append(',').append(n.endLocatorJson.orEmpty()).append(',').append(n.selectedText)
+                        .append(',').append(n.note).append(',').append(n.isNoteEntry).append(',').append(n.color)
+                        .append(',').append(n.createdAt).append(',').append(n.type).append(',').append(n.updatedAt)
+                        .append(',').append(n.origin).append(',').append(n.tags.joinToString("\u001f"))
+                        .append(',').append(n.isStale).append(',').append(n.sourceRuleId.orEmpty())
+                        .append(',').append(n.sourceMatchKey.orEmpty()).append(',').append(n.photos.joinToString(","))
+                        .append(',').append(n.styleSnapshotJson.orEmpty()).append(';')
+                }
+            }
+        }
+        return LocalBookDataSnapshot(
+            digest = syncFingerprint(payload),
+            lastModified = maxModified
+        )
+    }
+
     private suspend fun uploadBookData(
         bookId: String,
         serverUrl: String,
@@ -1936,7 +2023,7 @@ class WebdavSyncManager @Inject constructor(
         remoteFileName: String,
         sourceFileName: String?,
         preserveArchive: Boolean
-    ) {
+    ): UploadedBookData {
         require(remoteFileName.isSafeWebdavFileName()) { "Invalid WebDAV reading data filename" }
         val target = WebdavUrl.append(serverUrl, syncPath, "data", remoteFileName)
         val expected = webdavClient.downloadVersionedOrNull(target, username, password)
@@ -1953,11 +2040,28 @@ class WebdavSyncManager @Inject constructor(
             }
             inputs.lastOrNull()
         }
+        val latest = bookRepository.getBookById(bookId)
+        val postSync = latest?.let { computeLocalBookDataSnapshot(it, config) }
         val json = JSONObject(buildBookDataJson(bookId, config, existingJson))
             .put("bookId", remoteBookId).toString()
-        if (expected != null && syncJsonFingerprint(json) == syncJsonFingerprint(expected.data.toString(Charsets.UTF_8))) return
-        webdavClient.commitVersionedJson(target, json.toByteArray(Charsets.UTF_8), username, password, expected?.etag,
-            expected?.let { syncJsonFingerprint(it.data.toString(Charsets.UTF_8)) })
+        val storedBytes: ByteArray
+        if (expected != null && syncJsonFingerprint(json) == syncJsonFingerprint(expected.data.toString(Charsets.UTF_8))) {
+            storedBytes = expected.data
+        } else {
+            val bytes = json.toByteArray(Charsets.UTF_8)
+            webdavClient.commitVersionedJson(target, bytes, username, password, expected?.etag,
+                expected?.let { syncJsonFingerprint(it.data.toString(Charsets.UTF_8)) })
+            storedBytes = bytes
+        }
+        return UploadedBookData(
+            manifestEntry = SyncFileEntry(
+                fileName = remoteFileName,
+                sha256 = sha256Bytes(storedBytes),
+                sizeBytes = storedBytes.size.toLong(),
+                lastModified = postSync?.lastModified ?: latest?.localReadingDataModifiedAt() ?: 0L
+            ),
+            postSyncDigest = postSync?.digest.orEmpty()
+        )
     }
 
     private suspend fun downloadBookData(
@@ -1970,22 +2074,34 @@ class WebdavSyncManager @Inject constructor(
         entry: SyncFileEntry,
         preserveArchive: Boolean,
         wireId: String
-    ): Boolean {
+    ): SyncFileEntry? {
         require(entry.fileName.isSafeWebdavFileName()) { "Invalid WebDAV reading data filename" }
         return try {
             val data = webdavClient.download(
                 WebdavUrl.append(serverUrl, syncPath, "data", entry.fileName),
                 username, password
             )
-            require(data.isNotEmpty() && (entry.sizeBytes <= 0 || entry.sizeBytes == data.size.toLong()) &&
-                (entry.sha256.isBlank() || sha256Bytes(data).equals(entry.sha256, true))) { "Invalid WebDAV reading data" }
+            require(data.isNotEmpty()) { "Invalid WebDAV reading data" }
             val json = JSONObject(data.toString(Charsets.UTF_8))
             require(json.length() > 0) { "Empty WebDAV reading data" }
             localBookState.transaction { applyBookDataJson(bookId, json, config, preserveArchive, wireId) }
-            true
+            val actualSha = sha256Bytes(data)
+            val actualSize = data.size.toLong()
+            if (entry.sha256.equals(actualSha, true) && entry.sizeBytes == actualSize) {
+                entry
+            } else {
+                val latestModified = bookRepository.getBookById(bookId)
+                    ?.let { computeLocalBookDataSnapshot(it, config).lastModified }
+                    ?: entry.lastModified
+                entry.copy(
+                    sha256 = actualSha,
+                    sizeBytes = actualSize,
+                    lastModified = maxOf(entry.lastModified, latestModified)
+                )
+            }
         } catch (error: WebdavException) {
             if (error.statusCode !in setOf(404, 410)) throw error
-            false
+            null
         }
     }
 
