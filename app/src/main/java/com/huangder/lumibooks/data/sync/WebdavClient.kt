@@ -55,6 +55,8 @@ class WebdavClient @Inject constructor() {
         }
         .build()
 
+    private val ensuredDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /** Probe requests must not let OkHttp turn a redirected PROPFIND into a GET. */
     private val probeClient = client.newBuilder()
         .followRedirects(false)
@@ -398,9 +400,7 @@ class WebdavClient @Inject constructor() {
 
         val response = execute(request)
         if (!response.isSuccessful) {
-            val code = response.code
-            response.close()
-            throw httpException("Download", code)
+            throw uploadException("Download", request.url.toString(), response)
         }
         val bytes = try {
             response.body?.bytes() ?: ByteArray(0)
@@ -425,7 +425,7 @@ class WebdavClient @Inject constructor() {
         execute(request).use { response ->
             if (response.code == 304 && cached?.etag != null) return@withContext cached
             if (!response.isSuccessful) {
-                throw httpException("Download", response.code)
+                throw uploadException("Download", request.url.toString(), response)
             }
             val data = try {
                 response.body?.bytes() ?: ByteArray(0)
@@ -452,9 +452,7 @@ class WebdavClient @Inject constructor() {
 
         val response = execute(request)
         if (!response.isSuccessful) {
-            val code = response.code
-            response.close()
-            throw httpException("Download", code)
+            throw uploadException("Download", request.url.toString(), response)
         }
         // Wrap in a closeable that also closes the response
         val bytes = try {
@@ -482,7 +480,7 @@ class WebdavClient @Inject constructor() {
 
         execute(request).use { response ->
             if (!response.isSuccessful) {
-                throw httpException("Download", response.code)
+                throw uploadException("Download", request.url.toString(), response)
             }
             val body = response.body ?: throw WebdavException("Download failed — empty response")
             val totalBytes = expectedSize.takeIf { it > 0L }
@@ -532,6 +530,7 @@ class WebdavClient @Inject constructor() {
 
         val response = execute(request)
         if (!response.isSuccessful) {
+            if (response.code == 404 || response.code == 409) ensuredDirectories.clear()
             throw uploadException("PUT", request.url.toString(), response)
         }
         response.close()
@@ -552,6 +551,7 @@ class WebdavClient @Inject constructor() {
         val request = builder.build()
         execute(request).use { response ->
             if (!response.isSuccessful) {
+                if (response.code == 404 || response.code == 409) ensuredDirectories.clear()
                 throw uploadException("PUT_CONDITIONAL", request.url.toString(), response)
             }
             response.header("ETag")
@@ -686,18 +686,21 @@ class WebdavClient @Inject constructor() {
 
     // ── Ensure directory exists ─────────────────────────────────────
 
-    /** Recursively create [path] segments under the server root. */
+    /** Recursively create [path] segments under the server root, skipping already-verified directories in this session. */
     suspend fun ensureDirectory(
         serverUrl: String,
         username: String,
         password: String,
         path: String
     ) {
-        val segments = path.trim('/').split('/')
+        val segments = path.trim('/').split('/').filter { it.isNotBlank() }
         var current = serverUrl
         for (seg in segments) {
             current = WebdavUrl.append(current, seg)
+            val cacheKey = "$username\u0000$current"
+            if (cacheKey in ensuredDirectories) continue
             createDirectory(current, username, password)
+            ensuredDirectories.add(cacheKey)
         }
     }
 

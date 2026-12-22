@@ -88,7 +88,7 @@ object WebdavFailureClassifier {
         403 -> WebdavErrorKind.FORBIDDEN
         404 -> WebdavErrorKind.NOT_FOUND
         405, 501 -> WebdavErrorKind.NOT_SUPPORTED
-        503 -> WebdavErrorKind.SERVICE_UNAVAILABLE
+        429, 503 -> WebdavErrorKind.SERVICE_UNAVAILABLE
         in 500..599 -> WebdavErrorKind.SERVER_ERROR
         else -> WebdavErrorKind.UNKNOWN
     }

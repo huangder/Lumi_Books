@@ -105,4 +105,21 @@ class WebdavSyncChangesTest {
     @Test fun `manifest fingerprint ignores object key ordering`() {
         assertEquals(syncJsonFingerprint("{\"a\":1,\"b\":2}"), syncJsonFingerprint("{\"b\":2,\"a\":1}"))
     }
+
+    @Test fun `per-book data baseline skips unchanged entries and invalidates on change`() {
+        val key = changes.key(config)
+        val entry = SyncFileEntry("book.json", "abc123", 512, 1000L)
+        changes.recordBookDataBaselines(
+            key = key,
+            localDigests = mapOf("wire-1" to "local-v1"),
+            remoteEntries = mapOf("wire-1" to entry)
+        )
+        assertTrue(changes.isBookDataUnchanged(key, "wire-1", "local-v1", entry))
+        assertFalse(changes.isBookDataUnchanged(key, "wire-1", "local-v2", entry))
+        assertFalse(changes.isBookDataUnchanged(key, "wire-1", "local-v1", entry.copy(sha256 = "def456")))
+        assertFalse(changes.isBookDataUnchanged(key, "wire-1", "local-v1", null))
+
+        WebdavSyncChanges.markLocalChanged(RuntimeEnvironment.getApplication())
+        assertFalse(changes.isBookDataUnchanged(key, "wire-1", "local-v1", entry))
+    }
 }
