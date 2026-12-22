@@ -187,6 +187,35 @@ class WebdavPortableStateSelectionTest {
         assertEquals(20L, readingOnly.single().lastReadTime)
     }
 
+    @Test
+    fun `disabling cover sync strips local cover overwrite while preserving remote cover reference`() {
+        val local = snapshot(listOf(book(id = "b1", isCloudOnly = false).copy(coverAssetId = null)))
+        val remote = snapshot(listOf(book(id = "b1", isCloudOnly = false).copy(coverAssetId = "remote-cover-1")))
+        val merged = PortableSnapshotMerger.merge(local, remote)
+
+        val forLocal = chooseWebdavBooksForDevice(
+            localBooks = local.books,
+            remoteBooks = remote.books,
+            mergedBooks = merged.books,
+            syncLibraryOrganization = true,
+            syncReadingData = true,
+            forLocal = true,
+            syncBookCovers = false
+        )
+        val forRemote = chooseWebdavBooksForDevice(
+            localBooks = local.books,
+            remoteBooks = remote.books,
+            mergedBooks = merged.books,
+            syncLibraryOrganization = true,
+            syncReadingData = true,
+            forLocal = false,
+            syncBookCovers = false
+        )
+
+        assertEquals(null, forLocal.single().coverAssetId)
+        assertEquals("remote-cover-1", forRemote.single().coverAssetId)
+    }
+
     private fun book(
         id: String,
         isCloudOnly: Boolean,

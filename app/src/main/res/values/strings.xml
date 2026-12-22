@@ -1383,6 +1383,8 @@
     <string name="webdav_sync_content_title">同步内容</string>
     <string name="webdav_sync_content_books">书本原文件</string>
     <string name="webdav_sync_content_books_description">同步书架中的书籍文件</string>
+    <string name="webdav_sync_content_covers">书本封面</string>
+    <string name="webdav_sync_content_covers_description">同步书架和文件夹的封面图片</string>
     <string name="webdav_sync_content_profile_settings">个人资料与设置</string>
     <string name="webdav_sync_content_profile_settings_description">头像、昵称、主题、字体和阅读偏好</string>
     <string name="webdav_sync_content_library">书架组织</string>

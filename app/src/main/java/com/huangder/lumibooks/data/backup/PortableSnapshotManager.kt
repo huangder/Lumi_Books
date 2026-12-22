@@ -98,7 +98,8 @@ class PortableSnapshotManager internal constructor(
         includeSpacePhotoLibrary: Boolean = false,
         appThemeFiles: Map<String, File> = emptyMap(),
         archiveScope: BackupScope? = null,
-        measureFile: ((String, File) -> Unit)? = null
+        measureFile: ((String, File) -> Unit)? = null,
+        includeCovers: Boolean = true
     ): PortableSnapshotBundle = withContext(Dispatchers.IO) {
         val deviceId = syncIdentityStore.deviceId()
         val bookDao = database.bookDao()
@@ -160,9 +161,11 @@ class PortableSnapshotManager internal constructor(
                 ) { if (book.format == "MARKDOWN") com.huangder.lumibooks.util.markdown.MarkdownSnapshotStore.packageFile(File(book.filePath)).inputStream().buffered()
                     else BookFileAccess.openInputStream(context, book.filePath) }
             } else null
-            val coverId = book.coverPath?.takeIf { path ->
-                archiveScope == null || (archiveScope.reading && File(path).name.startsWith("custom_"))
-            }?.let(::File)?.let { addFile("book_cover", book.id, it) }
+            val coverId = if (includeCovers) {
+                book.coverPath?.takeIf { path ->
+                    archiveScope == null || (archiveScope.reading && File(path).name.startsWith("custom_"))
+                }?.let(::File)?.let { addFile("book_cover", book.id, it) }
+            } else null
             val portable = book.toPortable(bodyId, coverId)
             if (archiveScope == null || measureFile != null || !archiveScope.reading) portable else {
                 val hash = book.sourceSha256?.takeIf { it.isNotBlank() }
@@ -178,7 +181,9 @@ class PortableSnapshotManager internal constructor(
         }
 
         val portableFolders = folders.map { folder ->
-            val assetId = folder.coverPath?.takeIf { archiveScope?.reading != false }?.let(::File)?.let { addFile("folder_cover", folder.id, it) }
+            val assetId = if (includeCovers) {
+                folder.coverPath?.takeIf { archiveScope?.reading != false }?.let(::File)?.let { addFile("folder_cover", folder.id, it) }
+            } else null
             folder.copy(coverPath = assetId?.let { "asset://$it" })
         }
 

@@ -13,6 +13,7 @@ data class WebdavConfig(
     val lastSyncTime: Long = 0,         // epoch millis
     val syncMode: String = "auto",      // "auto" | "manual"
     val syncBookFiles: Boolean = true,
+    val syncBookCovers: Boolean = true,
     val syncProfileAndSettings: Boolean = true,
     val syncLibraryOrganization: Boolean = true,
     val syncReadingData: Boolean = true,
@@ -39,6 +40,7 @@ data class WebdavConfig(
 
 enum class WebdavSyncContent {
     BOOK_FILES,
+    BOOK_COVERS,
     PROFILE_AND_SETTINGS,
     LIBRARY_ORGANIZATION,
     READING_DATA,

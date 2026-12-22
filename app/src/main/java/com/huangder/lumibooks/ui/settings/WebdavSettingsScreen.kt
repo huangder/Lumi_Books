@@ -219,6 +219,7 @@ fun WebdavConfigurationDetail(
             lastSyncTime = currentConfig.lastSyncTime,
             syncMode = currentConfig.syncMode,
             syncBookFiles = currentConfig.syncBookFiles,
+            syncBookCovers = currentConfig.syncBookCovers,
             syncProfileAndSettings = currentConfig.syncProfileAndSettings,
             syncLibraryOrganization = currentConfig.syncLibraryOrganization,
             syncReadingData = currentConfig.syncReadingData,
@@ -559,6 +560,12 @@ private fun WebdavSyncContentSelector(
             description = stringResource(R.string.webdav_sync_content_books_description),
             checked = config.syncBookFiles,
             onCheckedChange = { onContentChange(WebdavSyncContent.BOOK_FILES, it) }
+        )
+        WebdavSyncContentRow(
+            title = stringResource(R.string.webdav_sync_content_covers),
+            description = stringResource(R.string.webdav_sync_content_covers_description),
+            checked = config.syncBookCovers,
+            onCheckedChange = { onContentChange(WebdavSyncContent.BOOK_COVERS, it) }
         )
         WebdavSyncContentRow(
             title = stringResource(R.string.webdav_sync_content_profile_settings),
