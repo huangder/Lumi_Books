@@ -1007,6 +1007,8 @@
     <string name="webdav_sync_content_title">同步內容</string>
     <string name="webdav_sync_content_books">書籍原始檔案</string>
     <string name="webdav_sync_content_books_description">同步書架中的書籍檔案</string>
+    <string name="webdav_sync_content_covers">書籍封面</string>
+    <string name="webdav_sync_content_covers_description">同步書架與資料夾的封面圖片</string>
     <string name="webdav_sync_content_profile_settings">個人資料與設定</string>
     <string name="webdav_sync_content_profile_settings_description">頭像、暱稱、主題、字型和閱讀偏好</string>
     <string name="webdav_sync_content_library">書架組織</string>

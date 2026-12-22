@@ -182,7 +182,7 @@ class WebdavSyncManager @Inject constructor(
         val syncPath = normalized.syncPath
         syncLog.info(
             "Server: ${runCatching { WebdavUrl.host(serverUrl) }.getOrNull().orEmpty()}  path: $syncPath  " +
-                "books=${normalized.syncBookFiles} data=${normalized.syncsBookData} " +
+                "books=${normalized.syncBookFiles} covers=${normalized.syncBookCovers} data=${normalized.syncsBookData} " +
                 "checkRemoteFiles=$checkRemoteBookFiles"
         )
 
@@ -196,10 +196,10 @@ class WebdavSyncManager @Inject constructor(
                     bookIdentityStore.readPendingReuploads(libraryKey).sorted().toString() +
                     if (normalized.syncBookFiles) bookRepository.getAllBooks().first().sortedBy { it.id }.joinToString {
                         val file = File(it.filePath)
-                        val cover = it.coverPath?.let(::File)
+                        val cover = if (normalized.syncBookCovers) it.coverPath?.let(::File) else null
                         "${it.id}:${it.toSyncMetadata()}:${it.isCloudOnly}:" +
                             "${it.filePath}:${file.length()}:${file.lastModified()}:" +
-                            "${it.coverPath}:${cover?.length()}:${cover?.lastModified()}"
+                            if (normalized.syncBookCovers) "${it.coverPath}:${cover?.length()}:${cover?.lastModified()}" else ""
                     } else ""
             )
             if (trigger == WebdavSyncTrigger.AUTO &&
@@ -211,7 +211,9 @@ class WebdavSyncManager @Inject constructor(
             webdavClient.ensureDirectory(serverUrl, username, password, syncPath)
             if (normalized.syncBookFiles) {
                 webdavClient.ensureDirectory(serverUrl, username, password, "$syncPath/books")
-                webdavClient.ensureDirectory(serverUrl, username, password, "$syncPath/covers")
+                if (normalized.syncBookCovers) {
+                    webdavClient.ensureDirectory(serverUrl, username, password, "$syncPath/covers")
+                }
             }
             if (normalized.syncsBookData) {
                 webdavClient.ensureDirectory(serverUrl, username, password, "$syncPath/data")
@@ -320,7 +322,7 @@ class WebdavSyncManager @Inject constructor(
                         continue
                     }
                     val localCover = existing?.coverPath?.let(::File)
-                    val remoteCoverPath = if (remoteEntry.cover != null && shouldDownloadWebdavCover(
+                    val remoteCoverPath = if (normalized.syncBookCovers && remoteEntry.cover != null && shouldDownloadWebdavCover(
                             hasLocalCover = localCover?.isFile == true && localCover.length() > 0L,
                             localMetadataUpdatedAt = existing?.metadataUpdatedAt,
                             remoteMetadata = remoteEntry.metadata
@@ -490,7 +492,7 @@ class WebdavSyncManager @Inject constructor(
                         legacyCloudFileTitle = cloudFileTitle(confirmed.fileName)
                     )
                     // Devices may retain different local renditions of the same cover revision.
-                    val cover = if (metadataResolution.localWins &&
+                    val cover = if (normalized.syncBookCovers && metadataResolution.localWins &&
                         shouldPublishWebdavCover(book.metadataUpdatedAt, manifestEntry)
                     ) {
                         val coverUpload = runCatching {

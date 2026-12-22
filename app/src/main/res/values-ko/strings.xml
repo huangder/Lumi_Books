@@ -1008,6 +1008,8 @@
     <string name="webdav_sync_content_title">동기화할 콘텐츠</string>
     <string name="webdav_sync_content_books">도서 원본 파일</string>
     <string name="webdav_sync_content_books_description">서재의 책 파일을 동기화합니다</string>
+    <string name="webdav_sync_content_covers">도서 표지</string>
+    <string name="webdav_sync_content_covers_description">서재와 폴더의 표지 이미지를 동기화합니다</string>
     <string name="webdav_sync_content_profile_settings">프로필 및 설정</string>
     <string name="webdav_sync_content_profile_settings_description">아바타, 닉네임, 테마, 글꼴 및 읽기 환경설정</string>
     <string name="webdav_sync_content_library">서재 구성</string>

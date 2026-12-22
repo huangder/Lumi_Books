@@ -1320,6 +1320,8 @@
     <string name="webdav_sync_content_title">Sync content</string>
     <string name="webdav_sync_content_books">Original book files</string>
     <string name="webdav_sync_content_books_description">Sync book files from your library</string>
+    <string name="webdav_sync_content_covers">Book covers</string>
+    <string name="webdav_sync_content_covers_description">Sync cover images for books and folders</string>
     <string name="webdav_sync_content_profile_settings">Profile and settings</string>
     <string name="webdav_sync_content_profile_settings_description">Avatar, nickname, themes, fonts, and reading preferences</string>
     <string name="webdav_sync_content_library">Library organization</string>
