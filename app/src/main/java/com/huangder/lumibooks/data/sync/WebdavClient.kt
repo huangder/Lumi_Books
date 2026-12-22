@@ -530,7 +530,7 @@ class WebdavClient @Inject constructor() {
 
         val response = execute(request)
         if (!response.isSuccessful) {
-            if (response.code == 404 || response.code == 409) ensuredDirectories.clear()
+            invalidateDirectoryCacheIfMissing(response.code)
             throw uploadException("PUT", request.url.toString(), response)
         }
         response.close()
@@ -551,7 +551,7 @@ class WebdavClient @Inject constructor() {
         val request = builder.build()
         execute(request).use { response ->
             if (!response.isSuccessful) {
-                if (response.code == 404 || response.code == 409) ensuredDirectories.clear()
+                invalidateDirectoryCacheIfMissing(response.code)
                 throw uploadException("PUT_CONDITIONAL", request.url.toString(), response)
             }
             response.header("ETag")
@@ -574,6 +574,7 @@ class WebdavClient @Inject constructor() {
             .build()
         execute(request).use { response ->
             if (!response.isSuccessful) {
+                invalidateDirectoryCacheIfMissing(response.code)
                 throw httpException("MOVE", response.code)
             }
         }
@@ -625,6 +626,7 @@ class WebdavClient @Inject constructor() {
 
         val response = execute(request)
         if (!response.isSuccessful) {
+            invalidateDirectoryCacheIfMissing(response.code)
             throw uploadException("PUT_STREAM", request.url.toString(), response)
         }
         response.close()
@@ -651,6 +653,7 @@ class WebdavClient @Inject constructor() {
             // 409 means the parent collection does not exist, i.e. the configured address does not
             // point at an existing directory. Report it separately from a generic HTTP failure.
             if (code == 409) {
+                invalidateDirectoryCacheIfMissing(code)
                 throw WebdavException(
                     message = "MKCOL failed — HTTP 409 (parent collection missing)",
                     statusCode = code,
@@ -682,6 +685,8 @@ class WebdavClient @Inject constructor() {
             throw httpException("DELETE", code)
         }
         response.close()
+        val deletedPrefix = "$username\u0000${url.trimEnd('/')}"
+        ensuredDirectories.removeIf { it == deletedPrefix || it.startsWith("$deletedPrefix/") }
     }
 
     // ── Ensure directory exists ─────────────────────────────────────
@@ -697,11 +702,15 @@ class WebdavClient @Inject constructor() {
         var current = serverUrl
         for (seg in segments) {
             current = WebdavUrl.append(current, seg)
-            val cacheKey = "$username\u0000$current"
+            val cacheKey = "$username\u0000${current.trimEnd('/')}"
             if (cacheKey in ensuredDirectories) continue
             createDirectory(current, username, password)
             ensuredDirectories.add(cacheKey)
         }
+    }
+
+    private fun invalidateDirectoryCacheIfMissing(code: Int) {
+        if (code == 404 || code == 409) ensuredDirectories.clear()
     }
 
     // ── XML parsing ─────────────────────────────────────────────────

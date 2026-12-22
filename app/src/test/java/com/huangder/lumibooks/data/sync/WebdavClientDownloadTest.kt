@@ -201,6 +201,43 @@ class WebdavClientDownloadTest {
     }
 
     @Test
+    fun ensureDirectoryCacheClearsOnUploadStream409AndDirectoryDelete() = runTest {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks/books
+        server.enqueue(MockResponse().setResponseCode(409)) // PUT_STREAM missing parent
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks/books
+        server.enqueue(MockResponse().setResponseCode(204)) // DELETE LumiBooks/books
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL LumiBooks/books
+        server.start()
+        try {
+            val client = WebdavClient()
+            val base = server.url("/").toString()
+            client.ensureDirectory(base, "user", "password", "LumiBooks/books")
+            assertEquals(2, server.requestCount)
+
+            runCatching {
+                client.uploadStream(
+                    url = server.url("/LumiBooks/books/book.epub").toString(),
+                    contentLength = 4L,
+                    inputStreamProvider = { byteArrayOf(1, 2, 3, 4).inputStream() },
+                    username = "user",
+                    password = "password"
+                )
+            }
+            client.ensureDirectory(base, "user", "password", "LumiBooks/books")
+            assertEquals(5, server.requestCount)
+
+            client.delete(server.url("/LumiBooks/books").toString(), "user", "password")
+            client.ensureDirectory(base, "user", "password", "LumiBooks/books")
+            assertEquals(7, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun downloadParsesServerRateLimitErrorCode() = runTest {
         val server = MockWebServer()
         server.enqueue(

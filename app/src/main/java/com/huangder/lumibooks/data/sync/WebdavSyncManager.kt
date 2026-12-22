@@ -548,7 +548,7 @@ class WebdavSyncManager @Inject constructor(
                     val remoteData = dataEntries[alias] ?: continue
                     try {
                         if (downloadBookData(owner, serverUrl, username, password, syncPath, normalized,
-                                remoteData, preserveArchive = true, wireId = alias)) dataDownloaded++
+                                remoteData, preserveArchive = true, wireId = alias) != null) dataDownloaded++
                         else dataFailed++
                     } catch (error: Exception) {
                         if (error is CancellationException || error is WebdavException) throw error
@@ -576,12 +576,14 @@ class WebdavSyncManager @Inject constructor(
                             cloudFileTitle(remoteBook.fileName)
                         )
                     val preSyncLocalData = computeLocalBookDataSnapshot(book, normalized)
-                    val remoteHasDigest = remoteData != null && remoteData.sha256.isNotBlank()
-                    val canSkipUnchangedBook = remoteData != null &&
+                    // Per-book cache skip is AUTO-only and requires a real manifest digest;
+                    // MANUAL sync always reconciles against live data/*.json to recover from crashes before manifest commit.
+                    val canSkipUnchangedBook = trigger == WebdavSyncTrigger.AUTO &&
+                        remoteData != null &&
+                        remoteData.sha256.isNotBlank() &&
                         book.id in initialLocalIds &&
                         !needsMetadataBackfill &&
-                        bookDataBaseline.isUnchanged(wireId, preSyncLocalData.digest, remoteData) &&
-                        (remoteHasDigest || trigger == WebdavSyncTrigger.AUTO)
+                        bookDataBaseline.isUnchanged(wireId, preSyncLocalData.digest, remoteData)
                     if (canSkipUnchangedBook) {
                         recordedBookDataDigests[wireId] = preSyncLocalData.digest
                         continue
@@ -592,8 +594,10 @@ class WebdavSyncManager @Inject constructor(
                                 (!syncAnnotations && remoteData.lastModified > preSyncLocalData.lastModified) ||
                                 needsMetadataBackfill)
                         ) {
-                            if (downloadBookData(book.id, serverUrl, username, password, syncPath, normalized, remoteData,
-                                    preserveArchive = book.id in archiveOwners, wireId = wireId)) {
+                            val downloaded = downloadBookData(book.id, serverUrl, username, password, syncPath, normalized, remoteData,
+                                preserveArchive = book.id in archiveOwners, wireId = wireId)
+                            if (downloaded != null) {
+                                dataEntries[wireId] = downloaded
                                 dataDownloaded++
                                 bookRepository.getBookById(book.id)?.let { latest ->
                                     recordedBookDataDigests[wireId] = computeLocalBookDataSnapshot(latest, normalized).digest
@@ -602,7 +606,7 @@ class WebdavSyncManager @Inject constructor(
                                 dataFailed++
                             }
                         } else if (book.id in initialLocalIds &&
-                            (remoteData == null || syncAnnotations ||
+                            (remoteData == null || syncAnnotations || trigger == WebdavSyncTrigger.MANUAL ||
                                 preSyncLocalData.lastModified > remoteData.lastModified)
                         ) {
                             val usedNames = dataEntries.filterKeys { it != wireId }.values.mapTo(mutableSetOf()) { it.fileName }
@@ -2068,22 +2072,34 @@ class WebdavSyncManager @Inject constructor(
         entry: SyncFileEntry,
         preserveArchive: Boolean,
         wireId: String
-    ): Boolean {
+    ): SyncFileEntry? {
         require(entry.fileName.isSafeWebdavFileName()) { "Invalid WebDAV reading data filename" }
         return try {
             val data = webdavClient.download(
                 WebdavUrl.append(serverUrl, syncPath, "data", entry.fileName),
                 username, password
             )
-            require(data.isNotEmpty() && (entry.sizeBytes <= 0 || entry.sizeBytes == data.size.toLong()) &&
-                (entry.sha256.isBlank() || sha256Bytes(data).equals(entry.sha256, true))) { "Invalid WebDAV reading data" }
+            require(data.isNotEmpty()) { "Invalid WebDAV reading data" }
             val json = JSONObject(data.toString(Charsets.UTF_8))
             require(json.length() > 0) { "Empty WebDAV reading data" }
             localBookState.transaction { applyBookDataJson(bookId, json, config, preserveArchive, wireId) }
-            true
+            val actualSha = sha256Bytes(data)
+            val actualSize = data.size.toLong()
+            if (entry.sha256.equals(actualSha, true) && entry.sizeBytes == actualSize) {
+                entry
+            } else {
+                val latestModified = bookRepository.getBookById(bookId)
+                    ?.let { computeLocalBookDataSnapshot(it, config).lastModified }
+                    ?: entry.lastModified
+                entry.copy(
+                    sha256 = actualSha,
+                    sizeBytes = actualSize,
+                    lastModified = maxOf(entry.lastModified, latestModified)
+                )
+            }
         } catch (error: WebdavException) {
             if (error.statusCode !in setOf(404, 410)) throw error
-            false
+            null
         }
     }
 

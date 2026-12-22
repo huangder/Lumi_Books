@@ -435,6 +435,85 @@ class WebdavReconciliationTest {
         assertTrue(a.manager.supersededCloudCopies().isEmpty())
     }
 
+    @Test fun manualSyncRecoversOrphanedBookDataAndHealsManifestAfterCrashBeforeManifestCommit() = scenario {
+        val book = a.local("book-a")
+        a.note(book.id, "note-1")
+        a.sync()
+        b.sync()
+        val wire = a.aliases.read(libraryKey).getValue(book.id)
+        val bBookId = b.books.getAllBooks().first().single().id
+        val oldManifestEntry = remote.manifest.data.getValue(wire)
+        assertTrue(oldManifestEntry.sha256.isNotBlank())
+
+        // Simulate crash/offline right after data/*.json PUT succeeds and before manifest.json PUT commits.
+        a.note(book.id, "note-2")
+        remote.beforePut["manifest.json"] = { remote.statuses["manifest.json"] = 503 }
+        assertFalse(a.manager.fullSync { "test" }.success)
+        remote.statuses.clear()
+
+        val liveDataJson = remote.files.getValue("data/${oldManifestEntry.fileName}")
+        assertTrue(liveDataJson.contains("note-2"))
+        assertEquals(oldManifestEntry.sha256, remote.manifest.data.getValue(wire).sha256)
+
+        // Manual sync on another device must NOT skip via manifest cache: it pulls note-2 and heals manifest.json.
+        b.sync()
+        assertEquals(setOf("note-1", "note-2"), b.notes(bBookId))
+        val healedDataJson = remote.files.getValue("data/${oldManifestEntry.fileName}")
+        assertNotEquals(oldManifestEntry.sha256, remote.manifest.data.getValue(wire).sha256)
+        assertEquals(digest(healedDataJson), remote.manifest.data.getValue(wire).sha256)
+    }
+
+    @Test fun autoSyncSkipsUnchangedBookAndMergesConcurrentEditWithoutLosingOrphanedHighlight() = scenario {
+        val book1 = a.local("book-1", contents = text)
+        val book2 = a.local("book-2", contents = other)
+        a.note(book1.id, "note-1")
+        a.note(book2.id, "note-2")
+        a.sync()
+        b.sync()
+        val wire1 = a.aliases.read(libraryKey).getValue(book1.id)
+        val wire2 = a.aliases.read(libraryKey).getValue(book2.id)
+        val bBook1 = b.books.getAllBooks().first().first { it.id == wire1 || b.aliases.read(libraryKey)[it.id] == wire1 }
+        val bBook2 = b.books.getAllBooks().first().first { it.id == wire2 || b.aliases.read(libraryKey)[it.id] == wire2 }
+
+        // Editing only book-2 in AUTO sync skips book-1's data/*.json completely.
+        b.note(bBook2.id, "note-2-edit")
+        remote.dataReadPaths.clear()
+        b.autoSync()
+        assertFalse(remote.dataReadPaths.any { it.contains(wire1) })
+        assertTrue(remote.dataReadPaths.any { it.contains(wire2) })
+
+        // Device A uploads a highlight for book-1 then crashes before manifest commit.
+        a.note(book1.id, "note-1-from-a")
+        remote.beforePut["manifest.json"] = { remote.statuses["manifest.json"] = 503 }
+        assertFalse(a.manager.fullSync { "test" }.success)
+        remote.statuses.clear()
+
+        // Device B also adds a highlight to book-1 and runs AUTO sync: both highlights must be preserved.
+        b.note(bBook1.id, "note-1-from-b")
+        b.autoSync()
+        assertEquals(setOf("note-1", "note-1-from-a", "note-1-from-b"), b.notes(bBook1.id))
+    }
+
+    @Test fun freshDeviceDownloadBookDataAcceptsNewerJsonAheadOfStaleManifestDigest() = scenario {
+        val book = a.local("book-a")
+        a.note(book.id, "note-1")
+        a.sync()
+        val wire = a.aliases.read(libraryKey).getValue(book.id)
+        val oldManifestEntry = remote.manifest.data.getValue(wire)
+
+        a.note(book.id, "note-2")
+        remote.beforePut["manifest.json"] = { remote.statuses["manifest.json"] = 503 }
+        assertFalse(a.manager.fullSync { "test" }.success)
+        remote.statuses.clear()
+
+        // Brand-new Device B hits downloadBookData for the first time while data/*.json is newer than manifest.json.
+        b.sync()
+        val bBookId = b.books.getAllBooks().first().single().id
+        assertEquals(setOf("note-1", "note-2"), b.notes(bBookId))
+        val liveDataJson = remote.files.getValue("data/${oldManifestEntry.fileName}")
+        assertEquals(digest(liveDataJson), remote.manifest.data.getValue(wire).sha256)
+    }
+
     private fun scenario(test: suspend Scenario.() -> Unit) = runBlocking {
         val remote = Dav()
         MockWebServer().use { server ->
@@ -468,15 +547,25 @@ class WebdavReconciliationTest {
         val aliases = WebdavBookIdentityStore(db.syncStateDao())
         private val client = WebdavClient()
         private val local = File(context.filesDir, name).apply { mkdirs() }
+        private val prefsPrefix = "${name}_${java.util.UUID.randomUUID()}_"
+        private val syncChangesContext = object : android.content.ContextWrapper(context) {
+            override fun getSharedPreferences(prefName: String?, mode: Int) =
+                super.getSharedPreferences("$prefsPrefix$prefName", mode)
+        }
         private val snapshots = PortableSnapshotManager(context, db, data, identity,
             MineruTokenStore(context), ExternalTtsTokenStore(context), TranslationTokenStore(context))
         val manager = WebdavSyncManager(books, ReadingRepositoryImpl(db.readingRecordDao(), db.bookmarkDao(),
             db.noteDao(), db.syncStateDao(), identity, db), client, WebdavTokenStore(context), data,
             WebdavPortableStateSync(context, client, snapshots), LocalNetworkAccessManager(context), aliases,
-            WebdavSyncLogStore(File(local, "logs")), WebdavSyncChanges(context, client), WebdavLocalBookState(db), context)
+            WebdavSyncLogStore(File(local, "logs")), WebdavSyncChanges(syncChangesContext, client), WebdavLocalBookState(db), context)
 
         suspend fun sync() {
             val result = manager.fullSync { "test" }
+            assertTrue(result.message, result.success)
+        }
+
+        suspend fun autoSync() {
+            val result = manager.fullSync(checkRemoteBookFiles = false, trigger = WebdavSyncTrigger.AUTO) { "test" }
             assertTrue(result.message, result.success)
         }
 
@@ -497,6 +586,7 @@ class WebdavReconciliationTest {
         val files = ConcurrentHashMap<String, String>()
         val statuses = ConcurrentHashMap<String, Int>()
         val downloads = AtomicInteger()
+        val dataReadPaths = java.util.concurrent.CopyOnWriteArrayList<String>()
         val conflicts = AtomicInteger()
         @Volatile var interrupt: String? = null
         val beforePut = ConcurrentHashMap<String, () -> Unit>()
@@ -518,6 +608,7 @@ class WebdavReconciliationTest {
                         val response = MockResponse().setHeader("ETag", tag!!)
                         if (request.method == "GET") {
                             if (path.startsWith("books/")) downloads.incrementAndGet()
+                            if (path.startsWith("data/")) dataReadPaths.add(path)
                             response.setBody(old)
                             if (interrupt == path) response.setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
                         }
